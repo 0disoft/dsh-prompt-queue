@@ -188,7 +188,7 @@ for (const phase of ["before", "accepted", "running", "completed", "partial"]) {
       if (["completed", "partial"].includes(phase)) h.end();
       if (phase === "partial") h.session.value.historyWasPartial = true;
       const restored = createQueue(h.sessions, db.store());
-      const record = await restored.inspect("s");
+      let record = await restored.inspect("s");
       assert.equal(
         record.result,
         phase === "completed"
@@ -202,24 +202,42 @@ for (const phase of ["before", "accepted", "running", "completed", "partial"]) {
       const sent = h.requests.length;
       if (phase === "running") {
         h.end();
-        assert.equal((await restored.inspect("s")).result, "completed");
-        return;
+        record = await restored.inspect("s");
+        assert.equal(record.result, "completed");
       }
+      // Both bodies are identical, so a fresh RPC ID alone cannot identify the step.
+      const first = record.state.current;
+      const second = record.state.pending[0];
+      assert.equal(first.origin.iteration, 1);
+      assert.equal(second.origin.iteration, 2);
+      assert.notEqual(first.key, second.key);
+      const confirmed = phase === "completed" || phase === "running";
       const resumed = restored.recover(
         "s",
         record,
-        phase === "completed" ? "done" : "skip",
+        confirmed ? "done" : "skip",
       );
       await tick();
       assert.equal(h.requests.length, sent);
       assert.equal(restored.get("s").pending.length, 1);
+      assert.deepEqual(restored.get("s").pending[0], second);
       restored.resume("s");
       await tick();
       assert.equal(h.requests.length, sent + 1);
       assert.notEqual(h.requests.at(-1).rpcId, record.state.requestId);
+      const active = (await db.store().read("s")).state;
+      assert.equal(active.requestId, h.requests.at(-1).rpcId);
+      assert.equal(active.current.key, second.key);
+      assert.equal(active.current.origin.iteration, 2);
+      assert.equal(active.pending.length, 0);
       h.begin();
       h.end();
-      await resumed;
+      const result = await resumed;
+      assert.equal(result.status, "완료");
+      assert.equal(result.completed, confirmed ? 2 : 1);
+      assert.equal(result.skipped, confirmed ? 0 : 1);
+      assert.equal(result.cancelled, 0);
+      assert.equal(h.requests.length, sent + 1);
       assert.equal(await restored.inspect("s"), null);
     },
   );
