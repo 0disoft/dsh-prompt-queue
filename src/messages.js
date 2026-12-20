@@ -1,4 +1,18 @@
 export const messages = {
+  되돌리기: {
+    en: "Undo",
+    "zh-Hans": "撤销",
+    es: "Deshacer",
+    fr: "Annuler la modification",
+    hi: "पूर्ववत करें",
+  },
+  "다시 적용": {
+    en: "Redo",
+    "zh-Hans": "重做",
+    es: "Rehacer",
+    fr: "Rétablir",
+    hi: "फिर से लागू करें",
+  },
   "첫 단계 · {}": {
     en: "First step · {}",
     "zh-Hans": "第一步 · {}",

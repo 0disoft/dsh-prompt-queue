@@ -4,7 +4,9 @@
 
 Envoyez des consignes en série dans une même session web de DeepSeek Harness 0.3.0-rc.4. Chaque message attend la fin du tour précédent. Utilisez une session normale au repos. Le mode TUI et les sous-agents ne sont pas pris en charge.
 
-## v0.15 · Prompt Queue
+## v0.16 · Prompt Queue
+
+Utilisez ↶ Annuler la modification et ↷ Rétablir avant l’enregistrement. La saisie dans un champ ou un import groupé compte pour une modification. Ctrl+Z reste natif. L’historique reste en mémoire pendant l’édition (20 modifications et 8 Mio sérialisés au maximum). Il est effacé après un enregistrement réussi et ne modifie pas la file en cours.
 
 Sélectionnez une étape ou utilisez Tab pour voir le titre complet et jusqu’à deux lignes de texte. L’exécution rapide indique la première étape active, le nombre maximal de tours et la présence de validations. Entrée lance immédiatement la liste.
 
@@ -32,5 +34,5 @@ Utilisez Node.js 22.13+ et npm. Redémarrez le profil web après installation. L
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.15.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.16.0.tgz
 ```

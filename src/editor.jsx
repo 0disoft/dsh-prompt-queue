@@ -10,6 +10,7 @@ import { compare } from "./merge.js";
 import { Parts, Transfer, ImportReview } from "./workflows.jsx";
 import { useState, useRef, useMemo } from "react";
 import { move, removeSource, resolvePreset, validate } from "./library.js";
+import { beginEdits, editDocument, navigate, travel } from "./edits.js";
 import { compilePlan } from "./presets.js";
 
 const blank = () => ({ rowId: crypto.randomUUID(), text: "", repeat: 1 });
@@ -43,7 +44,6 @@ function SourceEditor({ doc, source, update, back }) {
     )
       return;
     update(removeSource(doc, source.id, replacement));
-    back();
   }
   return (
     <>
@@ -257,13 +257,19 @@ export function Editor({
   busy,
   draft,
 }) {
-  const [doc, setDoc] = useState(draft?.current?.doc ?? initialDoc);
-  const [base, setBase] = useState(draft?.current?.base ?? initialDoc);
+  const [edits, setEdits] = useState(() =>
+    beginEdits(
+      draft?.current?.base ?? initialDoc,
+      draft?.current?.doc ?? initialDoc,
+    ),
+  );
+  const {
+    base,
+    current: { doc, id, sourceId },
+  } = edits;
+  const typing = useRef(null);
   const [diff, setDiff] = useState(null);
   const [managing, manage] = useState(!start);
-  const [rowId, focusRow] = useState(null);
-  const [id, setId] = useState(doc.list[0].id);
-  const [sourceId, editSource] = useState(null);
   const [reviews, setReviews] = useState();
   function toggleReview(i) {
     const indices = items.flatMap((item, j) => (item.review ? [j] : []));
@@ -329,35 +335,44 @@ export function Editor({
         incoming={incoming}
         cancel={() => setIncoming(null)}
         accept={(next) => {
-          update(incoming.merged);
-          select(next);
+          update(incoming.merged, { id: next, rowId: null, sourceId: null });
           setIncoming(null);
           say(t("목록을 추가했습니다. 저장하면 프로필에 반영됩니다."));
         }}
       />
     );
 
-  function update(next) {
-    dirty.current = true;
-    if (draft) draft.current = { doc: next, base };
-    setDoc(next);
+  function applyEdits(next) {
+    dirty.current = next.current.doc !== next.base;
+    if (draft)
+      draft.current = dirty.current
+        ? { doc: next.current.doc, base: next.base }
+        : null;
+    setEdits(next);
     say("");
     show(null);
     setReviews(undefined);
+  }
+  function update(next, target) {
+    applyEdits(editDocument(edits, next, target, typing.current));
+  }
+  function focusRow(rowId) {
+    setEdits(navigate(edits, { rowId }));
+  }
+  function editSource(sourceId) {
+    setEdits(navigate(edits, { sourceId }));
   }
   function select(id) {
-    focusRow(null);
-    setId(id);
-    show(null);
-    setReviews(undefined);
-    editSource(null);
-    say("");
+    applyEdits(navigate(edits, { id, rowId: null, sourceId: null }));
   }
-  function change(patch) {
-    update({
-      ...doc,
-      [group]: doc[group].map((p) => (p === preset ? { ...p, ...patch } : p)),
-    });
+  function change(patch, target) {
+    update(
+      {
+        ...doc,
+        [group]: doc[group].map((p) => (p === preset ? { ...p, ...patch } : p)),
+      },
+      target,
+    );
   }
   function add(copy, combo = false) {
     const id = crypto.randomUUID();
@@ -377,46 +392,39 @@ export function Editor({
             : [preset.rows ? preset.id : doc.list[0].id],
         }
       : { rows: copy ? preset.rows : [blank()] };
-    update({
-      ...doc,
-      [field]: [
-        ...doc[field],
-        { id, name, gates: copy ? preset.gates : undefined, ...content },
-      ],
-    });
-    select(id);
-    if (!useParts && !copy) focusRow(content.rows[0].rowId);
+    update(
+      {
+        ...doc,
+        [field]: [
+          ...doc[field],
+          { id, name, gates: copy ? preset.gates : undefined, ...content },
+        ],
+      },
+      { id, rowId: !useParts && !copy ? content.rows[0].rowId : null },
+    );
   }
   function promote(i) {
     const ref = crypto.randomUUID();
     const { text, ...rest } = preset.rows[i];
     const rows = replace(preset.rows, i, { ...rest, ref });
-    update({
-      ...doc,
-      library: [
-        ...doc.library,
-        { id: ref, title: preset.name + " · " + (i + 1), text },
-      ],
-      list: doc.list.map((p) => (p === preset ? { ...p, rows } : p)),
-    });
-    editSource(ref);
+    update(
+      {
+        ...doc,
+        library: [
+          ...doc.library,
+          { id: ref, title: preset.name + " · " + (i + 1), text },
+        ],
+        list: doc.list.map((p) => (p === preset ? { ...p, rows } : p)),
+      },
+      { sourceId: ref },
+    );
   }
   async function persist(next = doc, original = base) {
     try {
       validate(next);
       const saved = await save(next);
-      setDoc(saved);
-      setBase(saved);
-      if (diff) {
-        select(
-          [...saved.list, ...saved.combos].some((x) => x.id === id)
-            ? id
-            : saved.list[0].id,
-        );
-        setDiff(null);
-      }
-      if (draft) draft.current = null;
-      dirty.current = false;
+      applyEdits(beginEdits(saved, saved, diff ? { id } : edits.current));
+      setDiff(null);
       say(t("DSH 프로필에 저장했습니다."));
     } catch (e) {
       if (e.latest) {
@@ -487,7 +495,7 @@ export function Editor({
     error = e.message;
   }
   const pinned = prefs?.pinned?.includes(id);
-  const index = preset.rows?.findIndex((row) => row.rowId === rowId) ?? -1;
+  const index = edits.current.rowIndex;
   const selected = preset.rows?.[index];
   const addButton = !preset.parts && (
     <button
@@ -495,8 +503,7 @@ export function Editor({
       disabled={preset.rows.length >= 100}
       onClick={() => {
         const newRow = blank();
-        change({ rows: [...preset.rows, newRow] });
-        focusRow(newRow.rowId);
+        change({ rows: [...preset.rows, newRow] }, { rowId: newRow.rowId });
       }}
     >
       {t("＋ 프롬프트")}
@@ -509,6 +516,16 @@ export function Editor({
         className={!sourceId && !preview ? "pq-manager" : ""}
         key={sourceId ?? (preview ? "preview" : id)}
         inert={busy ? "" : undefined}
+        onFocusCapture={(event) => {
+          typing.current = event.target.matches(
+            "textarea,input:not([type]),input[type=text],input[type=number]",
+          )
+            ? Symbol()
+            : null;
+        }}
+        onBlurCapture={() => {
+          typing.current = null;
+        }}
       >
         {sourceId ? (
           <SourceEditor
@@ -676,11 +693,7 @@ export function Editor({
                   row={selected}
                   i={index}
                   rows={preset.rows}
-                  setRows={(rows) => {
-                    change({ rows });
-                    if (!rows.some((r) => r.rowId === selected.rowId))
-                      focusRow(rows[Math.min(index, rows.length - 1)].rowId);
-                  }}
+                  setRows={(rows) => change({ rows })}
                   library={library}
                   editSource={editSource}
                   promote={() => promote(index)}
@@ -739,8 +752,10 @@ export function Editor({
                         )
                           return;
                         const next = doc[group].filter((p) => p !== preset);
-                        update({ ...doc, [group]: next });
-                        select(next[0]?.id ?? doc.list[0].id);
+                        update(
+                          { ...doc, [group]: next },
+                          { id: next[0]?.id ?? doc.list[0].id, rowId: null },
+                        );
                       }}
                     >
                       {t("목록 삭제")}
@@ -800,6 +815,26 @@ export function Editor({
             <small className="pq-target" title={sessionId}>
               {t("현재 세션")} · {sessionId.slice(-8)}
             </small>
+          )}
+          {!preview && (
+            <span className="pq-undo">
+              <button
+                aria-label={t("되돌리기")}
+                title={t("되돌리기")}
+                disabled={busy || !edits.past.length}
+                onClick={() => applyEdits(travel(edits, "undo"))}
+              >
+                <Icon name="undo" />
+              </button>
+              <button
+                aria-label={t("다시 적용")}
+                title={t("다시 적용")}
+                disabled={busy || !edits.future.length}
+                onClick={() => applyEdits(travel(edits, "redo"))}
+              >
+                <Icon name="redo" />
+              </button>
+            </span>
           )}
           {!preview && (
             <button

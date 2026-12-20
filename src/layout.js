@@ -128,5 +128,9 @@ export const layout = `
 .pq-window .pq-caption em:has(bdi){display:block;white-space:nowrap;text-overflow:ellipsis}
 .pq-window .pq-caption bdi{display:flex;justify-content:flex-end;overflow:hidden}
 .pq-window .pq-actions{flex-wrap:wrap}
+.pq-window .pq-undo{display:inline-flex;gap:2px}
+.pq-window .pq-undo button{padding:5px 7px;border-color:transparent;color:var(--pq-blue)}
+.pq-window .pq-undo button:disabled{color:var(--pq-quiet)}
+.pq-window .pq-actions>small:first-child{flex:1 1 130px;min-width:0}
 @media(max-width:600px){.pq-window .pq-keys,.pq-window .pq-target{display:none}.pq-window .pq-actions{padding-inline:10px;gap:4px}.pq-window .pq-actions button{padding:6px 8px}}
 `;

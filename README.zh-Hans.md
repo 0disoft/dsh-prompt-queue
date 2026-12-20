@@ -4,7 +4,9 @@
 
 在 DeepSeek Harness 0.3.0-rc.4 的同一网页会话中依次发送提示。每条消息单独占一轮，上一轮结束后才发送下一条。仅支持空闲的普通会话，不支持 TUI 或子代理。
 
-## v0.15 · Prompt Queue
+## v0.16 · Prompt Queue
+
+使用 ↶ 撤销和 ↷ 重做调整未保存的修改。连续输入同一字段或批量导入各算一次。输入框保留原生 Ctrl+Z。历史仅在编辑器打开期间保留在内存中（最多 20 次、序列化后共 8 MiB），保存成功后清空，不影响运行中的队列。
 
 选择步骤或按 Tab 聚焦，即可查看完整标题和最多两行的正文摘要。快速运行会显示首个启用的步骤、最大轮数和有无审核点。按 Enter 立即运行。
 
@@ -32,5 +34,5 @@
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.15.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.16.0.tgz
 ```

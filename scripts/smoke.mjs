@@ -257,6 +257,14 @@ try {
     true,
   );
   await click("초안으로 돌아가기");
+  const undo = page.getByRole("button", { name: "되돌리기", exact: true });
+  const redo = page.getByRole("button", { name: "다시 적용", exact: true });
+  await undo.click();
+  assert.notEqual(
+    await page.getByLabel("공유 원문", { exact: true }).inputValue(),
+    "keep this draft",
+  );
+  await redo.click();
   assert.equal(
     await page.getByLabel("공유 원문", { exact: true }).inputValue(),
     "keep this draft",
@@ -265,6 +273,8 @@ try {
   await click("내 초안");
   await click("병합 저장");
   await page.getByText("DSH 프로필에 저장했습니다.").waitFor();
+  assert.ok(await undo.isDisabled());
+  assert.ok(await redo.isDisabled());
   await step();
   assert.equal(
     await page.locator(".pq-window textarea").first().inputValue(),
@@ -330,6 +340,18 @@ try {
   await page
     .getByText("공원 산책 안내와 대안 (2) · 21", { exact: true })
     .waitFor();
+  await undo.click();
+  assert.equal(
+    await page
+      .getByText("공원 산책 안내와 대안 (2) · 21", { exact: true })
+      .count(),
+    0,
+  );
+  await redo.click();
+  assert.equal(
+    await page.getByLabel("목록 이름", { exact: true }).inputValue(),
+    "공원 산책 안내와 대안 (2)",
+  );
   await click("＋ 새 조합");
   await click("＋ 목록 연결");
   await checkDropdown(page.getByLabel("1번째 목록", { exact: true }));
@@ -639,11 +661,47 @@ try {
   await manager.locator(".pq-side .pq-link").first().click();
   await manager.getByText("＋ 새 목록", { exact: true }).click();
   await manager.getByLabel("목록 이름").fill("Settings test");
-  await manager.locator(".pq-inspect textarea").fill("Reply OK only.");
+  const body = manager.locator(".pq-inspect textarea");
+  const undoEdit = manager.getByRole("button", {
+    name: "되돌리기",
+    exact: true,
+  });
+  const redoEdit = manager.getByRole("button", {
+    name: "다시 적용",
+    exact: true,
+  });
+  await body.pressSequentially("Reply OK only.");
+  await undoEdit.click();
+  assert.equal(await body.inputValue(), "");
+  assert.equal(
+    await manager.getByLabel("목록 이름").inputValue(),
+    "Settings test",
+  );
+  await redoEdit.click();
+  assert.equal(await body.inputValue(), "Reply OK only.");
+  await manager.getByText("행 복제", { exact: true }).click();
+  await manager.getByText("삭제", { exact: true }).click();
+  assert.equal(await manager.locator(".pq-step").count(), 1);
+  await undoEdit.click();
+  assert.equal(await manager.locator(".pq-step").count(), 2);
+  await redoEdit.click();
+  assert.equal(await manager.locator(".pq-step").count(), 1);
+  await settings.route(
+    "**/prompt-queue/presets",
+    (route) => route.fulfill({ status: 503 }),
+    { times: 1 },
+  );
+  await manager.getByText("저장", { exact: true }).click();
+  await manager.getByText(/저장소를 확인하세요/).waitFor();
+  await undoEdit.click();
+  assert.equal(await manager.locator(".pq-step").count(), 2);
+  await redoEdit.click();
   await manager.getByText("저장", { exact: true }).click();
   await manager
     .getByText("DSH 프로필에 저장했습니다.", { exact: true })
     .waitFor();
+  assert.ok(await undoEdit.isDisabled());
+  assert.ok(await redoEdit.isDisabled());
   await settings.reload();
   await settings
     .locator('[title="Prompt Queue"]')

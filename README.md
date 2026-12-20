@@ -4,7 +4,9 @@
 
 DeepSeek Harness 0.3.0-rc.4용 웹 클라이언트 플러그인입니다. 같은 세션에 여러 프롬프트를 순서대로 보내며, 각 메시지가 독립된 턴으로 끝날 때까지 기다립니다.
 
-## v0.15 · Prompt Queue
+## v0.16 · Prompt Queue
+
+편집 화면에서 ↶ 되돌리기와 ↷ 다시 적용으로 저장 전 변경을 조정하세요. 같은 칸에서 연속으로 입력한 내용과 한 번에 가져온 목록은 각각 한 작업입니다. 입력창의 Ctrl+Z는 그대로 사용할 수 있습니다. 이력은 편집기를 열어 둔 동안 메모리에 최대 20개(직렬화 기준 총 8 MiB)까지 남고 저장 성공 시 지워집니다. 실행 중인 큐에는 영향을 주지 않습니다.
 
 선택하거나 Tab으로 이동한 단계에 전체 제목과 두 줄 이내의 본문 요약이 표시됩니다. 빠른 실행에서는 첫 사용 단계, 최대 턴 수, 검토 지점 유무를 확인하세요. Enter는 즉시 실행합니다.
 
@@ -144,7 +146,7 @@ Node.js 22.13 이상과 npm으로 저장소에서 실행합니다.
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.15.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.16.0.tgz
 ```
 
 설치한 웹 프로필을 다시 시작하세요. 제거할 때는 `dsh plugin --profile web remove @0disoft/dsh-prompt-queue`를 사용합니다. 저장한 프리셋 파일은 별도로 유지됩니다.

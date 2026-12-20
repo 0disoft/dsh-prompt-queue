@@ -3,6 +3,8 @@ import { t } from "./i18n.js";
 import { search } from "./catalog.js";
 
 const icons = {
+  undo: "M9 4 3 10l6 6M3 10h12a6 6 0 0 1 0 12h-3",
+  redo: "m15 4 6 6-6 6M21 10H9a6 6 0 0 0 0 12h3",
   list: "M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1",
   combo: "M2 8l10-5 10 5-10 5zM2 13l10 5 10-5M3 18l9 4 9-4",
   search: "M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0",
