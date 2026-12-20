@@ -1,3 +1,4 @@
+import { initialState, transition, checkpoint } from "./state.js";
 import { measureRun } from "./wire.js";
 import { compilePlan } from "./presets.js";
 
@@ -386,83 +387,28 @@ export function createQueue(sessions, store) {
     }
     const controller = new AbortController();
     const { signal } = controller;
-    let total = saved?.total ?? pending.length,
-      completed = saved?.completed ?? 0,
-      skipped = saved?.skipped ?? 0,
-      ref,
-      binding,
-      current,
-      reason = saved
-        ? saved.reason === "검토 대기" || saved.current?.review
-          ? "검토 대기"
-          : "복구 확인"
-        : "",
-      status = "연결 중",
-      wake,
-      cancelTurn,
-      notice = "",
-      cancelling = false;
+    let state = initialState({ name, runId, pending, record, decision });
     const watch = { current: null },
       subscriptions = [];
-    let prior = saved?.prior ?? null,
-      autoSkipped = saved?.autoSkipped ?? 0;
-    function recordResult(item, none) {
-      if (!item.group || !none) {
-        prior = null;
-        return;
-      }
-      if (prior === item.group) {
-        // Never cross a different task, a user edit or a review gate.
-        while (
-          pending.length &&
-          pending[0].group === item.group &&
-          !pending[0].review
-        ) {
-          pending.shift();
-          skipped++;
-          autoSkipped++;
-        }
-        prior = null;
-      } else prior = item.group;
-    }
-    if (saved?.current) {
-      if (decision === "skip") skipped++;
-      else if (decision === "done") completed++;
-      else throw Error("이전 요청을 확인하세요.");
-      recordResult(
-        saved.current,
-        decision === "done" && record.result === "completed" && record.none,
-      );
-    }
     let handle,
-      requestId,
-      after,
+      ref,
+      binding,
+      wake,
+      cancelTurn,
       failure,
+      notice = "",
       discard = false,
-      detached = false,
-      phase;
-    let tail = Promise.resolve();
-    function snapshot() {
-      return {
-        version: 1,
-        prior,
-        phase: current ? phase : reason ? "paused" : "ready",
-        runId,
-        name,
-        total,
-        completed,
-        skipped,
-        autoSkipped,
-        reason,
-        pending: [...pending],
-        current,
-        requestId,
-        after,
-      };
+      detached = false;
+    function dispatch(type, data) {
+      const next = transition(state, { type, ...data });
+      if (state === next) return false;
+      state = next;
+      return true;
     }
+    let tail = Promise.resolve();
     function persist() {
       if (!handle || signal.aborted) return tail;
-      const value = snapshot();
+      const value = checkpoint(state);
       tail = tail.then(() => handle.write("save", value));
       tail.catch((e) => {
         failure = e;
@@ -473,6 +419,17 @@ export function createQueue(sessions, store) {
     const run = {};
     runs.set(id, run);
     function publish() {
+      const {
+        completed,
+        total,
+        skipped,
+        autoSkipped,
+        pending,
+        current,
+        reason,
+        status,
+        cancelling,
+      } = state;
       run.snapshot = {
         name,
         completed,
@@ -484,22 +441,22 @@ export function createQueue(sessions, store) {
         reason,
         status,
         notice,
-        active: !!run.controller,
+        active: true,
         canCancel: !!cancelTurn && !cancelling,
         cancelling,
       };
       notify(id);
     }
-    function hold(why) {
-      if (signal.aborted || reason === why) return;
-      if (!reason || (!cancelling && why === "외부 입력 확인")) reason = why;
+    function hold(reason) {
+      if (signal.aborted || !dispatch("hold", { reason })) return;
       persist();
       publish();
     }
     function resume() {
-      if (admitted || !reason || signal.aborted || cancelling) return;
-      if (current && reason !== "일시정지") return;
-      if (!current && binding) {
+      if (admitted || signal.aborted) return;
+      const next = transition(state, { type: "resume" });
+      if (next === state) return;
+      if (!state.current && binding) {
         try {
           check(binding.session, binding.session.projections.faceOf("inbox"));
         } catch (e) {
@@ -508,34 +465,28 @@ export function createQueue(sessions, store) {
           return;
         }
       }
-      reason = "";
+      state = next;
       notice = "";
       persist();
       publish();
       wake?.();
     }
     function change(key, action, value) {
-      if (signal.aborted || cancelling) return false;
-      const index = pending.findIndex((x) => x.key === key);
-      if (action !== "insert" && index < 0) return false;
-      const row = pending[index];
-      if (action === "insert" || action === "edit") {
-        if (typeof value !== "string" || !value.trim()) return false;
-        const next = pending.slice();
-        if (action === "insert") {
-          if (total >= 100) return false;
-          next.unshift({ key: serial + 1, text: value, review: false });
-        } else
-          next[index] = {
-            ...row,
-            group: undefined,
-            text: value,
-            ...(row.group ? { detached: true } : {}),
-          };
+      if (signal.aborted) return false;
+      const next = transition(state, {
+        type: "change",
+        action,
+        key,
+        value,
+        nextKey: serial + 1,
+      });
+      if (next === state) return false;
+      if (action === "edit" || action === "insert") {
         try {
+          const index = next.pending.findIndex((x) => x.key === key);
           measureRun(
             name,
-            current ? [current, ...next] : next,
+            next.current ? [next.current, ...next.pending] : next.pending,
             id,
             undefined,
             action === "insert" ? "새 지시" : "대기 " + (index + 1) + "번",
@@ -545,32 +496,18 @@ export function createQueue(sessions, store) {
           publish();
           return false;
         }
+        if (action === "insert") serial++;
         notice = "";
-        if (action === "insert") {
-          serial++;
-          total++;
-        }
-        pending = next;
-      } else if (action === "skip") {
-        pending.splice(index, 1);
-        skipped++;
-      } else if (action === "review") {
-        pending[index] = { ...row, review: !row.review };
-      } else if (action === "up" || action === "down") {
-        const target = index + (action === "up" ? -1 : 1);
-        if (!pending[target]) return false;
-        pending.splice(index, 1);
-        pending.splice(target, 0, row);
-      } else return false;
+      }
+      state = next;
       persist();
       publish();
-      if (!pending.length) wake?.();
+      if (!state.pending.length) wake?.();
       return true;
     }
     async function cancel() {
-      if (!cancelTurn || cancelling || signal.aborted) return;
-      cancelling = true;
-      reason = "취소 요청 중";
+      if (!cancelTurn || state.cancelling || signal.aborted) return;
+      dispatch("cancel");
       try {
         if (handle) await persist();
         signal.throwIfAborted();
@@ -580,8 +517,7 @@ export function createQueue(sessions, store) {
         discard = true;
         controller.abort();
       } catch {
-        cancelling = false;
-        reason = "일시정지";
+        dispatch("cancelFailed");
         notice =
           "취소 요청을 확인하지 못했습니다. DSH에서 현재 턴을 확인하세요.";
         if (runs.get(id) === run) publish();
@@ -590,18 +526,13 @@ export function createQueue(sessions, store) {
     function own(fn) {
       const changed = !!fn !== !!cancelTurn;
       cancelTurn = fn;
-      if (fn && phase !== "running") {
-        phase = "running";
-        persist();
-      }
+      if (fn && dispatch("running")) persist();
       if (changed) publish();
     }
-    function report(value) {
-      status = value;
-      if (phase === "prepared") {
-        phase = "accepted";
-        persist();
-      }
+    function report(status) {
+      const phase = state.phase;
+      dispatch("accepted", { status });
+      if (phase !== state.phase) persist();
       publish();
     }
     Object.assign(run, {
@@ -629,13 +560,15 @@ export function createQueue(sessions, store) {
       if (record)
         check(binding.session, binding.session.projections.faceOf("inbox"));
       if (store) {
+        const initial = state;
         handle = await store.acquire(
           id,
           record,
           record ? "recover" : "start",
-          snapshot(),
+          checkpoint(initial),
         );
-        await persist();
+        // Start stores the supplied checkpoint. A recovery only changes ownership.
+        if (record || state !== initial) await persist();
         signal.throwIfAborted();
       }
       if (record)
@@ -647,18 +580,19 @@ export function createQueue(sessions, store) {
       ]) {
         subscriptions.push(source.subscribe(() => watch.current?.()));
       }
-      while (pending.length) {
+      while (state.pending.length) {
         signal.throwIfAborted();
-        if (!reason && completed) {
+        if (!state.reason && state.completed) {
           try {
             check(binding.session, binding.session.projections.faceOf("inbox"));
           } catch (e) {
-            reason = "외부 입력 확인";
+            dispatch("hold", { reason: "외부 입력 확인" });
+            await persist();
             notice = e.message;
           }
         }
-        if (reason) {
-          status = "다음 전송 보류";
+        if (state.reason) {
+          dispatch("wait");
           await new Promise((resolve) => {
             wake = resolve;
             publish();
@@ -669,22 +603,19 @@ export function createQueue(sessions, store) {
           continue;
         }
         // Reserve the step before crossing the storage boundary.
-        current = pending.shift();
-        status = "전송 중";
+        dispatch("reserve");
         const sent = send(
           binding,
-          current.text,
+          state.current.text,
           signal,
           report,
           () => hold("외부 입력 확인"),
           own,
           store
             ? async (rpc, cursor) => {
-                requestId = rpc;
-                after = cursor;
-                phase = "prepared";
+                dispatch("prepare", { requestId: rpc, after: cursor });
                 await persist();
-                return () => !reason;
+                return () => !state.reason;
               }
             : null,
           watch,
@@ -692,32 +623,21 @@ export function createQueue(sessions, store) {
         publish();
         const submitted = await sent;
         signal.throwIfAborted();
-        if (submitted === false) {
-          pending.unshift(current);
-          current = undefined;
-          requestId = undefined;
-          after = undefined;
-          await persist();
-          continue;
-        }
-        completed++;
-        recordResult(current, submitted.none);
-        if (current.review && pending.length && !cancelling)
-          reason = "검토 대기";
-        current = undefined;
-        requestId = undefined;
-        after = undefined;
+        if (submitted === false) dispatch("return");
+        else dispatch("completed", { none: submitted.none });
         if (store) await persist();
       }
       signal.throwIfAborted();
-      status = "완료";
+      dispatch("end", { status: "완료" });
       discard = true;
     } catch (e) {
-      status = signal.aborted
-        ? cancelling
-          ? "현재 턴 취소 요청 · 남은 전송 중단"
-          : "중단됨 · 현재 턴은 DSH에서 관리합니다."
-        : "중지 · " + e.message;
+      dispatch("end", {
+        status: signal.aborted
+          ? state.cancelling
+            ? "현재 턴 취소 요청 · 남은 전송 중단"
+            : "중단됨 · 현재 턴은 DSH에서 관리합니다."
+          : "중지 · " + e.message,
+      });
     } finally {
       run.change = run.hold = run.resume = run.cancel = undefined;
       for (const unsubscribe of subscriptions) unsubscribe();
@@ -732,6 +652,8 @@ export function createQueue(sessions, store) {
           handle.release();
         }
       }
+      const { completed, total, skipped, autoSkipped } = state;
+      let { status } = state;
       if (failure) status = "저장 실패 · " + failure.message;
       else if (handle && !discard)
         status += " · PQ를 다시 열어 기록을 확인하세요.";

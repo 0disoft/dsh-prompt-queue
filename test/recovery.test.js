@@ -536,3 +536,99 @@ test("unknown admission after an interrupted final turn cannot resend it", async
   assert.equal(h.requests.length, 1);
   assert.equal(await next.inspect("s"), null);
 });
+
+test("lost prepare acknowledgement reconciles without sending or retrying", async (t) => {
+  const db = setup(t),
+    h = host(),
+    seen = [];
+  const q = createQueue(
+    h.sessions,
+    db.store((msg) => {
+      seen.push(msg.action);
+      if (msg.state?.phase === "prepared") throw Error("lost");
+    }),
+  );
+  await q.start("s", preset);
+  assert.equal(h.requests.length, 0);
+  assert.match(q.get("s").status, /응답이 유실/);
+  assert.deepEqual(seen, ["read", "start", "save", "read"]);
+  db.reopen();
+  assert.equal((await db.store().read("s")).state.phase, "prepared");
+});
+
+test("pause during initial claim is persisted before submission", async (t) => {
+  const db = setup(t),
+    h = host();
+  const q = createQueue(
+    h.sessions,
+    db.store((msg) => {
+      if (msg.action === "start") q.pause("s");
+    }),
+  );
+  const done = q.start("s", preset);
+  await tick();
+  assert.equal((await db.store().read("s")).state.phase, "paused");
+  assert.equal(h.requests.length, 0);
+  q.stop("s");
+  await done;
+});
+
+test("patches require a matching owner, generation, revision and valid step keys", (t) => {
+  const db = journal(setup(t).dir);
+  try {
+    const identity = { session: "s", owner: "a" };
+    const receipt = db.handle({
+      ...identity,
+      action: "start",
+      generation: 0,
+      revision: 0,
+      state,
+    });
+    const patch = {
+      ...identity,
+      ...receipt,
+      action: "save",
+      encoding: "delta",
+      state: { runId: "abc", current: null, reason: "paused" },
+    };
+    for (const changes of [{ owner: "b" }, { generation: 0 }, { revision: 0 }])
+      assert.equal(db.handle({ ...patch, ...changes }).error, 409);
+    for (const order of [[99], [1, 1]])
+      assert.equal(
+        db.handle({ ...patch, state: { ...patch.state, order } }).error,
+        400,
+      );
+    assert.equal(db.handle(patch).revision, 2);
+    assert.equal(db.handle(patch).error, 409);
+    assert.equal(
+      db.handle({ action: "read", session: "s" }).state.reason,
+      "paused",
+    );
+  } finally {
+    db.close();
+  }
+});
+
+test("hosts without patch support receive full checkpoints", async () => {
+  const messages = [];
+  const store = recoveryStore(
+    async (msg) => {
+      if (msg.action === "read")
+        return { generation: 0, revision: 0, state: null };
+      messages.push(msg);
+      return { generation: 1, revision: messages.length };
+    },
+    { request: async (key, opts, fn) => fn({}) },
+  );
+  const handle = await store.acquire("s", null, "start", state);
+  try {
+    await handle.write("save", { ...state, reason: "paused" });
+  } finally {
+    handle.release();
+  }
+  assert.equal(messages.length, 2);
+  for (const msg of messages) {
+    assert.equal(msg.encoding, undefined);
+    assert.deepEqual(msg.state.pending, state.pending);
+  }
+});

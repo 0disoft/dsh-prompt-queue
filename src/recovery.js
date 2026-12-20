@@ -1,4 +1,17 @@
+import { dictionary, delta } from "./checkpoint.js";
 import { runRequest } from "./wire.js";
+// Persisted field order can change when applying a patch.
+function canonical(state) {
+  return JSON.stringify(state, (_, value) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((key) => [key, value[key]]),
+        )
+      : value,
+  );
+}
 // The profile host is the authority across browser origins. Web Locks also
 // prevent two live tabs of the same origin from claiming one session.
 export function recoveryStore(post, locks = navigator.locks) {
@@ -29,20 +42,68 @@ export function recoveryStore(post, locks = navigator.locks) {
       if (!record && expected.state)
         throw Error("기존 실행이 있습니다. PQ를 다시 열고 복구하세요.");
       let { generation, revision } = expected;
+      let acknowledged = record?.state;
       async function write(action, state) {
-        const result = await post(
-          runRequest({
-            session,
-            owner,
-            action,
-            state,
-            expectedRun: record?.state?.runId,
-            generation,
-            revision,
-          }),
-        );
+        const fields = {
+          session,
+          owner,
+          action,
+          expectedRun: record?.state?.runId,
+          generation,
+          revision,
+        };
+        let payload;
+        if (
+          expected.patches === 1 &&
+          (action === "start" || action === "save")
+        ) {
+          const encoding = action === "start" ? "dictionary" : "delta";
+          const compact =
+            action === "start" ? dictionary(state) : delta(acknowledged, state);
+          // Very short/unique texts may cost more when indexed.
+          try {
+            payload = runRequest({ ...fields, encoding, state: compact });
+          } catch {
+            payload = runRequest({ ...fields, state });
+          }
+        } else
+          payload = runRequest({
+            ...fields,
+            state: action === "recover" ? undefined : state,
+          });
+        let result;
+        try {
+          result = await post(payload);
+          if (
+            result.revision !== revision + 1 ||
+            result.generation !==
+              generation +
+                Number(["start", "recover", "discard"].includes(action))
+          )
+            throw Error("저장 응답 불일치");
+        } catch (error) {
+          // Read-only reconciliation. Even a matching record cannot authorise
+          // sending a prompt when its checkpoint acknowledgement was lost.
+          let actual;
+          try {
+            actual = await read(session);
+          } catch {}
+          if (
+            state &&
+            actual?.revision === revision + 1 &&
+            actual.state?.runId === state.runId &&
+            canonical(actual.state) === canonical(state)
+          ) {
+            throw Error(
+              "저장 응답이 유실되었습니다. 저장본을 확인했으며 자동 전송은 중단했습니다.",
+              { cause: error },
+            );
+          }
+          throw error;
+        }
         generation = result.generation;
         revision = result.revision;
+        if (action === "start" || action === "save") acknowledged = state;
       }
       await write(action, state);
       return { write, release };

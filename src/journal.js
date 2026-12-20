@@ -1,3 +1,5 @@
+import { dictionary, restoreDictionary, applyDelta } from "./checkpoint.js";
+import { RUN_LIMIT, jsonBytes } from "./wire.js";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -41,30 +43,11 @@ function valid(state) {
   );
 }
 
-// Intern repeated prompt bodies only on disk. v0.4/v0.5 records remain readable.
 export function pack(state) {
-  const texts = new Map();
-  function compact(item) {
-    if (!texts.has(item.text)) texts.set(item.text, texts.size);
-    return { ...item, text: texts.get(item.text) };
-  }
-  const pending = state.pending.map(compact);
-  const current = state.current ? compact(state.current) : state.current;
-  return JSON.stringify({
-    ...state,
-    pending,
-    current,
-    bodies: [...texts.keys()],
-  });
+  return JSON.stringify(dictionary(state));
 }
 export function unpack(body) {
-  const doc = JSON.parse(body);
-  if (!doc?.bodies) return doc;
-  const { bodies, ...state } = doc;
-  const restore = (item) => ({ ...item, text: bodies[item.text] });
-  state.pending = state.pending.map(restore);
-  if (state.current) state.current = restore(state.current);
-  return state;
+  return restoreDictionary(JSON.parse(body));
 }
 
 // Retain a generation even after clearing a run so delayed messages cannot
@@ -76,7 +59,7 @@ export function journal(dir) {
     "PRAGMA busy_timeout=1500; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS runs(session TEXT PRIMARY KEY, generation INTEGER NOT NULL, revision INTEGER NOT NULL, owner TEXT, body TEXT)",
   );
   const read = db.prepare(
-    "SELECT generation,revision,body FROM runs WHERE session=?",
+    "SELECT generation,revision,owner,body FROM runs WHERE session=?",
   );
   const init = db.prepare(
     "INSERT OR IGNORE INTO runs VALUES (?,0,0,NULL,NULL)",
@@ -97,15 +80,22 @@ export function journal(dir) {
       owner,
       state,
       expectedRun,
+      encoding,
     }) {
       if (!string(session) || session.length > 512) return { error: 400 };
       if (action === "read") {
         const row = read.get(session);
-        if (!row) return { generation: 0, revision: 0, state: null };
+        if (!row)
+          return { patches: 1, generation: 0, revision: 0, state: null };
         const state = unpack(row.body);
         if (state !== null && !valid(state))
           throw Error("Invalid queue record");
-        return { generation: row.generation, revision: row.revision, state };
+        return {
+          patches: 1,
+          generation: row.generation,
+          revision: row.revision,
+          state,
+        };
       }
       if (
         !string(owner) ||
@@ -113,6 +103,32 @@ export function journal(dir) {
         !Number.isSafeInteger(revision)
       )
         return { error: 400 };
+      if (encoding !== undefined) {
+        try {
+          if (encoding === "dictionary" && action === "start") {
+            state = restoreDictionary(state);
+          } else if (encoding === "delta" && action === "save") {
+            const row = read.get(session);
+            if (
+              !row?.body ||
+              row.owner !== owner ||
+              row.generation !== generation ||
+              row.revision !== revision
+            )
+              return { error: 409 };
+            state = applyDelta(unpack(row.body), state);
+          } else return { error: 400 };
+          if (!valid(state)) return { error: 400 };
+          const chars = state.pending.reduce(
+            (sum, item) => sum + item.text.length,
+            state.current?.text.length ?? 0,
+          );
+          if (chars > RUN_LIMIT || jsonBytes(state) > RUN_LIMIT)
+            return { error: 413 };
+        } catch {
+          return { error: 400 };
+        }
+      }
       let result;
       if (action === "recover" || action === "discard") {
         // Capture the very same revision that the user inspected.
