@@ -190,3 +190,49 @@ test("variable replacement is measured after expansion even when a large templat
   assert.ok(plan.bytes < RUN_LIMIT);
   assert.equal(plan.items[9].text.length, 110000);
 });
+
+test("named review preflight counts the larger paused envelope and all pending separators", () => {
+  const waitingReview = mix.repeat(60),
+    name = "paused",
+    session = "s",
+    uuid = "0".repeat(36),
+    max = Number.MAX_SAFE_INTEGER;
+  for (const count of [1, 2, 5]) {
+    const items = Array.from({ length: count }, (_, i) => ({
+      text: mix,
+      key: i + 1,
+      review: false,
+    }));
+    const packet = {
+      operation: "run",
+      session,
+      owner: uuid,
+      action: "save",
+      expectedRun: uuid,
+      generation: max,
+      revision: max,
+      state: {
+        version: 1,
+        prior: 100,
+        phase: "paused",
+        runId: uuid,
+        name,
+        total: 100,
+        completed: 100,
+        skipped: 100,
+        autoSkipped: 100,
+        reason: "검토 대기",
+        waitingReview,
+        pending: items,
+      },
+    };
+    const expected = Buffer.byteLength(JSON.stringify(packet));
+    const measure = () =>
+      measureRun(name, items, session, undefined, undefined, waitingReview);
+    assert.equal(measure(), expected);
+    items[0].text += "x".repeat(RUN_LIMIT - expected);
+    assert.equal(measure(), RUN_LIMIT);
+    items[0].text += "x";
+    assert.throws(measure, /1바이트/);
+  }
+});

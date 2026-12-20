@@ -1,8 +1,13 @@
 export const RUN_LIMIT = 8 * 1024 * 1024;
 const encoder = new TextEncoder();
+/** @param {unknown} value */
 export const jsonBytes = (value) =>
   encoder.encode(JSON.stringify(value)).byteLength;
 
+/**
+ * @param {number} size
+ * @param {string} where
+ */
 function enforce(size, where) {
   if (size > RUN_LIMIT)
     throw Error(
@@ -14,6 +19,10 @@ function enforce(size, where) {
   return size;
 }
 
+/**
+ * @template {object} Fields
+ * @param {Fields} fields
+ */
 export function runRequest(fields) {
   const payload = { operation: "run", ...fields };
   enforce(jsonBytes(payload), "전송 직전");
@@ -25,12 +34,21 @@ export function runRequest(fields) {
 const uuid = "0".repeat(36);
 const max = Number.MAX_SAFE_INTEGER;
 const unknownSession = "\0".repeat(512);
+/**
+ * @param {string} name
+ * @param {Iterable<{text:string, key?:number, origin?:{part:number,row:number}}>} items
+ * @param {string} [session]
+ * @param {Map<string,number>} [sizes]
+ * @param {string} [target]
+ * @param {string} [waitingReview]
+ */
 export function measureRun(
   name,
   items,
   session = unknownSession,
   sizes = new Map(),
   target,
+  waitingReview,
 ) {
   const state = {
     version: 1,
@@ -58,14 +76,37 @@ export function measureRun(
     generation: max,
     revision: max,
   };
-  // Replace the null current placeholder and account for pending array separators.
-  let size = jsonBytes(packet) - 4;
+  // Prepared saves replace the null current placeholder with one item.
+  // While waiting for approval, every item is pending and the label is retained.
+  const prepared = jsonBytes(packet) - 4;
+  const paused =
+    waitingReview === undefined
+      ? 0
+      : jsonBytes({
+          ...packet,
+          state: {
+            ...state,
+            phase: "paused",
+            reason: "검토 대기",
+            waitingReview,
+            current: undefined,
+            requestId: undefined,
+            after: undefined,
+          },
+        });
+  let size = prepared;
+  let content = 0;
   let index = 0;
   for (const item of items) {
     const { text } = item;
-    if (!sizes.has(text)) sizes.set(text, jsonBytes(text));
+    let bytes = sizes.get(text);
+    if (bytes === undefined) {
+      bytes = jsonBytes(text);
+      sizes.set(text, bytes);
+    }
     const metadata = { ...item, text: "", key: item.key ?? max, review: false };
-    size += jsonBytes(metadata) - 2 + sizes.get(text) + (index > 1 ? 1 : 0);
+    content += jsonBytes(metadata) - 2 + bytes + (index > 1 ? 1 : 0);
+    size = content + Math.max(prepared, paused + (index > 0 ? 1 : 0));
     index++;
     if (size > RUN_LIMIT)
       enforce(

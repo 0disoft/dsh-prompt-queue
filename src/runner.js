@@ -559,6 +559,7 @@ export function createQueue(sessions, store) {
             id,
             undefined,
             action === "insert" ? "새 지시" : "대기 " + (index + 1) + "번",
+            next.waitingReview,
           );
         } catch (e) {
           notice = e.message;

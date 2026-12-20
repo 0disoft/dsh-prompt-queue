@@ -1,3 +1,4 @@
+import { measureRun, RUN_LIMIT } from "../src/wire.js";
 import { initial, resolvePreset, withCombinations } from "../src/library.js";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
@@ -937,3 +938,46 @@ for (const outcome of ["accepted", "rejected", "stop", "dispose"]) {
     );
   });
 }
+
+for (const action of ["edit", "insert"])
+  test(
+    "live " +
+      action +
+      " during named review preserves queue on oversized paused save",
+    async (t) => {
+      const db = setup(t),
+        h = host(),
+        store = db.store(),
+        q = createQueue(h.sessions, store);
+      const doc = initial(),
+        p = doc.list[0];
+      p.gates = Array.from({ length: 5 }, (_, i) => ({
+        name: String(i) + "검".repeat(79),
+        rowId: p.rows[0].rowId,
+      }));
+      const plan = resolvePreset(p, new Map(doc.library.map((x) => [x.id, x])));
+      const done = q.start("s", plan);
+      await finishMock(h);
+      const before = q.get("s");
+      assert.equal(before.reason, "검토 대기");
+      const saved = await store.read("s");
+      const key = action === "insert" ? null : before.pending[0].key;
+      const rows =
+        action === "insert"
+          ? [{ key: 7, text: "", review: false }, ...before.pending]
+          : before.pending.map((item, i) => (i ? item : { ...item, text: "" }));
+      const value = "x".repeat(RUN_LIMIT - measureRun(plan.name, rows, "s"));
+      assert.equal(q.change("s", key, action, value), false);
+      await tick();
+      assert.match(q.get("s").notice, /8 MiB/);
+      assert.deepEqual(q.get("s").pending, before.pending);
+      assert.equal(q.get("s").waitingReview, before.waitingReview);
+      assert.deepEqual(await store.read("s"), saved);
+      assert.equal(q.change("s", key, action, "valid"), true);
+      await tick();
+      assert.equal((await store.read("s")).state.pending[0].text, "valid");
+      assert.equal(h.requests.length, 1);
+      q.stop("s");
+      await done;
+    },
+  );
