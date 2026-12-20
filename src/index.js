@@ -6,7 +6,9 @@ export function apply(ctx) {
   ctx.inject(["webServer", "profileContext"], (scope) => {
     const dir = join(scope.profileContext.dir, "prompt-queue");
     const file = join(dir, "presets.json");
-    let busy = false;
+    let busy = false,
+      records;
+    scope.effect(() => () => records?.close());
     async function read() {
       try {
         const raw = await readFile(file);
@@ -47,15 +49,25 @@ export function apply(ctx) {
             const chunks = [];
             for await (const chunk of req) {
               size += chunk.length;
-              if (size > 2097152) return fail(413);
+              if (size > 8388608) return fail(413);
               chunks.push(chunk);
             }
             let data;
             try {
               data = JSON.parse(Buffer.concat(chunks).toString());
-              validate(data);
+              if (data?.operation !== "run") {
+                if (size > 2097152) return fail(413);
+                validate(data);
+              }
             } catch {
               return fail(400);
+            }
+            if (data.operation === "run") {
+              const { journal } = await import("./journal.js");
+              records ??= journal(dir);
+              const result = records.handle(data);
+              if (result.error) return fail(result.error);
+              return res.end(JSON.stringify(result));
             }
             if (busy) return fail(409);
             busy = true;

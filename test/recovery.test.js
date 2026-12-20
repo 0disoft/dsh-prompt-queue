@@ -1,0 +1,380 @@
+import { spawnSync } from "node:child_process";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setImmediate as tick } from "node:timers/promises";
+import { journal } from "../src/journal.js";
+import { recoveryStore } from "../src/recovery.js";
+import { createQueue } from "../src/runner.js";
+
+function setup(t) {
+  const dir = mkdtempSync(join(tmpdir(), "pq-recovery-"));
+  let db = journal(dir);
+  t.after(() => {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const locks = new Set();
+  const manager = {
+    async request(key, opts, fn) {
+      if (locks.has(key)) return fn(null);
+      locks.add(key);
+      try {
+        await fn({});
+      } finally {
+        locks.delete(key);
+      }
+    },
+  };
+  function store(post, lock = manager) {
+    return recoveryStore(async (msg) => {
+      const result = db.handle(msg);
+      if (result.error) throw Error(String(result.error));
+      await post?.(msg);
+      return result;
+    }, lock);
+  }
+  return {
+    store,
+    dir,
+    reopen() {
+      db.close();
+      db = journal(dir);
+    },
+  };
+}
+function observable(value) {
+  const listeners = new Set();
+  return {
+    value,
+    getSnapshot: () => value,
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    notify() {
+      for (const fn of listeners) fn();
+    },
+  };
+}
+function host(id = "s") {
+  const eventSource = observable({ entries: [] }),
+    inbox = observable({ "next-turn": [], "next-step": [] }),
+    requests = [];
+  const session = observable({
+    openState: "open",
+    pendingSubmissions: [],
+    running: false,
+  });
+  session.projections = { faceOf: () => inbox };
+  session.beginSubmission = () => ({
+    requestId: crypto.randomUUID(),
+    abandon() {},
+  });
+  session.prompt = async ([part], mode, signal, rpcId) => {
+    requests.push({ rpcId, text: part.text });
+    return { ok: true };
+  };
+  const sessions = {
+    retain: () => ({
+      ready: Promise.resolve({ sessionId: id, session, eventSource }),
+      release() {},
+    }),
+  };
+  function push(type, data) {
+    const entries = eventSource.value.entries;
+    entries.push({ type: "event", event: { type, data, seq: entries.length } });
+    eventSource.notify();
+  }
+  function begin() {
+    session.value.running = true;
+    push("turn/start", { turn: requests.length });
+    push("user/message", {
+      source: { kind: "user", rpcId: requests.at(-1).rpcId },
+    });
+  }
+  function end() {
+    push("turn/end", { turn: requests.length, reason: { kind: "completed" } });
+    session.value.running = false;
+    session.notify();
+  }
+  return { sessions, requests, session, begin, end };
+}
+const preset = { name: "Repeat", rows: [{ text: "same", repeat: 2 }] };
+const state = {
+  version: 1,
+  name: "test",
+  total: 1,
+  completed: 0,
+  skipped: 0,
+  runId: "abc",
+  reason: "",
+  pending: [{ text: "one", key: 1, review: false }],
+};
+
+test("same session excludes another tab, independent sessions can run concurrently", async (t) => {
+  const { store } = setup(t);
+  const a = store(),
+    b = store();
+  const first = await a.acquire("s", null, "start", state);
+  await assert.rejects(b.acquire("s", null, "start", state), /다른 창/);
+  const second = await b.acquire("other", null, "start", state);
+  await first.write("clear");
+  assert.equal((await b.read("other")).state.runId, "abc");
+  first.release();
+  second.release();
+});
+
+test("two database connections reject stale generations and replay after clear", async (t) => {
+  const { dir } = setup(t);
+  const a = journal(dir),
+    b = journal(dir);
+  try {
+    const start = {
+      session: "s",
+      action: "start",
+      state,
+      owner: "a",
+      generation: 0,
+      revision: 0,
+    };
+    const rev = a.handle(start);
+    assert.equal(b.handle(start).error, 409);
+    const take = {
+      ...start,
+      ...rev,
+      owner: "b",
+      expectedRun: "abc",
+      action: "recover",
+    };
+    const next = b.handle(take);
+    for (const action of ["save", "clear"])
+      assert.equal(a.handle({ ...start, ...rev, action }).error, 409);
+    assert.equal(b.handle({ ...take, ...next, action: "clear" }).revision, 3);
+    assert.equal(a.handle(start).error, 409);
+  } finally {
+    a.close();
+    b.close();
+  }
+});
+
+for (const phase of ["before", "accepted", "running", "completed", "partial"]) {
+  test(
+    "restart at " + phase + " never resends an uncertain step",
+    async (t) => {
+      const db = setup(t),
+        h = host();
+      const original = createQueue(
+        h.sessions,
+        db.store((msg) => {
+          if (phase === "before" && msg.state?.current)
+            throw Error("lost acknowledgement");
+        }),
+      );
+      const run = original.start("s", preset, [0]);
+      await tick();
+      if (phase === "before") assert.equal(h.requests.length, 0);
+      else assert.equal(h.requests.length, 1);
+      if (["running", "completed", "partial"].includes(phase)) h.begin();
+      original.dispose();
+      await run;
+      db.reopen();
+      if (["completed", "partial"].includes(phase)) h.end();
+      if (phase === "partial") h.session.value.historyWasPartial = true;
+      const restored = createQueue(h.sessions, db.store());
+      const record = await restored.inspect("s");
+      assert.equal(
+        record.result,
+        phase === "completed"
+          ? "completed"
+          : phase === "running"
+            ? "busy"
+            : "unknown",
+      );
+      if (phase !== "before")
+        assert.equal(record.state.requestId, h.requests[0].rpcId);
+      const sent = h.requests.length;
+      if (phase === "running") {
+        h.end();
+        assert.equal((await restored.inspect("s")).result, "completed");
+        return;
+      }
+      const resumed = restored.recover(
+        "s",
+        record,
+        phase === "completed" ? "done" : "skip",
+      );
+      await tick();
+      assert.equal(h.requests.length, sent);
+      assert.equal(restored.get("s").pending.length, 1);
+      restored.resume("s");
+      await tick();
+      assert.equal(h.requests.length, sent + 1);
+      assert.notEqual(h.requests.at(-1).rpcId, record.state.requestId);
+      h.begin();
+      h.end();
+      await resumed;
+      assert.equal(await restored.inspect("s"), null);
+    },
+  );
+}
+
+test("paused changes survive restart with original run identity and review gate", async (t) => {
+  const db = setup(t),
+    h = host();
+  const q = createQueue(h.sessions, db.store());
+  const run = q.start("s", preset, [0]);
+  await tick();
+  h.begin();
+  h.end();
+  await tick();
+  q.change("s", null, "insert", "next");
+  q.dispose();
+  await run;
+  db.reopen();
+  const next = createQueue(h.sessions, db.store());
+  const record = await next.inspect("s");
+  assert.equal(record.result, "ready");
+  assert.equal(record.state.completed, 1);
+  assert.deepEqual(
+    record.state.pending.map((x) => x.text),
+    ["next", "same"],
+  );
+  const resumed = next.recover("s", record);
+  await tick();
+  assert.equal(next.get("s").reason, "검토 대기");
+  assert.equal((await db.store().read("s")).state.runId, record.state.runId);
+  next.stop("s");
+  await resumed;
+  assert.equal(await next.inspect("s"), null);
+});
+test("a takeover fences a suspended client before its next send", async (t) => {
+  const db = setup(t),
+    h = host();
+  const q = createQueue(h.sessions, db.store());
+  const run = q.start("s", preset, [0]);
+  await tick();
+  h.begin();
+  h.end();
+  await tick();
+  const other = journal(db.dir);
+  const before = other.handle({ session: "s", action: "read" });
+  const claim = other.handle({
+    ...before,
+    session: "s",
+    action: "recover",
+    expectedRun: before.state.runId,
+    owner: "new",
+  });
+  assert.ok(claim.generation > before.generation);
+  q.resume("s");
+  await run;
+  assert.equal(h.requests.length, 1);
+  assert.match(q.get("s").status, /저장 실패/);
+  assert.deepEqual(
+    other.handle({ session: "s", action: "read" }).state,
+    before.state,
+  );
+  other.close();
+});
+test("different sessions keep separate requests and stop independently", async (t) => {
+  const db = setup(t),
+    a = host("a"),
+    b = host("b");
+  const q = createQueue(
+    { retain: (id) => (id === "a" ? a : b).sessions.retain() },
+    db.store(),
+  );
+  const first = q.start("a", preset),
+    second = q.start("b", preset);
+  await tick();
+  assert.equal(a.requests.length, 1);
+  assert.equal(b.requests.length, 1);
+  assert.notEqual(a.requests[0].rpcId, b.requests[0].rpcId);
+  q.stop("a");
+  await first;
+  b.begin();
+  b.end();
+  await tick();
+  assert.equal(b.requests.length, 2);
+  assert.equal((await db.store().read("b")).state.completed, 1);
+  assert.equal((await db.store().read("a")).state, null);
+  q.stop("b");
+  await second;
+});
+test("pause while admission is being persisted abandons the unsent request", async (t) => {
+  const db = setup(t),
+    h = host();
+  let pause = true;
+  const q = createQueue(
+    h.sessions,
+    db.store((msg) => {
+      if (pause && msg.state?.current) {
+        pause = false;
+        q.pause("s");
+      }
+    }),
+  );
+  const run = q.start("s", preset);
+  await tick();
+  assert.equal(h.requests.length, 0);
+  const record = await db.store().read("s");
+  assert.equal(record.state.pending.length, 2);
+  assert.equal(record.state.current, undefined);
+  q.resume("s");
+  await tick();
+  assert.equal(h.requests.length, 1);
+  q.stop("s");
+  await run;
+});
+test("committed records survive process exit without dispose, including the last completed checkpoint", (t) => {
+  const db = setup(t);
+  const source = new URL("../src/journal.js", import.meta.url).href;
+  const script = `
+ import {journal} from ${JSON.stringify(source)}
+ const db=journal(process.argv[1])
+ const input=JSON.parse(process.argv[2])
+ const result=db.handle(input)
+ if(result.error)throw Error('write failed')
+ // No database close, client dispose, or final queue save.
+ process.exit(17)
+ `;
+  for (const phase of ["ready", "prepared", "accepted", "running", "paused"]) {
+    const stored = structuredClone(state);
+    stored.phase = phase;
+    if (phase === "paused") {
+      stored.completed = 1;
+      stored.total = 2;
+      stored.reason = "검토 대기";
+    } else if (phase !== "ready") {
+      stored.current = stored.pending.shift();
+      stored.requestId = "test-request";
+      stored.after = -1;
+    }
+    const input = {
+      action: "start",
+      session: phase,
+      generation: 0,
+      revision: 0,
+      owner: "fixture",
+      state: stored,
+    };
+    const child = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", script, db.dir, JSON.stringify(input)],
+      { encoding: "utf8", timeout: 15000, windowsHide: true },
+    );
+    assert.equal(child.status, 17, child.stderr);
+    const reader = journal(db.dir);
+    try {
+      assert.deepEqual(
+        reader.handle({ action: "read", session: phase }).state,
+        stored,
+      );
+    } finally {
+      reader.close();
+    }
+  }
+});

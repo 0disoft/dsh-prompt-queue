@@ -75,14 +75,48 @@ function check(session, inbox, id, hold) {
   );
 }
 
-function send({ session, eventSource }, text, signal, report, external, own) {
+async function send(
+  { session, eventSource },
+  text,
+  signal,
+  report,
+  external,
+  own,
+  prepare,
+) {
   const inbox = session.projections.faceOf("inbox");
   check(session, inbox);
   const after = lastSeq(eventSource);
+  let retire;
+  const submission = session.beginSubmission({
+    mode: "queue",
+    text,
+    attachments: [],
+    onRetire: (r) => {
+      if (r.reason === "failed") retire?.();
+    },
+  });
+  const id = submission.requestId;
+  try {
+    if (!id) throw Error("요청 ID가 없습니다.");
+    if (prepare) {
+      const allowed = await prepare(id, after);
+      signal.throwIfAborted();
+      if (!allowed()) {
+        submission.abandon();
+        return false;
+      }
+      check(session, inbox, id);
+      if (session.getSnapshot().running || lastSeq(eventSource) !== after)
+        throw Error("저장 중 세션이 변경되었습니다. 기록을 확인하세요.");
+    }
+  } catch (e) {
+    submission.abandon();
+    throw e;
+  }
   return new Promise((resolve, reject) => {
     let accepted = false,
-      done = false,
-      id;
+      done = false;
     const cleanups = [];
     function finish(error) {
       if (done) return;
@@ -139,16 +173,7 @@ function send({ session, eventSource }, text, signal, report, external, own) {
     try {
       for (const store of [eventSource, session, inbox])
         cleanups.push(store.subscribe(observe));
-      const submission = session.beginSubmission({
-        mode: "queue",
-        text,
-        attachments: [],
-        onRetire: (r) => {
-          if (r.reason === "failed") finish(Error("요청이 거부되었습니다."));
-        },
-      });
-      id = submission.requestId;
-      if (!id) throw Error("요청 ID가 없습니다.");
+      retire = () => finish(Error("요청이 거부되었습니다."));
       session
         .prompt([{ type: "text", text }], "queue", undefined, id)
         .then((result) => {
@@ -165,7 +190,45 @@ function send({ session, eventSource }, text, signal, report, external, own) {
   });
 }
 
-export function createQueue(sessions) {
+export async function inspect(sessions, store, id) {
+  const record = { ...(await store.read(id)), session: id };
+  const state = record.state;
+  if (!state) return null;
+  if (await store.held?.(id)) return { ...record, result: "owned" };
+  if (!state.current) return { ...record, result: "ready" };
+  const ref = sessions.retain(id, { source: "prompt-queue" });
+  try {
+    const { session, eventSource, sessionId } = await ref.ready;
+    if (sessionId !== id) throw Error("세션 불일치");
+    const snap = session.getSnapshot();
+    if (
+      snap.running ||
+      snap.awaitingFirstTurn ||
+      snap.pendingSubmissions.length ||
+      ["next-turn", "next-step"].some(
+        (k) => session.projections.faceOf("inbox").getSnapshot()?.[k]?.length,
+      )
+    )
+      return { ...record, result: "busy" };
+    if (
+      snap.historyWasPartial ||
+      snap.openState !== "open" ||
+      snap.removed ||
+      snap.historyLoadStatus === "error"
+    )
+      return { ...record, result: "unknown" };
+    try {
+      const result = outcome(eventSource, state.after, state.requestId);
+      if (result.matched && result.completed)
+        return { ...record, result: "completed" };
+    } catch {}
+    return { ...record, result: "unknown" };
+  } finally {
+    ref.release();
+  }
+}
+
+export function createQueue(sessions, store) {
   const runs = new Map(),
     listeners = new Set();
   let serial = 0;
@@ -173,7 +236,7 @@ export function createQueue(sessions) {
     for (const fn of listeners) fn();
   }
   function stop(id) {
-    runs.get(id)?.controller?.abort();
+    runs.get(id)?.stop?.();
   }
   function pause(id) {
     runs.get(id)?.hold?.("일시정지");
@@ -187,28 +250,86 @@ export function createQueue(sessions) {
   function cancel(id) {
     return runs.get(id)?.cancel?.();
   }
-  async function start(id, preset, reviews = []) {
+  async function start(id, preset, reviews = [], record, decision) {
     if (runs.get(id)?.controller) return;
-    const name = preset.name;
-    const pending = expand(preset).map((text, index) => ({
-      key: ++serial,
-      text,
-      review: reviews.includes(index),
-    }));
+    if (
+      record &&
+      (record.session !== id || ["owned", "busy"].includes(record.result))
+    )
+      return;
+    const saved = record?.state;
+    const name = saved?.name ?? preset.name;
+    const runId = saved?.runId ?? crypto.randomUUID();
+    if (saved)
+      serial = Math.max(
+        serial,
+        ...saved.pending.map((x) => x.key),
+        saved.current?.key ?? 0,
+      );
+    const pending = saved
+      ? [...saved.pending]
+      : expand(preset).map((text, index) => ({
+          key: ++serial,
+          text,
+          review: reviews.includes(index),
+        }));
     const controller = new AbortController();
     const { signal } = controller;
-    let total = pending.length,
-      completed = 0,
-      skipped = 0,
+    let total = saved?.total ?? pending.length,
+      completed = saved?.completed ?? 0,
+      skipped = saved?.skipped ?? 0,
       ref,
       binding,
       current,
-      reason = "",
+      reason = saved
+        ? saved.reason === "검토 대기" || saved.current?.review
+          ? "검토 대기"
+          : "복구 확인"
+        : "",
       status = "연결 중",
       wake,
       cancelTurn,
       notice = "",
       cancelling = false;
+    if (saved?.current) {
+      if (decision === "skip") skipped++;
+      else if (decision === "done") completed++;
+      else throw Error("이전 요청을 확인하세요.");
+    }
+    let handle,
+      requestId,
+      after,
+      failure,
+      discard = false,
+      detached = false,
+      phase;
+    let tail = Promise.resolve();
+    function snapshot() {
+      return {
+        version: 1,
+        phase: current ? phase : reason ? "paused" : "ready",
+        runId,
+        name,
+        total,
+        completed,
+        skipped,
+        reason,
+        pending: [...pending],
+        current,
+        requestId,
+        after,
+      };
+    }
+    function persist() {
+      if (!handle || signal.aborted) return tail;
+      const value = snapshot();
+      tail = tail.then(() => handle.write("save", value));
+      tail.catch((e) => {
+        failure = e;
+        controller.abort();
+      });
+      return tail;
+    }
     const run = {};
     runs.set(id, run);
     function publish() {
@@ -231,6 +352,7 @@ export function createQueue(sessions) {
     function hold(why) {
       if (signal.aborted || reason === why) return;
       if (!reason || (!cancelling && why === "외부 입력 확인")) reason = why;
+      persist();
       publish();
     }
     function resume() {
@@ -247,6 +369,7 @@ export function createQueue(sessions) {
       }
       reason = "";
       notice = "";
+      persist();
       publish();
       wake?.();
     }
@@ -273,6 +396,7 @@ export function createQueue(sessions) {
         pending.splice(index, 1);
         pending.splice(target, 0, row);
       } else return false;
+      persist();
       publish();
       if (!pending.length) wake?.();
       return true;
@@ -282,9 +406,12 @@ export function createQueue(sessions) {
       cancelling = true;
       reason = "취소 요청 중";
       try {
+        if (handle) await persist();
+        signal.throwIfAborted();
         const result = cancelTurn();
         publish();
         if (!(await result).ok) throw Error();
+        discard = true;
         controller.abort();
       } catch {
         cancelling = false;
@@ -297,16 +424,48 @@ export function createQueue(sessions) {
     function own(fn) {
       const changed = !!fn !== !!cancelTurn;
       cancelTurn = fn;
+      if (fn && phase !== "running") {
+        phase = "running";
+        persist();
+      }
       if (changed) publish();
     }
     function report(value) {
       status = value;
+      if (phase === "prepared") {
+        phase = "accepted";
+        persist();
+      }
       publish();
     }
-    Object.assign(run, { controller, hold, resume, change, cancel });
+    Object.assign(run, {
+      controller,
+      hold,
+      resume,
+      change,
+      cancel,
+      stop() {
+        discard = true;
+        controller.abort();
+      },
+      detach() {
+        detached = true;
+        controller.abort();
+      },
+    });
     signal.addEventListener("abort", () => wake?.(), { once: true });
     publish();
     try {
+      if (store) {
+        handle = await store.acquire(
+          id,
+          record,
+          record ? "recover" : "start",
+          snapshot(),
+        );
+        await persist();
+        signal.throwIfAborted();
+      }
       ref = sessions.retain(id, { source: "prompt-queue" });
       binding = await Promise.race([
         ref.ready,
@@ -338,7 +497,7 @@ export function createQueue(sessions) {
           wake = undefined;
           continue;
         }
-        // No await or UI notification between taking this row and submitting it.
+        // Reserve the step before crossing the storage boundary.
         current = pending.shift();
         status = "전송 중";
         const sent = send(
@@ -348,17 +507,38 @@ export function createQueue(sessions) {
           report,
           () => hold("외부 입력 확인"),
           own,
+          store
+            ? async (rpc, cursor) => {
+                requestId = rpc;
+                after = cursor;
+                phase = "prepared";
+                await persist();
+                return () => !reason;
+              }
+            : null,
         );
         publish();
-        await sent;
+        const submitted = await sent;
         signal.throwIfAborted();
+        if (submitted === false) {
+          pending.unshift(current);
+          current = undefined;
+          requestId = undefined;
+          after = undefined;
+          await persist();
+          continue;
+        }
         completed++;
         if (current.review && pending.length && !cancelling)
           reason = "검토 대기";
         current = undefined;
+        requestId = undefined;
+        after = undefined;
+        if (store) await persist();
       }
       signal.throwIfAborted();
       status = "완료";
+      discard = true;
     } catch (e) {
       status = signal.aborted
         ? cancelling
@@ -366,7 +546,22 @@ export function createQueue(sessions) {
           : "중단됨 · 현재 턴은 DSH에서 관리합니다."
         : "중지 · " + e.message;
     } finally {
+      run.change = run.hold = run.resume = run.cancel = undefined;
       ref?.release();
+      if (handle) {
+        try {
+          await tail;
+          if (discard && !detached) await handle.write("clear");
+        } catch (e) {
+          failure = e;
+        } finally {
+          handle.release();
+        }
+      }
+      if (failure) status = "저장 실패 · " + failure.message;
+      else if (handle && !discard)
+        status += " · PQ를 다시 열어 기록을 확인하세요.";
+
       // Do not retain prompt bodies or session bindings in finished runs.
       run.snapshot = {
         name,
@@ -389,13 +584,19 @@ export function createQueue(sessions) {
     resume,
     change,
     cancel,
+    inspect: (id) => inspect(sessions, store, id),
+    recover: (id, record, decision) => start(id, null, [], record, decision),
+    discard: (id, record) => {
+      if (record.session !== id) throw Error("세션 불일치");
+      return store.discard(id, record);
+    },
     get: (id) => runs.get(id)?.snapshot,
     subscribe(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
     dispose() {
-      for (const id of runs.keys()) stop(id);
+      for (const run of runs.values()) run.detach?.();
       listeners.clear();
     },
   };

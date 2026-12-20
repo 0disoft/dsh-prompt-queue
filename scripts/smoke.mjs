@@ -66,7 +66,8 @@ try {
   const url = output.match(/dsh web: (http:\/\/127\.0\.0\.1:\d+\/\S+)/)?.[1];
   if (!url) throw Error("boot");
   browser = await chromium.launch({ channel: "chrome" });
-  const page = await browser.newPage({ locale: "en-US" });
+  const context = await browser.newContext({ locale: "en-US" });
+  const page = await context.newPage();
   page.on("pageerror", (e) => console.log(e.message));
   page.on("console", (m) => {
     if (m.type() === "error" || m.text().includes("prompt-queue"))
@@ -127,6 +128,27 @@ try {
     .getByText(/1\/3 · 다음 전송 보류/)
     .first()
     .waitFor();
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await other
+    .locator('[title="Prompt Queue"]')
+    .first()
+    .click({ timeout: 20000 });
+  await other
+    .getByText(/다른 창에서 이 세션을 실행 중입니다/)
+    .waitFor({ timeout: 15000 });
+  assert.equal(await other.getByText("실행 복구", { exact: true }).count(), 0);
+  await other.close();
+  await page.reload();
+  await page
+    .locator('[title="Prompt Queue"]')
+    .first()
+    .click({ timeout: 20000 });
+  await click("실행 복구");
+  await page.locator('[title="Prompt Queue"]').first().click();
+  await page
+    .getByText("검토 대기", { exact: true })
+    .waitFor({ timeout: 15000 });
   await click("다음 지시 삽입");
   await page.getByLabel("실행 메시지").fill("Reply OK in between.");
   await click("적용");
@@ -186,6 +208,30 @@ try {
     "PQ 0/3",
   );
   await click("3턴 실행");
+  await page
+    .getByText(/턴 종료 대기/)
+    .first()
+    .waitFor();
+  await page.reload();
+  await sleep(4500);
+  await page
+    .locator('[title="Prompt Queue"]')
+    .first()
+    .click({ timeout: 20000 });
+  await page.getByText("저장된 실행 · Test").waitFor();
+  if (await page.getByText(/DSH에 처리 중인 요청/).count()) {
+    await sleep(4500);
+    await click("기록 다시 확인");
+  }
+  await page
+    .getByText(/DSH 기록에서 직전 요청의 정상 종료를 확인했습니다/)
+    .waitFor({ timeout: 15000 });
+  await click("실행 복구");
+  await page.locator('[title="Prompt Queue"]').first().click();
+  await page
+    .getByText("완료 1 · 건너뜀 0 · 대기 2")
+    .waitFor({ timeout: 15000 });
+  await click("재개");
   const cancel = page.getByText("현재 턴 취소", { exact: true });
   page.once("dialog", (dialog) => dialog.accept());
   await cancel.click({ timeout: 15000 });
@@ -196,7 +242,7 @@ try {
     .waitFor({ timeout: 15000 });
   assert.equal(
     await page.locator('[title="Prompt Queue"]').first().innerText(),
-    "PQ 0/3",
+    "PQ 1/3",
   );
   console.log(
     "DSH web: verified review, insertion, ordering, edit, skip, resume, stop and current turn cancellation",

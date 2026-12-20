@@ -1,3 +1,5 @@
+import { Restore } from "./restore.jsx";
+import { recoveryStore } from "./recovery.js";
 import { Controls } from "./controls.jsx";
 import { useState, useRef, useSyncExternalStore } from "react";
 import { createQueue } from "./runner.js";
@@ -11,8 +13,12 @@ async function storage(doc) {
     signal: AbortSignal.timeout(8000),
     body: doc ? JSON.stringify(doc) : undefined,
   });
+  if (response.status === 409 && doc?.operation === "run")
+    throw Error("다른 창에서 실행 기록을 변경했습니다. PQ를 다시 열어 주세요.");
   if (response.status === 413)
-    throw Error("전체 저장 용량이 2 MiB를 초과했습니다.");
+    throw Error(
+      "저장 용량을 초과했습니다. 목록은 2 MiB, 실행은 8 MiB까지 저장됩니다.",
+    );
   if (!response.ok)
     throw Error(
       "저장소를 확인하세요. 다른 창에서 변경했다면 다시 열어 주세요.",
@@ -25,6 +31,8 @@ function Composer({ sessionId, queue }) {
   const run = useSyncExternalStore(queue.subscribe, () => queue.get(sessionId));
   const active = !!run?.active;
   const [data, setData] = useState(null);
+  const [record, setRecord] = useState(null);
+  const [problem, fail] = useState("");
   const dirty = useRef(false);
   const [saving, setSaving] = useState(false);
   async function save(doc) {
@@ -47,7 +55,23 @@ function Composer({ sessionId, queue }) {
   }
   async function open() {
     const ticket = ++opening.current;
-    dialog.current.showModal();
+    if (!dialog.current.open) dialog.current.showModal();
+    setRecord(null);
+    fail("");
+    setData(null);
+    if (!queue.get(sessionId)?.active) {
+      try {
+        const stored = await queue.inspect(sessionId);
+        if (ticket !== opening.current) return;
+        if (stored) {
+          setRecord(stored);
+          return;
+        }
+      } catch (e) {
+        if (ticket === opening.current) fail(e.message);
+        return;
+      }
+    }
     let data;
     try {
       data = { initialDoc: await storage(), writable: true };
@@ -92,7 +116,7 @@ function Composer({ sessionId, queue }) {
             닫기
           </button>
         </header>
-        {run && (
+        {run && !record && !problem && (
           <Controls
             key={run.active ? "live" : "end"}
             run={run}
@@ -100,7 +124,20 @@ function Composer({ sessionId, queue }) {
             sessionId={sessionId}
           />
         )}
-        {data ? (
+        {problem ? (
+          <main role="alert">
+            {problem} <button onClick={open}>다시 확인</button>
+          </main>
+        ) : record ? (
+          <Restore
+            key={record.revision}
+            id={sessionId}
+            record={record}
+            queue={queue}
+            refresh={open}
+            close={close}
+          />
+        ) : data ? (
           <Editor
             {...data}
             dirty={dirty}
@@ -150,7 +187,7 @@ const styles = `
 `;
 export const inject = ["slots", "sessions"];
 export function apply(ctx) {
-  const queue = createQueue(ctx.sessions);
+  const queue = createQueue(ctx.sessions, recoveryStore(storage));
   ctx.effect(() => () => queue.dispose());
   ctx.slots.inject("conversation.input.right", () =>
     ctx.slots.register(
