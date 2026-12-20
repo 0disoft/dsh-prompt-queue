@@ -55,7 +55,7 @@ function RecoveryTarget({ state, omitted }) {
           )}
           <small>{taskLabel(next) || t("추가 지시")}</small>
           <p className="pq-recovery-text">{next.text}</p>
-          <small>{nextReview(null, state.pending.slice(0, -1))}</small>
+          <small>{nextReview(null, state.pending)}</small>
           {rest.length > 0 && (
             <details>
               <summary>

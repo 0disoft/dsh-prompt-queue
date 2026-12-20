@@ -1,3 +1,4 @@
+import { createCatalog } from "../src/catalog.js";
 import { compare, merge } from "../src/merge.js";
 import { showIterations } from "../src/review-targets.js";
 import assert from "node:assert/strict";
@@ -194,4 +195,47 @@ test("combined repeats preserve review identities and reject a missing fixed ite
   }
   right.list[3].rows[1].repeat = 1;
   assert.throws(() => merge(compare(base, left, right), {}), /다시 지정/);
+});
+
+test("a final review has no approval until another turn follows it", () => {
+  const base = initial();
+  const first = base.list[0];
+  const row = { ...first.rows[0], repeat: 2 };
+  const preset = {
+    ...first,
+    rows: [row],
+    gates: [{ name: "Route", rowId: row.rowId }],
+  };
+  const doc = { ...base, list: base.list.with(0, preset) };
+  const catalog = createCatalog();
+  const entries = catalog(doc).entries;
+  const { items, name } = plan(doc, preset);
+  let state = initialState({
+    name,
+    runId: "walk",
+    pending: items,
+    record: undefined,
+    decision: undefined,
+  });
+  for (const item of items) {
+    state = transition(state, { type: "reserve" });
+    state = transition(state, { type: "completed", none: false });
+  }
+  assert.equal(state.reason, "");
+  assert.equal(items[1].review, true);
+  assert.equal(summary(items), "최대 2턴 · 검토 없음");
+  assert.equal(entries.get(preset.id).hasReview, false);
+  assert.equal(nextReview(null, items), "다음 검토 없음");
+  assert.equal(nextReview(items[1], []), "다음 검토 없음");
+  const combined = plan(doc).items;
+  assert.equal(entries.get(doc.combos[0].id).hasReview, true);
+  assert.match(summary(combined), /2턴 후 Route/);
+  assert.match(nextReview(null, combined.slice(0, 3)), /Route/);
+  assert.match(nextReview(items[1], [combined[2]]), /Route/);
+  const earlier = { ...preset, gates: [{ ...preset.gates[0], iteration: 1 }] };
+  assert.equal(
+    catalog({ ...doc, list: doc.list.with(0, earlier) }).entries.get(preset.id)
+      .hasReview,
+    true,
+  );
 });

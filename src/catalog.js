@@ -37,7 +37,15 @@ export function createCatalog() {
           const row = plan.rows[0];
           first = row.task.title;
           needsInputs = plan.rows.some((row) => row.inputs);
-          hasReview = plan.rows.some((r) => !!r.reviews);
+          const last = plan.rows.at(-1);
+          hasReview = plan.rows.some(
+            (r) =>
+              r.reviews &&
+              (r !== last ||
+                Object.keys(r.reviews).some(
+                  (iteration) => Number(iteration) < r.repeat,
+                )),
+          );
         } catch {}
         entry = {
           preset,
