@@ -4,6 +4,33 @@ const encoder = new TextEncoder();
 export const jsonBytes = (value) =>
   encoder.encode(JSON.stringify(value)).byteLength;
 
+/** @typedef {{text:string}} Prompt */
+/**
+ * Count the expanded checkpoint without materializing repeated prompt bodies.
+ * @param {{pending:Prompt[], current?:Prompt|null}} state
+ */
+export function checkpointBytes(state) {
+  /** @type {Map<string,number>} */
+  const sizes = new Map();
+  let content = 0;
+  /** @param {Prompt} item */
+  function strip(item) {
+    let bytes = sizes.get(item.text);
+    if (bytes === undefined) {
+      bytes = jsonBytes(item.text) - 2; // Empty string retains both JSON quotes.
+      sizes.set(item.text, bytes);
+    }
+    content += bytes;
+    return { ...item, text: "" };
+  }
+  const metadata = {
+    ...state,
+    pending: state.pending.map(strip),
+    current: state.current ? strip(state.current) : state.current,
+  };
+  return jsonBytes(metadata) + content;
+}
+
 /**
  * @param {number} size
  * @param {string} where

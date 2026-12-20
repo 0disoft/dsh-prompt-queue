@@ -1,6 +1,6 @@
 import { history } from "./history.js";
 import { dictionary, restoreDictionary, applyDelta } from "./checkpoint.js";
-import { RUN_LIMIT, jsonBytes } from "./wire.js";
+import { RUN_LIMIT, checkpointBytes } from "./wire.js";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -121,7 +121,7 @@ export function journal(dir) {
           (sum, item) => sum + item.text.length,
           state.current?.text.length ?? 0,
         );
-        if (chars > RUN_LIMIT || jsonBytes(state) > RUN_LIMIT)
+        if (chars > RUN_LIMIT || checkpointBytes(state) > RUN_LIMIT)
           return { error: 413 };
       } catch {
         return { error: 400 };
