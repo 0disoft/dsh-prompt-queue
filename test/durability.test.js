@@ -1,3 +1,4 @@
+import { compilePlan } from "../src/presets.js";
 import assert from "node:assert/strict";
 import { fork } from "node:child_process";
 import { once } from "node:events";
@@ -249,4 +250,34 @@ test("retention cap deletes older rows and disabling history preserves the live 
   } finally {
     db.close();
   }
+});
+
+test("input values stay in recovery only until cleanup and never enter summaries", async (t) => {
+  const { request } = await profile(t);
+  const history = { operation: "history", action: "list" };
+  await request({ ...history, action: "enable" });
+  const payload = start();
+  const value = "FOUNTAIN_123 {{input.place}}";
+  const final = compilePlan(
+    {
+      name: "Walk",
+      rows: [{ inputs: true, repeat: 1, text: "Meet at {{input.place}}" }],
+    },
+    { values: new Map([["place", value]]) },
+  );
+  payload.state.pending[0].text = final.items[0].text;
+  const receipt = await request(payload);
+  const read = { operation: "run", action: "read", session: "s" };
+  assert.equal((await request(read)).state.pending[0].text, "Meet at " + value);
+  await request({
+    ...read,
+    ...receipt,
+    action: "clear",
+    owner: "owner",
+    expectedRun: "s",
+  });
+  assert.equal((await request(read)).state, null);
+  const result = await request(history);
+  assert.equal(result.items.length, 1);
+  assert.doesNotMatch(JSON.stringify(result), /FOUNTAIN_123/);
 });

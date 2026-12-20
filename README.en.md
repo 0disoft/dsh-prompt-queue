@@ -4,7 +4,9 @@
 
 Queue reusable prompts in one DeepSeek Harness 0.3.0-rc.4 web session. Each message starts a separate turn after the previous turn finishes. Use a regular idle session. TUI and subagents are unsupported.
 
-## v0.19 · Prompt Queue
+## v0.20 · Prompt Queue
+
+Enable **Run inputs** on a row and insert `{{input.place}}`. Enter asks for each name once across a combination. Preview the result before running. Values are literal and stay out of lists, exports and summaries. Running sends the final text to the model and stores it in plain text for recovery. Avoid secrets. Only exports with input declarations use JSON v2. Structure sharing omits declarations.
 
 **Share structure only** exports the selection. **Share all structures** includes every list and combination. These files reveal order, repetitions, enabled status, links and review positions. They omit names, text, original IDs, variable substitution and early stopping. Import assigns numbered names. Fill each shared source once and each direct row, including disabled rows. Preview, add and save.
 
@@ -14,7 +16,7 @@ Expand **Impact** in the shared source editor to compare saved and edited text i
 
 Use ↶ Undo and ↷ Redo for unsaved edits. Typing in one field counts as one edit, as does a batch import. Ctrl+Z in text fields stays native. History stays in memory while the editor is open (up to 20 edits and 8 MiB serialized), clears on successful save and leaves running queues unchanged.
 
-Select a step or focus it with Tab to see its full title and up to two lines of text. Quick run shows the first enabled step, maximum turns and review status. Enter starts immediately.
+Select a step or focus it with Tab to see its full title and up to two lines of text. Quick run shows the first enabled step, maximum turns and review status.
 
 Open **Settings → Prompt Queue** to manage lists. Pick a list, select one step and change its prompt or repeat count. Expand **Review points** or **List settings** for advanced controls. Save before leaving. In a conversation, open **PQ**, type to filter, use ↑/↓ to select, and press Enter to run. Select **Preview** to inspect messages first. **Manage lists** opens the same editor inside PQ.
 
@@ -40,5 +42,5 @@ Use Node.js 22.13+ and npm. Restart the web profile after installing. Remove wit
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.19.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.20.0.tgz
 ```

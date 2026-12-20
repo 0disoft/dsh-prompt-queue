@@ -1,4 +1,64 @@
 export const messages = {
+  "실행 입력": {
+    en: "Run inputs",
+    "zh-Hans": "运行输入",
+    es: "Datos de ejecución",
+    fr: "Saisie au lancement",
+    hi: "रन के मान",
+  },
+  "모든 실행 값을 입력하세요.": {
+    en: "Enter all required values.",
+    "zh-Hans": "请填写所有必填值。",
+    es: "Introduce todos los valores obligatorios.",
+    fr: "Renseignez toutes les valeurs requises.",
+    hi: "सभी आवश्यक मान भरें।",
+  },
+  "실행 입력 형식을 확인하세요. 예: {{input.place}}": {
+    en: "Check the input syntax, e.g. {{input.place}}.",
+    "zh-Hans": "请检查输入格式，例如 {{input.place}}。",
+    es: "Comprueba el formato, por ejemplo {{input.place}}.",
+    fr: "Vérifiez le format, par exemple {{input.place}}.",
+    hi: "इनपुट का प्रारूप जाँचें, जैसे {{input.place}}।",
+  },
+  "입력한 값이 포함된 본문이 8 MiB를 초과합니다.": {
+    en: "The expanded prompt exceeds 8 MiB.",
+    "zh-Hans": "替换后的正文超过 8 MiB。",
+    es: "El texto resultante supera 8 MiB.",
+    fr: "Le texte complété dépasse 8 Mio.",
+    hi: "मान भरने के बाद पाठ 8 MiB से अधिक है।",
+  },
+  "같은 이름은 한 번만 입력하세요. 실행 시 완성된 본문이 모델로 전송되고 복구용으로 평문 저장됩니다. 비밀값은 입력하지 마세요.":
+    {
+      en: "Enter each value once. Running sends the final text to the model and stores it in plain text for recovery. Do not enter secrets.",
+      "zh-Hans":
+        "同名值只填一次。运行时，完整正文会发送给模型，并以明文保存以便恢复。请勿输入机密信息。",
+      es: "Introduce cada valor una vez. Al ejecutar, el texto final se envía al modelo y se guarda sin cifrar para su recuperación. No introduzcas secretos.",
+      fr: "Saisissez chaque valeur une fois. À l’exécution, le texte final est envoyé au modèle et conservé en clair pour la reprise. Ne saisissez pas de secrets.",
+      hi: "हर मान एक बार भरें। चलाते समय पूरा पाठ मॉडल को भेजा जाता है और पुनर्प्राप्ति के लिए सादे पाठ में सहेजा जाता है। गोपनीय जानकारी न भरें।",
+    },
+  "본문에 {{input.place}}처럼 입력하세요. 같은 이름은 목록과 조합 전체에서 값을 공유합니다.":
+    {
+      en: "Use {{input.place}} in the prompt. The same name shares a value across the list or combination.",
+      "zh-Hans":
+        "在正文中使用 {{input.place}}。列表和组合内的同名输入使用同一个值。",
+      es: "Usa {{input.place}} en el texto. El mismo nombre comparte un valor en toda la lista o combinación.",
+      fr: "Utilisez {{input.place}} dans le texte. Un même nom partage sa valeur dans la liste ou la combinaison.",
+      hi: "पाठ में {{input.place}} लिखें। पूरी सूची या संयोजन में एक नाम का एक ही मान होता है।",
+    },
+  "실행 입력은 치환 전 문구로 표시됩니다.": {
+    en: "Run inputs appear as placeholders.",
+    "zh-Hans": "运行输入显示为占位符。",
+    es: "Los datos de ejecución aparecen como marcadores.",
+    fr: "Les valeurs à saisir apparaissent sous forme de variables.",
+    hi: "रन के मान प्लेसहोल्डर के रूप में दिखते हैं।",
+  },
+  "Prompt Queue JSON v1 또는 v2 파일을 선택하세요.": {
+    en: "Select a Prompt Queue JSON v1 or v2 file.",
+    "zh-Hans": "请选择 Prompt Queue JSON v1 或 v2 文件。",
+    es: "Selecciona un archivo JSON v1 o v2 de Prompt Queue.",
+    fr: "Sélectionnez un fichier JSON v1 ou v2 de Prompt Queue.",
+    hi: "Prompt Queue JSON v1 या v2 फ़ाइल चुनें।",
+  },
   "구조 파일의 연결과 형식을 확인하세요.": {
     en: "Check the structure file format and references.",
     "zh-Hans": "请检查结构文件格式和引用。",
@@ -2412,13 +2472,6 @@ export const messages = {
     es: "Campo JSON no admitido.",
     fr: "Champ JSON non pris en charge.",
     hi: "असमर्थित JSON फ़ील्ड।",
-  },
-  "Prompt Queue JSON v1 파일을 선택하세요.": {
-    en: "Select a Prompt Queue JSON v1 file.",
-    "zh-Hans": "请选择 Prompt Queue JSON v1 文件。",
-    es: "Elige un archivo Prompt Queue JSON v1.",
-    fr: "Sélectionnez un fichier Prompt Queue JSON v1.",
-    hi: "Prompt Queue JSON v1 फ़ाइल चुनें।",
   },
   "파일당 원문 2,000개, 목록과 조합은 합계 500개까지 가능합니다.": {
     en: "Limit per file is 2,000 sources and 500 lists and sequences combined.",

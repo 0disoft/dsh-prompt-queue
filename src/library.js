@@ -1,7 +1,12 @@
 import { t } from "./i18n.js";
 import { MAX_TURNS } from "./wire.js";
 import { identifyRows } from "./profile.js";
-import { examplePresets, koreanExamples, turnCount } from "./presets.js";
+import {
+  examplePresets,
+  koreanExamples,
+  turnCount,
+  inputNames,
+} from "./presets.js";
 
 function required(value) {
   if (typeof value !== "string" || !value.trim())
@@ -207,6 +212,9 @@ export function resolvePreset(preset, library, list) {
       throw Error(t("원문 연결을 확인하세요."));
     const text = "ref" in row ? library.get(row.ref)?.text : row.text;
     required(text);
+    if (row.inputs !== undefined && typeof row.inputs !== "boolean")
+      throw Error(t("변수 설정을 확인하세요."));
+    if (row.inputs) inputNames(text);
     if (row.variables !== undefined && typeof row.variables !== "boolean")
       throw Error(t("변수 설정을 확인하세요."));
     if (
@@ -225,6 +233,7 @@ export function resolvePreset(preset, library, list) {
         }),
         text,
         repeat,
+        ...(row.inputs ? { inputs: true } : {}),
         ...(row.variables ? { step: index + 1 } : {}),
         ...(row.earlyStop ? { earlyStop: true } : {}),
       });

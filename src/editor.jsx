@@ -9,7 +9,9 @@ import { Conflicts } from "./conflicts.jsx";
 import { compare } from "./merge.js";
 import { Parts, Transfer, ImportReview, StructureForm } from "./workflows.jsx";
 import { useState, useRef, useMemo } from "react";
-import { move, removeSource, validate } from "./library.js";
+import { RunInputs } from "./run-inputs.jsx";
+import { compilePlan } from "./presets.js";
+import { move, removeSource, resolvePreset, validate } from "./library.js";
 import { beginEdits, editDocument, navigate, travel } from "./edits.js";
 import { Impact } from "./impact-panel.jsx";
 import { sourceUsage, independentRow, detachDraft } from "./impact.js";
@@ -124,6 +126,7 @@ function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
       rowId: row.rowId,
       earlyStop: row.earlyStop,
       variables: row.variables,
+      inputs: row.inputs,
       repeat: row.repeat,
       enabled: row.enabled ?? true,
     };
@@ -154,6 +157,14 @@ function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
             onChange={(e) => patch({ variables: e.target.checked })}
           />{" "}
           {t("변수 사용")}
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={!!row.inputs}
+            onChange={(e) => patch({ inputs: e.target.checked || undefined })}
+          />{" "}
+          {t("실행 입력")}
         </label>
         <label>
           {t("반복")}{" "}
@@ -251,6 +262,13 @@ function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
           {t("공유 원문을 편집하면 연결된 모든 목록에 반영됩니다.")}
         </small>
       )}
+      {row.inputs && (
+        <small>
+          {t(
+            "본문에 {{input.place}}처럼 입력하세요. 같은 이름은 목록과 조합 전체에서 값을 공유합니다.",
+          )}
+        </small>
+      )}
       {row.variables && (
         <small>
           {t(
@@ -303,6 +321,7 @@ export function Editor({
     );
   }
   const [preview, show] = useState(null);
+  const [inputKeys, ask] = useState(null);
   const [message, say] = useState("");
 
   const [incoming, setIncoming] = useState(null);
@@ -474,7 +493,25 @@ export function Editor({
   let items = [],
     error,
     plan;
+  if (inputKeys)
+    return (
+      <RunInputs
+        name={preset.name}
+        keys={inputKeys}
+        cancel={() => ask(null)}
+        prepare={(values) => {
+          const final = compilePlan(resolvePreset(preset, library, listMap), {
+            session: sessionId,
+            reviews,
+            values,
+          });
+          ask(null);
+          show(final.items);
+        }}
+      />
+    );
   function launch(runPlan, key) {
+    if (runPlan.inputKeys) return ask(runPlan.inputKeys);
     start(
       runPlan,
       saved(key) && writable ? () => preference("recent", key) : undefined,
@@ -503,7 +540,8 @@ export function Editor({
                 listMap,
                 sessionId,
               );
-              if (action === "preview") show(chosen.items);
+              if (chosen.inputKeys) ask(chosen.inputKeys);
+              else if (action === "preview") show(chosen.items);
               else launch(chosen, key);
             } catch (e) {
               say(e.message);
@@ -898,6 +936,7 @@ export function Editor({
                 disabled={busy || (!preview && !!error)}
                 onClick={() => {
                   say("");
+                  if (!preview && plan.inputKeys) return ask(plan.inputKeys);
                   if (preview) setReviews(undefined);
                   show(preview ? null : plan.items);
                 }}
@@ -916,8 +955,14 @@ export function Editor({
                   onClick={() => launch(plan, id)}
                 >
                   <Icon name="play" />
-                  {items.length}
-                  {t("턴 실행")}
+                  {plan?.inputKeys ? (
+                    t("실행 입력")
+                  ) : (
+                    <>
+                      {items.length}
+                      {t("턴 실행")}
+                    </>
+                  )}
                 </button>
               )}
             </>

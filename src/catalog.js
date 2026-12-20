@@ -1,6 +1,6 @@
 import { resolvePreset } from "./library.js";
 import { currentLanguage } from "./i18n.js";
-import { compilePlan, turnCount } from "./presets.js";
+import { describePlan, turnCount } from "./presets.js";
 
 export const normalize = (value) => value.normalize("NFC").toLowerCase().trim();
 
@@ -29,12 +29,14 @@ export function createCatalog() {
               .map((source) => normalize(source.title));
         let count = "—",
           first,
-          hasReview;
+          hasReview,
+          needsInputs;
         try {
           const plan = resolvePreset(preset, library, list);
           count = turnCount(plan);
           const row = plan.rows[0];
           first = row.task.title;
+          needsInputs = plan.rows.some((row) => row.inputs);
           hasReview = plan.rows.some((r) => !!r.reviews);
         } catch {}
         entry = {
@@ -43,6 +45,7 @@ export function createCatalog() {
           count,
           first,
           hasReview,
+          needsInputs,
           name: normalize(preset.name),
           titles,
         };
@@ -74,6 +77,11 @@ export function search(entries, query) {
 export function createPlanSelector() {
   let last;
   return (entry, library, list, session, reviews, preview) => {
+    if (preview && entry.needsInputs)
+      return describePlan(
+        { name: entry.preset.name, items: preview },
+        { session, reviews },
+      );
     const language = currentLanguage();
     if (
       last &&
@@ -100,7 +108,7 @@ export function createPlanSelector() {
         if (bytes !== undefined) sizes.set(text, bytes);
       }
     }
-    const plan = compilePlan(input, { session, reviews, sizes });
+    const plan = describePlan(input, { session, reviews, sizes });
     last = { entry, session, language, reviews, preview, plan, sizes };
     return plan;
   };

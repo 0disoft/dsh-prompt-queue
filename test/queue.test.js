@@ -2,7 +2,7 @@ import { initial, resolvePreset } from "../src/library.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as tick } from "node:timers/promises";
-import { defaults, expand, compilePlan } from "../src/presets.js";
+import { defaults, expand, compilePlan, describePlan } from "../src/presets.js";
 import { createQueue } from "../src/runner.js";
 
 function observable(value) {
@@ -664,5 +664,29 @@ test("missing final message on a conditional turn blocks subsequent submissions"
   await run;
   assert.match(f.queue.get("s").status, /최종 메시지/);
   assert.equal(f.requests.length, 1);
+  f.verify();
+});
+
+test("unfilled input plans never submit; a confirmed preview is sent verbatim", async () => {
+  const f = fixture();
+  const raw = {
+    name: "Walk",
+    rows: [{ text: "Meet {{input.place}}", inputs: true, repeat: 1 }],
+  };
+  await f.queue.start("s", raw);
+  await f.queue.start("s", describePlan(raw));
+  assert.equal(f.requests.length, 0);
+  const final = compilePlan(raw, {
+    values: new Map([["place", "here {{input.place}}"]]),
+    session: "s",
+  });
+  const run = f.queue.start("s", final);
+  await tick();
+  assert.equal(f.requests.length, 1);
+  assert.equal(f.requests[0].part.text, final.items[0].text);
+  f.begin();
+  f.requests[0].resolve({ ok: true });
+  f.end();
+  await run;
   f.verify();
 });

@@ -4,7 +4,9 @@
 
 Envoyez des consignes en série dans une même session web de DeepSeek Harness 0.3.0-rc.4. Chaque message attend la fin du tour précédent. Utilisez une session normale au repos. Le mode TUI et les sous-agents ne sont pas pris en charge.
 
-## v0.19 · Prompt Queue
+## v0.20 · Prompt Queue
+
+Activez **Saisie au lancement** sur une ligne et ajoutez `{{input.place}}`. Entrée demande chaque valeur une seule fois par combinaison. Vérifiez avant de lancer. Les valeurs littérales restent hors des listes, exports et résumés. Le texte final est envoyé au modèle et conservé en clair pour la reprise. Évitez les secrets. Seuls les exports avec des déclarations utilisent JSON v2. Les structures les excluent.
 
 **Partager la structure seule** exporte la sélection. **Partager toutes les structures** inclut toutes les listes et combinaisons. Ordre, répétitions, activation, liens et points de validation restent visibles. Noms, textes, identifiants d’origine, substitution de variables et arrêt anticipé sont exclus. L’import attribue des noms numérotés. Renseignez chaque source une fois et chaque ligne indépendante, même inactive. Vérifiez, ajoutez et enregistrez.
 
@@ -14,7 +16,7 @@ Ouvrez **Impact** pour comparer le texte enregistré et le texte modifié selon 
 
 Utilisez ↶ Annuler la modification et ↷ Rétablir avant l’enregistrement. La saisie dans un champ ou un import groupé compte pour une modification. Ctrl+Z reste natif. L’historique reste en mémoire pendant l’édition (20 modifications et 8 Mio sérialisés au maximum). Il est effacé après un enregistrement réussi et ne modifie pas la file en cours.
 
-Sélectionnez une étape ou utilisez Tab pour voir le titre complet et jusqu’à deux lignes de texte. L’exécution rapide indique la première étape active, le nombre maximal de tours et la présence de validations. Entrée lance immédiatement la liste.
+Sélectionnez une étape ou utilisez Tab pour voir le titre complet et jusqu’à deux lignes de texte. L’exécution rapide indique la première étape active, le nombre maximal de tours et la présence de validations.
 
 Dans **Settings → Prompt Queue**, choisissez une liste et modifiez une étape et ses répétitions. Ouvrez **Points de contrôle** ou **Réglages de liste** pour les autres options. Enregistrez avant de quitter. Dans la conversation, ouvrez **PQ**, recherchez, sélectionnez avec ↑/↓ et appuyez sur Entrée pour lancer. Utilisez **Aperçu** pour vérifier ou **Gérer les listes** pour modifier.
 
@@ -40,5 +42,5 @@ Utilisez Node.js 22.13+ et npm. Redémarrez le profil web après installation. L
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.19.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.20.0.tgz
 ```

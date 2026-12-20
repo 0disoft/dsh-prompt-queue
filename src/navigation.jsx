@@ -187,7 +187,8 @@ export function Quick({ entries, prefs, id, activate, active }) {
           {t("목록 관리")}
         </button>
         <small className="pq-keys">
-          ↑ ↓ {t("이동")}　Enter {t("실행")}
+          ↑ ↓ {t("이동")}　Enter{" "}
+          {entry?.needsInputs ? t("실행 입력") : t("실행")}
         </small>
         <button disabled={!entry} onClick={() => activate(selected, "preview")}>
           <Icon name="eye" />
@@ -199,8 +200,14 @@ export function Quick({ entries, prefs, id, activate, active }) {
           onClick={() => activate(selected, "run")}
         >
           <Icon name="play" />
-          {entry?.count ?? "—"}
-          {t("턴 실행")}
+          {entry?.needsInputs ? (
+            t("실행 입력")
+          ) : (
+            <>
+              {entry?.count ?? "—"}
+              {t("턴 실행")}
+            </>
+          )}
         </button>
       </footer>
     </>

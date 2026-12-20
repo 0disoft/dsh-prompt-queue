@@ -1,5 +1,5 @@
 import { t, currentLanguage } from "./i18n.js";
-import { MAX_TURNS, measureRun } from "./wire.js";
+import { MAX_TURNS, RUN_LIMIT, measureRun } from "./wire.js";
 export const koreanExamples = {
   names: [
     "공원 산책 안내",
@@ -69,9 +69,52 @@ export function turnCount({ name, rows }) {
 const marker =
   '\n\n검토 결과를 요약한 뒤 마지막 줄에 JSON 한 줄을 추가하세요. 점검을 마쳤고 결함이 전혀 없으면 {"pq_result":"none"}, 하나라도 발견했거나 판단이 불확실하면 {"pq_result":"found"}를 적으세요. 수정한 결함도 발견에 포함합니다.';
 
+// Parse only rows that opted in. The second alternative detects an unfinished
+// or malformed declaration instead of silently submitting it as literal text.
+const token =
+  /\{\{input\.([\p{L}_][\p{L}\p{M}\p{N}_-]{0,63})\}\}|\{\{input\./gu;
+export function inputNames(text) {
+  const keys = new Set();
+  for (const [, key] of text.matchAll(token)) {
+    if (!key)
+      throw Error(t("실행 입력 형식을 확인하세요. 예: {{input.place}}"));
+    keys.add(key);
+  }
+  if (!keys.size)
+    throw Error(t("실행 입력 형식을 확인하세요. 예: {{input.place}}"));
+  return [...keys];
+}
+
+function substitute(text, values) {
+  let length = 0;
+  return text.replace(token, (match, key) => {
+    const value = values?.get(key);
+    if (!key || typeof value !== "string" || !value.trim())
+      throw Error(t("모든 실행 값을 입력하세요."));
+    length += value.length;
+    if (length > RUN_LIMIT)
+      throw Error(t("입력한 값이 포함된 본문이 8 MiB를 초과합니다."));
+    return value;
+  });
+}
+
+// A template is suitable for inspecting positions and imports, never submission.
+export function describePlan(plan, options = {}) {
+  if (plan.items || !plan.rows?.some((row) => row.inputs))
+    return compilePlan(plan, options);
+  const keys = new Set();
+  const rows = plan.rows.map((row) => {
+    if (!row.inputs) return row;
+    for (const key of inputNames(row.text)) keys.add(key);
+    return { ...row, inputs: false };
+  });
+  const outline = compilePlan({ ...plan, rows }, options);
+  return Object.freeze({ ...outline, inputKeys: Object.freeze([...keys]) });
+}
+
 // One expansion for preview, import and execution. A preview edit is already
 // final text and must not be interpolated or annotated a second time.
-function* render(plan) {
+function* render(plan, values) {
   if (plan.items) {
     yield* plan.items;
     return;
@@ -79,6 +122,7 @@ function* render(plan) {
   turnCount(plan);
   for (const [index, row] of plan.rows.entries()) {
     const { text, step, repeat, earlyStop } = row;
+    if (row.inputs) inputNames(text);
     const template =
       step === undefined ? text : text.replaceAll("{{step}}", String(step));
     const suffix = earlyStop ? resultInstruction() : "";
@@ -90,7 +134,7 @@ function* render(plan) {
       const body =
         constant ?? template.replaceAll("{{repeat_index}}", String(i)) + suffix;
       yield {
-        text: body,
+        text: row.inputs ? substitute(body, values) : body,
         ...(row.task ? { task: row.task } : {}),
         ...(row.reviews?.[i]
           ? { review: true, reviewName: row.reviews[i] }
@@ -121,7 +165,8 @@ function resultInstruction() {
   return instruction ? "\n\n" + instruction : marker;
 }
 
-export function compilePlan(plan, { session, reviews, sizes } = {}) {
+export function compilePlan(plan, { session, reviews, sizes, values } = {}) {
+  if (plan.inputKeys) throw Error(t("모든 실행 값을 입력하세요."));
   if (
     reviews === undefined &&
     checked.has(plan) &&
@@ -133,7 +178,7 @@ export function compilePlan(plan, { session, reviews, sizes } = {}) {
     throw Error(t("목록 이름을 입력하세요."));
   const items = [];
   function* collect() {
-    for (const item of render(plan)) {
+    for (const item of render(plan, values)) {
       if (items.length >= MAX_TURNS)
         throw Error(t("전체는 최대 {}턴입니다.", MAX_TURNS));
       if (typeof item.text !== "string" || !item.text.trim())

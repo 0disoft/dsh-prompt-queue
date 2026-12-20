@@ -1,6 +1,6 @@
 import { t } from "./i18n.js";
 import { profileLimit as limit, serializeProfile } from "./profile.js";
-import { compilePlan } from "./presets.js";
+import { describePlan } from "./presets.js";
 import { identify, validate, resolvePreset } from "./library.js";
 
 import {
@@ -29,10 +29,10 @@ function shape(data) {
   fields(data, ["format", "version", "library", "list", "combos"]);
   if (
     data.format !== format ||
-    data.version !== 1 ||
+    ![1, 2].includes(data.version) ||
     ![data.library, data.list, data.combos].every(Array.isArray)
   )
-    throw Error(t("Prompt Queue JSON v1 파일을 선택하세요."));
+    throw Error(t("Prompt Queue JSON v1 또는 v2 파일을 선택하세요."));
   if (data.library.length > 2000 || data.list.length + data.combos.length > 500)
     throw Error(
       t("파일당 원문 2,000개, 목록과 조합은 합계 500개까지 가능합니다."),
@@ -49,9 +49,15 @@ function shape(data) {
         "repeat",
         "enabled",
         "variables",
+        ...(data.version === 2 ? ["inputs"] : []),
         "earlyStop",
       ]);
   }
+  if (
+    data.version === 2 &&
+    !data.list.some((p) => p.rows.some((r) => r.inputs === true))
+  )
+    throw Error(t("실행 입력 형식을 확인하세요. 예: {{input.place}}"));
   for (const p of data.combos)
     fields(p, ["id", "name", "parts", "partIds", "gates"]);
   for (const p of [...data.list, ...data.combos]) {
@@ -78,7 +84,7 @@ function checkPlans(doc, session) {
   const sizes = new Map();
   for (const p of [...doc.list, ...doc.combos]) {
     try {
-      compilePlan(resolvePreset(p, sources, presets), { sizes, session });
+      describePlan(resolvePreset(p, sources, presets), { sizes, session });
     } catch (e) {
       throw Error(p.name + " · " + e.message);
     }
@@ -141,7 +147,7 @@ export function encode(doc, selected, session) {
     }));
   const data = {
     format,
-    version: 1,
+    version: list.some((p) => p.rows.some((r) => r.inputs)) ? 2 : 1,
     library: sources.map(({ id, title, text }) => ({
       id: links.get(id),
       title,
@@ -152,12 +158,22 @@ export function encode(doc, selected, session) {
       name: p.name,
       gates: gates(p),
       rows: p.rows.map(
-        ({ rowId, ref, text, repeat, enabled, variables, earlyStop }) => ({
+        ({
+          rowId,
+          ref,
+          text,
+          repeat,
+          enabled,
+          variables,
+          inputs,
+          earlyStop,
+        }) => ({
           rowId,
           ...(ref === undefined ? { text } : { ref: links.get(ref) }),
           repeat,
           enabled,
           variables,
+          inputs: inputs || undefined,
           earlyStop: earlyStop || undefined,
         }),
       ),

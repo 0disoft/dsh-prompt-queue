@@ -772,6 +772,15 @@ try {
     .waitFor();
   assert.ok(await undoEdit.isDisabled());
   assert.ok(await redoEdit.isDisabled());
+  await manager.locator(".pq-side .pq-link").first().click();
+  await manager.getByText("＋ 새 목록", { exact: true }).click();
+  await manager.getByLabel("목록 이름").fill("Walk inputs");
+  await body.fill("Walk {{input.place}} / {{input.place}}");
+  await manager.getByLabel("실행 입력", { exact: true }).check();
+  await manager.getByText("저장", { exact: true }).click();
+  await manager
+    .getByText("DSH 프로필에 저장했습니다.", { exact: true })
+    .waitFor();
   await settings.reload();
   await settings
     .locator('[title="Prompt Queue"]')
@@ -779,14 +788,17 @@ try {
     .click({ timeout: 20000 });
   const field = settings.locator(".pq-quick input");
   await field.fill("Settings test");
-  let starts = 0;
+  let starts = 0,
+    lastStart;
   settings.on("request", (request) => {
     if (
       request.url().endsWith("/prompt-queue/presets") &&
       request.method() === "POST" &&
       request.postDataJSON().action === "start"
-    )
+    ) {
       starts++;
+      lastStart = request.postDataJSON().state;
+    }
   });
   await field.dispatchEvent("keydown", { key: "Enter", repeat: true });
   await field.press("Enter");
@@ -795,6 +807,43 @@ try {
     .getByText(/1\/1 · 완료/)
     .waitFor({ timeout: 20000 });
   assert.equal(starts, 1);
+  await settings.reload();
+  await settings
+    .locator('[title="Prompt Queue"]')
+    .first()
+    .click({ timeout: 20000 });
+  await field.fill("Walk inputs");
+  await field.press("Enter");
+  const prompt = settings.locator(".pq-inputs");
+  await prompt.waitFor();
+  assert.equal(await prompt.locator("textarea").count(), 1);
+  const value = prompt.getByLabel("place", { exact: true });
+  await value.fill("  ");
+  const showInputs = settings.getByRole("button", {
+    name: "미리보기",
+    exact: true,
+  });
+  assert.ok(await showInputs.isDisabled());
+  await value.fill("discard");
+  await settings.getByRole("button", { name: "취소", exact: true }).click();
+  await field.fill("Walk inputs");
+  await field.press("Enter");
+  assert.equal(await value.inputValue(), "");
+  await value.fill("Park {{step}}");
+  await showInputs.click();
+  const expected = "Walk Park {{step}} / Park {{step}}";
+  assert.equal(
+    await settings.locator(".pq-window[open] main textarea").inputValue(),
+    expected,
+  );
+  assert.equal(starts, 1);
+  await settings.getByText("1턴 실행", { exact: true }).click();
+  await settings
+    .locator(".pq-run")
+    .getByText(/1\/1 · 완료/)
+    .waitFor({ timeout: 20000 });
+  assert.equal(starts, 2);
+  assert.deepEqual(lastStart.bodies, [expected]);
   await settings.close();
   const plugins = await context.newPage();
   await plugins.goto(url);

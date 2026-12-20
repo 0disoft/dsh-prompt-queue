@@ -1,7 +1,7 @@
 import { t } from "./i18n.js";
 import { useId, useState, useRef } from "react";
 import { move, resolvePreset } from "./library.js";
-import { compilePlan } from "./presets.js";
+import { describePlan } from "./presets.js";
 import {
   encode,
   encodeStructure,
@@ -219,6 +219,9 @@ export function ImportReview({ sessionId, incoming, accept, cancel, back }) {
             "이름을 눌러 실제 전송될 문구를 확인하세요. 추가한 뒤 저장해야 프로필에 반영됩니다.",
           )}
         </p>
+        {list.some((p) => p.rows.some((r) => r.inputs)) && (
+          <small>{t("실행 입력은 치환 전 문구로 표시됩니다.")}</small>
+        )}
         <nav>
           {entries.map((p) => (
             <button
@@ -232,7 +235,7 @@ export function ImportReview({ sessionId, incoming, accept, cancel, back }) {
         </nav>
         {!!selected && (
           <ol>
-            {compilePlan(resolvePreset(selected, sources, presets), {
+            {describePlan(resolvePreset(selected, sources, presets), {
               session: sessionId,
             }).items.map(({ text }, i) => (
               <li key={i}>{text}</li>

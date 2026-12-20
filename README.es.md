@@ -4,7 +4,9 @@
 
 Envía instrucciones en orden en una sesión web de DeepSeek Harness 0.3.0-rc.4. Cada mensaje espera a que termine el turno anterior. Usa una sesión normal sin actividad. No admite TUI ni subagentes.
 
-## v0.19 · Prompt Queue
+## v0.20 · Prompt Queue
+
+Activa **Datos de ejecución** en la fila y escribe `{{input.place}}`. Enter pide cada nombre una vez por combinación. Revisa antes de ejecutar. Los valores literales no se guardan en listas, exportaciones ni resúmenes. El texto final se envía al modelo y se guarda sin cifrar para la recuperación. Evita los secretos. Solo las exportaciones con declaraciones usan JSON v2. Las estructuras las omiten.
 
 **Compartir solo la estructura** exporta la selección. **Compartir todas las estructuras** exporta todas las listas y combinaciones. Se ven el orden, las repeticiones, el estado activo, los vínculos y las revisiones. Se excluyen nombres, textos, ID originales, sustitución de variables y cierre anticipado. Al importar se asignan nombres numerados. Completa cada fuente una vez y cada fila independiente, incluso las inactivas. Revisa, añade y guarda.
 
@@ -14,7 +16,7 @@ Abre **Impacto** para comparar el texto guardado con el editado en el orden del 
 
 Usa ↶ Deshacer y ↷ Rehacer antes de guardar. Escribir en un campo o importar un lote cuenta como una operación. Ctrl+Z conserva su función nativa. El historial se mantiene en memoria mientras el editor esté abierto (20 cambios y 8 MiB serializados como máximo). Se borra al guardar correctamente y no afecta a la cola en curso.
 
-Selecciona un paso o usa Tab para ver su título completo y hasta dos líneas de texto. La ejecución rápida muestra el primer paso activo, el máximo de turnos y si hay revisiones. Enter inicia la ejecución de inmediato.
+Selecciona un paso o usa Tab para ver su título completo y hasta dos líneas de texto. La ejecución rápida muestra el primer paso activo, el máximo de turnos y si hay revisiones.
 
 En **Settings → Prompt Queue**, elige una lista y edita un paso y sus repeticiones. Abre **Puntos de revisión** o **Ajustes de lista** para más opciones. Guarda los cambios. En una conversación, abre **PQ**, busca, elige con ↑/↓ y pulsa Enter para ejecutar. Usa **Vista previa** para revisar antes de enviar o **Gestionar listas** para editar.
 
@@ -40,5 +42,5 @@ Usa Node.js 22.13+ y npm. Reinicia el perfil web después de instalar. Desinstal
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.19.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.20.0.tgz
 ```
