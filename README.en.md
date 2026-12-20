@@ -4,7 +4,9 @@
 
 Queue reusable prompts in one DeepSeek Harness 0.3.0-rc.4 web session. Each message starts a separate turn after the previous turn finishes. Use a regular idle session. TUI and subagents are unsupported.
 
-## v0.14 · Prompt Queue
+## v0.15 · Prompt Queue
+
+Select a step or focus it with Tab to see its full title and up to two lines of text. Quick run shows the first enabled step, maximum turns and review status. Enter starts immediately.
 
 Open **Settings → Prompt Queue** to manage lists. Pick a list, select one step and change its prompt or repeat count. Expand **Review points** or **List settings** for advanced controls. Save before leaving. In a conversation, open **PQ**, type to filter, use ↑/↓ to select, and press Enter to run. Select **Preview** to inspect messages first. **Manage lists** opens the same editor inside PQ.
 
@@ -30,5 +32,5 @@ Use Node.js 22.13+ and npm. Restart the web profile after installing. Remove wit
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.14.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.15.0.tgz
 ```

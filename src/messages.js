@@ -1,4 +1,32 @@
 export const messages = {
+  "첫 단계 · {}": {
+    en: "First step · {}",
+    "zh-Hans": "第一步 · {}",
+    es: "Inicio · {}",
+    fr: "Début · {}",
+    hi: "पहला चरण · {}",
+  },
+  "최대 {}턴": {
+    en: "Up to {} turns",
+    "zh-Hans": "最多 {} 轮",
+    es: "Máx. {} turnos",
+    fr: "{} tours max.",
+    hi: "अधिकतम {} चरण",
+  },
+  "검토 있음": {
+    en: "With review",
+    "zh-Hans": "有审核",
+    es: "Con revisión",
+    fr: "Avec validation",
+    hi: "समीक्षा सहित",
+  },
+  "검토 없음": {
+    en: "No review",
+    "zh-Hans": "无审核",
+    es: "Sin revisión",
+    fr: "Sans validation",
+    hi: "बिना समीक्षा",
+  },
   "빠른 실행": {
     en: "Quick run",
     "zh-Hans": "快速运行",

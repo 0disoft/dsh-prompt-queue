@@ -50,6 +50,9 @@ export const layout = `
 .pq-window :is(.pq-results,.pq-steps) button small{white-space:nowrap}
 .pq-window .pq-results button:is([aria-pressed=true],[aria-selected=true]){background:var(--pq-tint);color:var(--pq-blue)}
 .pq-window .pq-results button:is([aria-pressed=true],[aria-selected=true]) :is(svg,small){color:inherit}
+.pq-window .pq-summary{display:flex;align-items:center;justify-content:space-between;gap:4px 14px;flex-wrap:wrap;padding:10px 22px;background:var(--pq-faint);font-size:12px;color:var(--pq-quiet)}
+.pq-window .pq-summary span{flex:1 1 130px;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.pq-window .pq-summary strong{font-weight:500;color:CanvasText}
 .pq-window .pq-keys{margin-right:8px}
 .pq-window.pq-settings{display:flex;flex-direction:column;width:100%;min-width:0;max-width:100%;height:clamp(450px,68vh,740px);max-height:none;overflow:hidden;box-shadow:none;margin:0;container-type:inline-size}
 .pq-window main.pq-manager{padding:0;container-type:inline-size}
@@ -119,5 +122,11 @@ export const layout = `
  .pq-window .pq-pane{padding:12px}
  .pq-window .pq-side>button,.pq-window .pq-side>details{align-self:flex-start}
 }
+.pq-window .pq-steps .pq-step[data-expanded=true]{height:auto;align-items:flex-start;padding-block:10px}
+.pq-window .pq-steps .pq-step[data-expanded=true] span.pq-caption{white-space:normal;overflow-wrap:anywhere}
+.pq-window .pq-caption em{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-style:normal;font-size:12px;font-weight:400;line-height:1.5;margin-top:4px;color:var(--pq-quiet)}
+.pq-window .pq-caption em:has(bdi){display:block;white-space:nowrap;text-overflow:ellipsis}
+.pq-window .pq-caption bdi{display:flex;justify-content:flex-end;overflow:hidden}
+.pq-window .pq-actions{flex-wrap:wrap}
 @media(max-width:600px){.pq-window .pq-keys,.pq-window .pq-target{display:none}.pq-window .pq-actions{padding-inline:10px;gap:4px}.pq-window .pq-actions button{padding:6px 8px}}
 `;

@@ -46,3 +46,31 @@ test("catalog invalidates only changed sources, lists and their dependent combin
   );
   assert.deepEqual(search(third.entries, "updated"), []);
 });
+
+test("quick summary follows enabled rows, nested reviews and invalid edits", () => {
+  const catalog = createCatalog();
+  const doc = initial();
+  const p = doc.list[0];
+  const combo = doc.combos[0];
+  const rows = p.rows.with(0, { ...p.rows[0], enabled: false });
+  const changed = {
+    ...p,
+    rows,
+    gates: [{ name: "Check", rowId: rows[1].rowId }],
+  };
+  const original = catalog(doc).entries;
+  assert.equal(original.get(p.id).hasReview, false);
+  const next = catalog({ ...doc, list: doc.list.with(0, changed) });
+  for (const id of [p.id, combo.id]) {
+    const entry = next.entries.get(id);
+    assert.equal(entry.first, next.library.get(rows[1].ref).title);
+    assert.equal(entry.count, original.get(id).count - 1);
+    assert.equal(entry.hasReview, true);
+  }
+  const invalid = catalog({
+    ...doc,
+    list: doc.list.with(0, { ...changed, rows: [] }),
+  });
+  assert.equal(invalid.entries.get(combo.id).first, undefined);
+  assert.equal(invalid.entries.get(combo.id).count, "—");
+});

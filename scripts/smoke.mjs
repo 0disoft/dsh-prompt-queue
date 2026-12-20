@@ -112,6 +112,7 @@ try {
     .waitFor();
   await search.fill("no matching list");
   assert.ok(await page.locator(".pq-actions .start").isDisabled());
+  assert.equal(await page.locator(".pq-summary").count(), 0);
   await search.fill("");
   await manage();
   await page.getByText("＋ New list", { exact: true }).waitFor();
@@ -225,6 +226,7 @@ try {
   }
   if (process.argv.includes("--benchmark"))
     await measureSearch(context, page.url());
+  await checkNavigation(context, page.url());
   const second = await page.context().newPage();
   await second.goto(page.url());
   await second
@@ -649,11 +651,22 @@ try {
     .click({ timeout: 20000 });
   const field = settings.locator(".pq-quick input");
   await field.fill("Settings test");
+  let starts = 0;
+  settings.on("request", (request) => {
+    if (
+      request.url().endsWith("/prompt-queue/presets") &&
+      request.method() === "POST" &&
+      request.postDataJSON().action === "start"
+    )
+      starts++;
+  });
+  await field.dispatchEvent("keydown", { key: "Enter", repeat: true });
   await field.press("Enter");
   await settings
     .locator(".pq-run")
     .getByText(/1\/1 · 완료/)
     .waitFor({ timeout: 20000 });
+  assert.equal(starts, 1);
   await settings.close();
   const plugins = await context.newPage();
   await plugins.goto(url);
@@ -685,4 +698,107 @@ try {
     maxRetries: 5,
     retryDelay: 500,
   });
+}
+
+async function checkNavigation(context, url) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  const titles = ["Park", "Library", "Museum"].map(
+    (place) => "Weekend walk · ".repeat(6) + place,
+  );
+  const doc = {
+    schema: 2,
+    revision: "navigation",
+    combos: [],
+    library: titles.map((title, i) => ({
+      id: "s" + i,
+      title,
+      text: "Write an invitation for ".repeat(5) + title,
+    })),
+    list: [
+      {
+        id: "walk",
+        name: "Walk",
+        rows: titles.map((_, i) => ({
+          rowId: "r" + i,
+          ref: "s" + i,
+          repeat: 1,
+        })),
+        gates: [{ rowId: "r1", name: "Check" }],
+      },
+    ],
+  };
+  await page.route("**/prompt-queue/presets", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: doc })
+      : route.continue(),
+  );
+  await page.goto(url);
+  await page
+    .locator('[title="Prompt Queue"]')
+    .first()
+    .click({ timeout: 20000 });
+  const panel = page.locator(".pq-window[open]");
+  const steps = panel.locator(".pq-step");
+  await panel.locator(".pq-summary").waitFor();
+  async function checkFit() {
+    assert.ok(
+      await panel.evaluate((node) => {
+        const buttons = [...node.querySelectorAll("footer button")].map((b) =>
+          b.getBoundingClientRect(),
+        );
+        return (
+          node.scrollWidth <= node.clientWidth + 1 &&
+          buttons.every((a, i) =>
+            buttons
+              .slice(i + 1)
+              .every(
+                (b) =>
+                  a.right <= b.left ||
+                  b.right <= a.left ||
+                  a.bottom <= b.top ||
+                  b.bottom <= a.top,
+              ),
+          )
+        );
+      }),
+    );
+  }
+  for (const code of ["en", "zh-Hans", "es", "fr", "hi", "ko"]) {
+    await panel.locator(".pq-language").selectOption(code);
+    const summary = panel.locator(".pq-summary");
+    await summary.waitFor();
+    assert.ok((await summary.innerText()).includes(titles[0]));
+    assert.match(await summary.innerText(), /3/);
+    for (const width of [360, 560, 870]) {
+      await panel.evaluate((node, w) => (node.style.width = w + "px"), width);
+      await checkFit();
+    }
+    await panel.locator(".pq-actions .pq-link").click();
+    await steps.first().waitFor();
+    for (const width of [360, 560, 870]) {
+      await panel.evaluate((node, w) => (node.style.width = w + "px"), width);
+      await page.keyboard.press("Tab");
+      await steps.first().focus();
+      for (let i = 0; i < 3; i++) {
+        if (i) await page.keyboard.press("Tab");
+        const caption = steps.nth(i).locator(".pq-caption");
+        await caption.locator("em").waitFor();
+        assert.equal(await panel.locator(".pq-caption em").count(), 1);
+        assert.ok((await caption.textContent()).startsWith(titles[i]));
+        assert.ok(
+          await caption.evaluate((n) => n.scrollWidth <= n.clientWidth + 1),
+        );
+      }
+      await checkFit();
+    }
+    await page.keyboard.press("Enter");
+    await panel.locator(".pq-inspect textarea").waitFor();
+    assert.equal(await steps.nth(2).getAttribute("aria-pressed"), "true");
+    await checkFit();
+  }
+  await page.close();
+  console.log(
+    "Verified step focus and quick summary in six languages at 360/560/870px",
+  );
 }

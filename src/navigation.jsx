@@ -148,6 +148,15 @@ export function Quick({ entries, prefs, id, activate, active }) {
             </button>
           )}
         </nav>
+        {entry?.first && (
+          <aside className="pq-summary" aria-live="polite" aria-atomic="true">
+            <span title={entry.first}>{t("첫 단계 · {}", entry.first)}</span>
+            <strong>
+              {t("최대 {}턴", entry.count)} ·{" "}
+              {entry.hasReview ? t("검토 있음") : t("검토 없음")}
+            </strong>
+          </aside>
+        )}
       </main>
       <footer className="pq-actions">
         <button
@@ -180,26 +189,54 @@ export function Quick({ entries, prefs, id, activate, active }) {
 
 export function StepList({ preset, library, choose, selected }) {
   const active = useRef(null);
+  const [focused, setFocused] = useState(null);
+  const expanded = focused ?? selected;
   useEffect(() => {
     active.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [selected]);
+  }, [expanded]);
   return (
     <nav className="pq-steps" aria-label={t("단계")}>
       {preset.rows.map((row, i) => {
+        const source = library.get(row.ref);
+        const body = (source?.text ?? row.text ?? "").trim();
+        const open = expanded === row.rowId;
         const title =
-          library.get(row.ref)?.title ||
-          row.text?.trim().slice(0, 80) ||
-          t("빈 프롬프트");
+          source?.title ||
+          (body
+            ? open
+              ? i + 1 + t("행")
+              : body.slice(0, 80).toWellFormed()
+            : t("빈 프롬프트"));
         return (
           <button
             key={row.rowId}
-            ref={selected === row.rowId ? active : null}
+            ref={open ? active : null}
+            onFocus={(event) => {
+              if (event.currentTarget.matches(":focus-visible"))
+                setFocused(row.rowId);
+            }}
+            onBlur={() => setFocused(null)}
+            data-expanded={open}
             className="pq-step"
             aria-pressed={selected === row.rowId}
             onClick={() => choose(row.rowId)}
           >
             <span className="pq-index">{i + 1}</span>
-            <span title={title}>{title}</span>
+            <span className="pq-caption">
+              {title}
+              {open && body && body !== title.trim() && (
+                <em>
+                  {body.length > 64 ? (
+                    <>
+                      {body.slice(0, 48).toWellFormed()}
+                      <bdi>…{body.slice(-28).toWellFormed()}</bdi>
+                    </>
+                  ) : (
+                    body
+                  )}
+                </em>
+              )}
+            </span>
             <small>
               {row.enabled === false ? t("사용 안 함") : "× " + row.repeat}
             </small>

@@ -26,14 +26,22 @@ export function createCatalog() {
           : dependencies
               .filter(Boolean)
               .map((source) => normalize(source.title));
-        let count = "—";
+        let count = "—",
+          first,
+          hasReview;
         try {
-          count = turnCount(resolvePreset(preset, library, list));
+          const plan = resolvePreset(preset, library, list);
+          count = turnCount(plan);
+          const row = plan.rows[0];
+          first = row.task.title;
+          hasReview = plan.rows.some((r) => !!r.reviews);
         } catch {}
         entry = {
           preset,
           dependencies,
           count,
+          first,
+          hasReview,
           name: normalize(preset.name),
           titles,
         };
