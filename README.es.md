@@ -4,7 +4,9 @@
 
 Envía instrucciones en orden en una sesión web de DeepSeek Harness 0.3.0-rc.4. Cada mensaje espera a que termine el turno anterior. Usa una sesión normal sin actividad. No admite TUI ni subagentes.
 
-## v0.20 · Prompt Queue
+## v0.21 · Prompt Queue
+
+Tras una interrupción, abre **PQ** en la misma sesión. Comprueba el historial disponible, los recuentos previstos, los saltos automáticos, las revisiones y el siguiente mensaje. Si hay dudas, comprueba el resultado antes de marcar la solicitud como completada u omitida. Ninguna opción la reenvía. Reanuda o aprueba por separado para continuar.
 
 Activa **Datos de ejecución** en la fila y escribe `{{input.place}}`. Enter pide cada nombre una vez por combinación. Revisa antes de ejecutar. Los valores literales no se guardan en listas, exportaciones ni resúmenes. El texto final se envía al modelo y se guarda sin cifrar para la recuperación. Evita los secretos. Solo las exportaciones con declaraciones usan JSON v2. Las estructuras las omiten.
 
@@ -42,5 +44,5 @@ Usa Node.js 22.13+ y npm. Reinicia el perfil web después de instalar. Desinstal
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.20.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.21.0.tgz
 ```

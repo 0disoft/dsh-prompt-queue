@@ -9,7 +9,8 @@ import { join } from "node:path";
 import { setImmediate as tick } from "node:timers/promises";
 import { journal, pack, unpack } from "../src/journal.js";
 import { recoveryStore } from "../src/recovery.js";
-import { createQueue } from "../src/runner.js";
+import { recoveryPreview } from "../src/state.js";
+import { createQueue, inspect } from "../src/runner.js";
 
 function setup(t) {
   const dir = mkdtempSync(join(tmpdir(), "pq-recovery-"));
@@ -825,8 +826,13 @@ test("conditional summaries preserve format errors, early stop and confirmed out
   h.end();
   const record = await q.inspect("s");
   assert.equal(record.result, "completed");
+  const [{ state: projected }] = recoveryPreview(record);
+  assert.equal(projected.autoSkipped, 1);
+  assert.equal(projected.pending[0].text, "final");
   const resumed = q.recover("s", record, "done");
   await tick();
+  assert.deepEqual(q.get("s").pending, projected.pending);
+  assert.equal(h.requests.length, 4);
   q.resume("s");
   await finishMock(h);
   await resumed;
@@ -1672,3 +1678,161 @@ for (const prior of ["single", "pair"]) {
     },
   );
 }
+
+test("inspection reports only observed recovery evidence, with no actions for busy or owned sessions", async () => {
+  const saved = {
+    ...state,
+    after: -1,
+    requestId: "req",
+    phase: "accepted",
+    current: { key: 2, text: "sent", review: false },
+    total: 2,
+  };
+  const store = { read: async () => ({ state: saved }) };
+  async function check(evidence, setup = () => {}, record = saved) {
+    const h = host();
+    setup(h);
+    const result = await inspect(
+      h.sessions,
+      { read: async () => ({ state: record }) },
+      "s",
+    );
+    assert.equal(result.result, "unknown");
+    assert.equal(result.evidence, evidence);
+    assert.equal(h.requests.length, 0);
+    assert.deepEqual(
+      recoveryPreview(result).map((x) => x.decision),
+      ["done", "skip"],
+    );
+  }
+  function matched(h) {
+    h.push("turn/start", { turn: 1 });
+    h.push("user/message", { source: { kind: "user", rpcId: "req" } });
+  }
+  await check("unmatched");
+  await check("unfinished", matched);
+  await check("partial", (h) => (h.session.value.historyWasPartial = true));
+  await check("load", (h) => (h.session.value.historyLoadStatus = "error"));
+  await check("closed", (h) => (h.session.value.openState = "closed"));
+  await check("conflict", (h) =>
+    h.push("user/message", { source: { rpcId: "other" } }),
+  );
+  await check("interrupted", (h) => {
+    matched(h);
+    h.push("turn/end", { turn: 1, reason: { kind: "cancelled" } });
+  });
+  await check(
+    "missingFinal",
+    (h) => {
+      matched(h);
+      h.push("turn/end", { turn: 1, reason: { kind: "completed" } });
+    },
+    { ...saved, current: { ...saved.current, group: 1 } },
+  );
+  const h = host();
+  h.session.value.running = true;
+  for (const owned of [true, false]) {
+    const record = await inspect(
+      h.sessions,
+      { ...store, held: async () => owned },
+      "s",
+    );
+    assert.equal(record.result, owned ? "owned" : "busy");
+    assert.deepEqual(recoveryPreview(record), []);
+  }
+});
+
+for (const decision of ["done", "skip"])
+  test(
+    "accepted input lost before completion: projected " +
+      decision +
+      " matches admission without replay",
+    async (t) => {
+      const db = setup(t),
+        h = host();
+      const original = createQueue(h.sessions, db.store());
+      const run = original.start(
+        "s",
+        {
+          name: "Walk",
+          rows: [
+            { text: "First", repeat: 1 },
+            { text: "Park {{input.place}}", repeat: 1 },
+          ],
+        },
+        [0],
+      );
+      await tick();
+      original.dispose();
+      await run;
+      db.reopen();
+      const restored = createQueue(h.sessions, db.store());
+      const record = await restored.inspect("s");
+      assert.equal(record.state.phase, "accepted");
+      assert.equal(record.evidence, "unmatched");
+      const before = structuredClone(record);
+      const choices = recoveryPreview(record);
+      assert.deepEqual(record, before);
+      assert.deepEqual(
+        choices.map(({ state }) => [
+          state.completed,
+          state.skipped,
+          state.reason,
+        ]),
+        [
+          [1, 0, "검토 대기"],
+          [0, 1, "검토 대기"],
+        ],
+      );
+      const projected = choices.find((x) => x.decision === decision).state;
+      assert.deepEqual(await restored.inspect("s"), before);
+      assert.equal(h.requests.length, 1);
+      const { done } = await restored.admitRecovery("s", record, decision);
+      const actual = restored.get("s");
+      for (const field of ["completed", "skipped", "reason", "pending"])
+        assert.deepEqual(actual[field], projected[field]);
+      assert.equal(h.requests.length, 1);
+      restored.resume("s");
+      await tick();
+      assert.deepEqual(
+        h.requests.map((r) => r.text),
+        ["First", "Park {{input.place}}"],
+      );
+      h.begin();
+      h.end();
+      await done;
+      assert.equal(h.requests.length, 2);
+    },
+  );
+
+test("a delayed receipt in the previous window cannot change a recovered checkpoint", async (t) => {
+  const db = setup(t),
+    h = host();
+  const send = h.session.prompt;
+  let acknowledge;
+  h.session.prompt = async (...args) => {
+    await send(...args);
+    return new Promise((resolve) => {
+      acknowledge = resolve;
+    });
+  };
+  const old = createQueue(h.sessions, db.store());
+  const first = old.start("s", preset);
+  await tick();
+  const fresh = createQueue(
+    h.sessions,
+    db.store(undefined, { request: async (key, options, fn) => fn({}) }),
+  );
+  const record = await fresh.inspect("s");
+  assert.equal(record.state.phase, "prepared");
+  const { done } = await fresh.admitRecovery("s", record, "skip");
+  const checkpoint = await db.store().read("s");
+  acknowledge({ ok: true });
+  await tick();
+  await first;
+  assert.equal(h.requests.length, 1);
+  assert.deepEqual(await db.store().read("s"), checkpoint);
+  assert.equal(fresh.get("s").pending[0].key, record.state.pending[0].key);
+  fresh.stop("s");
+  await done;
+});

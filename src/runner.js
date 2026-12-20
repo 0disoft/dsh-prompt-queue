@@ -63,6 +63,14 @@ function requireHost(binding) {
     throw Error(t("DSH 세션·이벤트·취소 계약을 확인할 수 없습니다."));
 }
 
+// Keep live errors descriptive, but expose only bounded evidence to recovery.
+class OutcomeError extends Error {
+  constructor(evidence, message) {
+    super(message);
+    this.evidence = evidence;
+  }
+}
+
 function outcome(source, after, id) {
   const entries = source.getSnapshot().entries;
   const events = [];
@@ -70,7 +78,10 @@ function outcome(source, after, id) {
     const { type, event } = entries[i];
     if (type !== "event") continue;
     if (!Number.isSafeInteger(event?.seq))
-      throw Error(t("DSH 이벤트 순서를 확인할 수 없습니다."));
+      throw new OutcomeError(
+        "sequence",
+        t("DSH 이벤트 순서를 확인할 수 없습니다."),
+      );
     if (event.seq <= after) break;
     if (
       [
@@ -97,8 +108,10 @@ function outcome(source, after, id) {
       break;
     }
     if (type === "turn/start") {
-      if (turn !== undefined) throw Error(t("다른 턴이 시작되었습니다."));
-      if (data.turn == null) throw Error(t("DSH 턴 번호가 없습니다."));
+      if (turn !== undefined)
+        throw new OutcomeError("conflict", t("다른 턴이 시작되었습니다."));
+      if (data.turn == null)
+        throw new OutcomeError("conflict", t("DSH 턴 번호가 없습니다."));
       turn = data.turn;
     } else if (type === "assistant/message") {
       final = matched && !completed ? data : undefined;
@@ -116,13 +129,24 @@ function outcome(source, after, id) {
       )
         continue;
       if (turn === undefined || matched || data.source?.rpcId !== id)
-        throw Error(t("다른 입력 또는 불완전한 기록을 감지했습니다."));
+        throw new OutcomeError(
+          "conflict",
+          t("다른 입력 또는 불완전한 기록을 감지했습니다."),
+        );
       matched = true;
     } else {
       if (data.reason?.kind !== "completed")
-        throw Error(t("턴 종료 · ") + (data.reason?.kind ?? "unknown"));
+        throw new OutcomeError(
+          matched && turn === data.turn && data.reason?.kind
+            ? "interrupted"
+            : "conflict",
+          t("턴 종료 · ") + (data.reason?.kind ?? "unknown"),
+        );
       if (!matched || turn !== data.turn)
-        throw Error(t("턴과 요청을 확인할 수 없습니다."));
+        throw new OutcomeError(
+          "conflict",
+          t("턴과 요청을 확인할 수 없습니다."),
+        );
       completed = true;
     }
   }
@@ -355,13 +379,10 @@ export async function inspect(sessions, store, id) {
       )
     )
       return { ...record, result: "busy" };
-    if (
-      snap.historyWasPartial ||
-      snap.openState !== "open" ||
-      snap.removed ||
-      snap.historyLoadStatus === "error"
-    )
-      return { ...record, result: "unknown" };
+    const unknown = (evidence) => ({ ...record, result: "unknown", evidence });
+    if (snap.historyLoadStatus === "error") return unknown("load");
+    if (snap.historyWasPartial) return unknown("partial");
+    if (snap.openState !== "open" || snap.removed) return unknown("closed");
     try {
       const result = outcome(eventSource, state.after, state.requestId);
       if (
@@ -375,8 +396,14 @@ export async function inspect(sessions, store, id) {
           none: result.none,
           verdict: result.verdict,
         };
-    } catch {}
-    return { ...record, result: "unknown" };
+      if (!result.matched) return unknown("unmatched");
+      if (!result.completed) return unknown("unfinished");
+      return unknown("missingFinal");
+    } catch (error) {
+      return unknown(
+        error instanceof OutcomeError ? error.evidence : "unavailable",
+      );
+    }
   } finally {
     ref.release();
   }

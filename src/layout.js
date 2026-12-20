@@ -128,6 +128,14 @@ export const layout = `
 .pq-window .pq-caption em:has(bdi){display:block;white-space:nowrap;text-overflow:ellipsis}
 .pq-window .pq-caption bdi{display:flex;justify-content:flex-end;overflow:hidden}
 .pq-window .pq-actions{flex-wrap:wrap}
+.pq-window .pq-restore{overflow-wrap:anywhere}
+.pq-window .pq-restore fieldset{min-width:0;border:0;padding:0}
+.pq-window .pq-recovery-target{padding:14px;background:var(--pq-faint);border:1px solid var(--pq-line);border-radius:12px}
+.pq-window .pq-recovery-target strong{color:var(--pq-blue)}
+.pq-window .pq-recovery-target small{margin:5px 0}
+.pq-window .pq-recovery-text{white-space:pre-wrap;max-height:9em;overflow:auto;margin:8px 0}
+.pq-window .pq-recovery-option{margin:8px 0;padding-bottom:8px;border-bottom:1px solid var(--pq-line)}
+.pq-window .pq-recovery-option span{font-size:13px;color:var(--pq-quiet)}
 .pq-window .pq-transfer>div{align-items:stretch;flex-direction:column;gap:5px;margin-block:9px}
 .pq-window .pq-transfer button{overflow-wrap:anywhere;height:auto;white-space:normal}
 .pq-window .pq-transfer small{margin-bottom:6px}

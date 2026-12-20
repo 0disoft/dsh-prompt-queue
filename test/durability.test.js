@@ -1,3 +1,4 @@
+import { recoveryPreview, checkpoint } from "../src/state.js";
 import { compilePlan } from "../src/presets.js";
 import assert from "node:assert/strict";
 import { fork } from "node:child_process";
@@ -280,4 +281,55 @@ test("input values stay in recovery only until cleanup and never enter summaries
   const result = await request(history);
   assert.equal(result.items.length, 1);
   assert.doesNotMatch(JSON.stringify(result), /FOUNTAIN_123/);
+});
+
+test("preview leaves durable state untouched and a late previous owner cannot overwrite the decision", async (t) => {
+  const { request } = await profile(t);
+  const msg = start();
+  const [current] = msg.state.pending;
+  msg.state = {
+    ...msg.state,
+    phase: "accepted",
+    current: { ...current, review: true, reviewName: "Check" },
+    requestId: "old-request",
+    after: 5,
+    total: 2,
+    pending: [{ key: 2, text: "Saved {{input.place}}", review: false }],
+  };
+  const old = await request(msg);
+  const read = { operation: "run", action: "read", session: "s" };
+  const record = await request(read);
+  const [done, skip] = recoveryPreview({ ...record, result: "unknown" });
+  assert.deepEqual(await request(read), record);
+  assert.equal(done.state.waitingReview, "Check");
+  assert.equal(skip.state.pending[0].text, "Saved {{input.place}}");
+  const claim = await request({
+    ...read,
+    ...old,
+    action: "recover",
+    expectedRun: "s",
+    owner: "new",
+  });
+  await request({
+    ...read,
+    ...claim,
+    action: "save",
+    owner: "new",
+    state: checkpoint(skip.state),
+  });
+  await request(
+    {
+      ...read,
+      ...old,
+      action: "save",
+      owner: "owner",
+      state: checkpoint(done.state),
+    },
+    409,
+  );
+  const restored = await request(read);
+  assert.equal(restored.state.skipped, 1);
+  assert.equal(restored.state.completed, 0);
+  assert.equal(restored.state.waitingReview, "Check");
+  assert.deepEqual(restored.state.pending, skip.state.pending);
 });

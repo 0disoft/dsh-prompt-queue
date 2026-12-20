@@ -4,7 +4,9 @@
 
 Envoyez des consignes en série dans une même session web de DeepSeek Harness 0.3.0-rc.4. Chaque message attend la fin du tour précédent. Utilisez une session normale au repos. Le mode TUI et les sous-agents ne sont pas pris en charge.
 
-## v0.20 · Prompt Queue
+## v0.21 · Prompt Queue
+
+Après une interruption, ouvrez **PQ** dans la même session. Vérifiez les indices disponibles, les compteurs prévus, les répétitions ignorées, les validations et le prochain message. En cas de doute, vérifiez le résultat avant de marquer la demande comme terminée ou ignorée. Aucun choix ne la renvoie. Reprenez ou validez ensuite pour continuer.
 
 Activez **Saisie au lancement** sur une ligne et ajoutez `{{input.place}}`. Entrée demande chaque valeur une seule fois par combinaison. Vérifiez avant de lancer. Les valeurs littérales restent hors des listes, exports et résumés. Le texte final est envoyé au modèle et conservé en clair pour la reprise. Évitez les secrets. Seuls les exports avec des déclarations utilisent JSON v2. Les structures les excluent.
 
@@ -42,5 +44,5 @@ Utilisez Node.js 22.13+ et npm. Redémarrez le profil web après installation. L
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.20.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.21.0.tgz
 ```

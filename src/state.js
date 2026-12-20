@@ -32,6 +32,24 @@ export function initialState({ name, runId, pending, record, decision }) {
   );
 }
 
+// Both manual decisions consume the uncertain request without resubmitting it.
+// Only a verified completion may omit further conditional repeats.
+export function recoveryPreview(record) {
+  if (!["ready", "completed", "unknown"].includes(record.result)) return [];
+  const { name, runId, pending } = record.state;
+  const decisions = record.result === "unknown" ? ["done", "skip"] : ["done"];
+  return decisions.map((decision) => ({
+    decision,
+    state: initialState({
+      name,
+      runId,
+      pending: [...pending],
+      record,
+      decision,
+    }),
+  }));
+}
+
 function release(state) {
   return {
     ...state,

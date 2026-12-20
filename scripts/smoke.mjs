@@ -555,6 +555,7 @@ try {
     .getByText(/다른 창에서 이 세션을 실행 중입니다/)
     .waitFor({ timeout: 15000 });
   assert.equal(await other.getByText("실행 복구", { exact: true }).count(), 0);
+  assert.equal(await other.locator(".pq-recovery-option").count(), 0);
   await other.close();
   await page.reload();
   await page
@@ -562,6 +563,20 @@ try {
     .first()
     .click({ timeout: 20000 });
   await page.getByText("실행 복구", { exact: true }).waitFor();
+  const projection = page.locator(".pq-recovery-target");
+  await projection.getByText("승인 후 다음 전송", { exact: true }).waitFor();
+  assert.equal(
+    await projection.locator(".pq-recovery-text").textContent(),
+    "Reply OK 1.2",
+  );
+  assert.match(
+    await page.locator(".pq-recovery-option span").innerText(),
+    /완료 1\/3.*건너뜀 0.*대기 2/,
+  );
+  assert.match(
+    await projection.locator("li").textContent(),
+    /Reply OK this time/,
+  );
   await page.route(
     "**/prompt-queue/presets",
     async (route) => {
