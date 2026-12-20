@@ -72,14 +72,15 @@ export function recoveryStore(post, locks = navigator.locks) {
             ...fields,
             state: action === "recover" ? undefined : state,
           });
+        const nextGeneration =
+          generation + Number(["start", "recover", "discard"].includes(action));
+        const nextRevision = revision + 1;
         let result;
         try {
           result = await post(payload);
           if (
-            result.revision !== revision + 1 ||
-            result.generation !==
-              generation +
-                Number(["start", "recover", "discard"].includes(action))
+            result.revision !== nextRevision ||
+            result.generation !== nextGeneration
           )
             throw Error("저장 응답 불일치");
         } catch (error) {
@@ -89,9 +90,19 @@ export function recoveryStore(post, locks = navigator.locks) {
           try {
             actual = await read(session);
           } catch {}
+          const matches =
+            actual?.revision === nextRevision &&
+            actual?.generation === nextGeneration;
+          // Only terminal deletes can be confirmed without a receipt.
           if (
+            matches &&
+            actual?.state === null &&
+            (action === "clear" || action === "discard")
+          ) {
+            result = actual;
+          } else if (
             state &&
-            actual?.revision === revision + 1 &&
+            matches &&
             actual.state?.runId === state.runId &&
             canonical(actual.state) === canonical(state)
           ) {
@@ -99,8 +110,7 @@ export function recoveryStore(post, locks = navigator.locks) {
               "저장 응답이 유실되었습니다. 저장본을 확인했으며 자동 전송은 중단했습니다.",
               { cause: error },
             );
-          }
-          throw error;
+          } else throw error;
         }
         generation = result.generation;
         revision = result.revision;

@@ -1289,3 +1289,69 @@ for (const terminal of ["stop", "error", "complete"])
       next.release();
     },
   );
+
+for (const action of ["clear", "discard"])
+  test("lost terminal receipt is reconciled once: " + action, async (t) => {
+    const db = setup(t),
+      h = host(),
+      seen = [];
+    db.history("enable");
+    const store = db.store((msg) => {
+      seen.push(msg.action);
+      if (msg.action === action) throw Error("receipt lost");
+    });
+    const queue = createQueue(h.sessions, store);
+    const done = queue.start("s", {
+      name: "once",
+      rows: [{ text: "ok", repeat: 1 }],
+    });
+    if (action === "clear") {
+      await finishMock(h);
+      assert.equal((await done).status, "완료");
+    } else {
+      await tick();
+      queue.dispose();
+      await done;
+      const record = await queue.inspect("s");
+      await queue.discard("s", record);
+    }
+    assert.deepEqual(seen.slice(-2), [action, "read"]);
+    assert.equal(seen.filter((a) => a === action).length, 1);
+    assert.equal(h.requests.length, 1);
+    assert.equal((await store.read("s")).state, null);
+    assert.deepEqual(
+      db.history().items.map((x) => x.end),
+      [action === "clear" ? "finished" : "discarded"],
+    );
+  });
+
+test("lost terminal receipt remains an error for stale, missing or conflicting readback", async () => {
+  for (const patch of [
+    { revision: 1 },
+    { generation: 2 },
+    { state: {} },
+    { state: undefined },
+    null,
+  ]) {
+    const actions = [];
+    const store = recoveryStore(
+      async (msg) => {
+        actions.push(msg.action);
+        if (msg.action === "start") return { generation: 1, revision: 1 };
+        if (msg.action === "clear") throw Error("lost clear");
+        if (actions.length === 1)
+          return { generation: 0, revision: 0, state: null };
+        if (!patch) throw Error("read unavailable");
+        return { generation: 1, revision: 2, state: null, ...patch };
+      },
+      { request: async (k, o, callback) => callback({}) },
+    );
+    const handle = await store.acquire("s", null, "start", state);
+    try {
+      await assert.rejects(handle.write("clear"), /lost clear/);
+    } finally {
+      handle.release();
+    }
+    assert.deepEqual(actions, ["read", "start", "clear", "read"]);
+  }
+});
