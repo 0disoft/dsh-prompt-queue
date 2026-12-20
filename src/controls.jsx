@@ -1,3 +1,4 @@
+import { MAX_TURNS } from "./wire.js";
 import { taskLabel, nextReview } from "./progress.js";
 import { memo, useCallback, useState } from "react";
 
@@ -28,7 +29,7 @@ export function Controls({ run, queue, sessionId: id }) {
     if (!queue.change(id, draft.key, draft.key ? "edit" : "insert", draft.text))
       return say(
         queue.get(id)?.notice ||
-          "빈 메시지, 이미 제출한 항목 또는 100턴 초과 여부를 확인하세요.",
+          `빈 메시지, 이미 제출한 항목 또는 ${MAX_TURNS}턴 초과 여부를 확인하세요.`,
       );
     setDraft(null);
     say("");
@@ -90,7 +91,7 @@ export function Controls({ run, queue, sessionId: id }) {
               </button>
             )}
             <button
-              disabled={cancelling || !!draft || total >= 100}
+              disabled={cancelling || !!draft || total >= MAX_TURNS}
               onClick={() => edit()}
             >
               다음 지시 삽입

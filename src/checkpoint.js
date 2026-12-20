@@ -1,3 +1,4 @@
+import { MAX_TURNS } from "./wire.js";
 // The persisted document stays compatible with v0.6. Only the wire protocol
 // uses patches, and only against the last acknowledged session revision.
 export function dictionary(state) {
@@ -17,7 +18,7 @@ export function restoreDictionary(doc) {
   if (
     !Array.isArray(bodies) ||
     !Array.isArray(state.pending) ||
-    state.pending.length > 100
+    state.pending.length > MAX_TURNS
   )
     throw Error("Invalid prompt dictionary");
   function restore(item) {
@@ -73,12 +74,13 @@ export function applyDelta(base, patch) {
     throw Error("Invalid run");
   const items = byKey(base);
   if (patch.items !== undefined) {
-    if (!Array.isArray(patch.items) || patch.items.length > 100)
+    if (!Array.isArray(patch.items) || patch.items.length > MAX_TURNS)
       throw Error("Invalid edits");
     for (const item of patch.items) items.set(item.key, item);
   }
   const order = patch.order ?? base.pending.map((x) => x.key);
-  if (!Array.isArray(order) || order.length > 100) throw Error("Invalid order");
+  if (!Array.isArray(order) || order.length > MAX_TURNS)
+    throw Error("Invalid order");
   function lookup(key) {
     const item = items.get(key);
     if (!item) throw Error("Unknown step");

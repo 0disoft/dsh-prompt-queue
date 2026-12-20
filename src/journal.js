@@ -1,12 +1,12 @@
 import { history } from "./history.js";
 import { dictionary, restoreDictionary, applyDelta } from "./checkpoint.js";
-import { RUN_LIMIT, checkpointBytes } from "./wire.js";
+import { MAX_TURNS, RUN_LIMIT, checkpointBytes } from "./wire.js";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 const string = (x) => typeof x === "string" && x.trim().length > 0;
-const count = (x) => Number.isInteger(x) && x >= 0 && x <= 100;
+const count = (x) => Number.isInteger(x) && x >= 0 && x <= MAX_TURNS;
 function valid(state) {
   if (
     !state ||

@@ -1,3 +1,4 @@
+export const MAX_TURNS = 100;
 export const RUN_LIMIT = 8 * 1024 * 1024;
 const encoder = new TextEncoder();
 /** @param {unknown} value */
@@ -79,14 +80,14 @@ export function measureRun(
 ) {
   const state = {
     version: 1,
-    prior: 100,
+    prior: MAX_TURNS,
     phase: "prepared",
     runId: uuid,
     name,
-    total: 100,
-    completed: 100,
-    skipped: 100,
-    autoSkipped: 100,
+    total: MAX_TURNS,
+    completed: MAX_TURNS,
+    skipped: MAX_TURNS,
+    autoSkipped: MAX_TURNS,
     reason: "외부 입력 확인",
     pending: [],
     current: null,

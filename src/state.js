@@ -1,3 +1,4 @@
+import { MAX_TURNS } from "./wire.js";
 // No host, timer, storage or random ID access. Events are replayable and
 // previous values remain safe to use as queued checkpoint writes.
 export function initialState({ name, runId, pending, record, decision }) {
@@ -83,7 +84,7 @@ function edit(state, { action, key, value, nextKey }) {
     case "edit":
       if (typeof value !== "string" || !value.trim()) return state;
       if (action === "insert") {
-        if (state.total >= 100) return state;
+        if (state.total >= MAX_TURNS) return state;
         pending.unshift({ key: nextKey, text: value, review: false });
         return { ...state, pending, total: state.total + 1 };
       }

@@ -1,3 +1,4 @@
+import { MAX_TURNS } from "./wire.js";
 import { Finder, SourceButton } from "./finder.jsx";
 import { createCatalog } from "./catalog.js";
 import { Gates } from "./gates.jsx";
@@ -129,7 +130,7 @@ function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
           <input
             type="number"
             min="1"
-            max="100"
+            max={MAX_TURNS}
             value={row.repeat || ""}
             onChange={(e) => {
               const repeat = Number(e.target.value);

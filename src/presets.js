@@ -1,4 +1,4 @@
-import { measureRun } from "./wire.js";
+import { MAX_TURNS, measureRun } from "./wire.js";
 export const koreanExamples = {
   names: [
     "공원 산책 안내",
@@ -56,8 +56,8 @@ export function turnCount({ name, rows }) {
   for (const { text, repeat } of rows) {
     if (typeof text !== "string" || !text.trim())
       throw Error("빈 프롬프트가 있습니다.");
-    if (!Number.isInteger(repeat) || repeat < 1 || total + repeat > 100)
-      throw Error("반복 횟수는 양의 정수, 전체는 최대 100턴입니다.");
+    if (!Number.isInteger(repeat) || repeat < 1 || total + repeat > MAX_TURNS)
+      throw Error(`반복 횟수는 양의 정수, 전체는 최대 ${MAX_TURNS}턴입니다.`);
     total += repeat;
   }
   return total;
@@ -118,7 +118,8 @@ export function compilePlan(plan, { session, reviews, sizes } = {}) {
   const items = [];
   function* collect() {
     for (const item of render(plan)) {
-      if (items.length >= 100) throw Error("전체는 최대 100턴입니다.");
+      if (items.length >= MAX_TURNS)
+        throw Error(`전체는 최대 ${MAX_TURNS}턴입니다.`);
       if (typeof item.text !== "string" || !item.text.trim())
         throw Error(items.length + 1 + "턴 · 빈 프롬프트가 있습니다.");
       const entry = Object.freeze({

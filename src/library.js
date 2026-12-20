@@ -1,3 +1,4 @@
+import { MAX_TURNS } from "./wire.js";
 import { identifyRows } from "./profile.js";
 import { defaults, turnCount } from "./presets.js";
 
@@ -177,7 +178,8 @@ export function resolvePreset(preset, library, list) {
           partId: preset.partIds?.[part],
         })),
       );
-      if (rows.length > 100) throw Error("최대 100턴까지 실행할 수 있습니다.");
+      if (rows.length > MAX_TURNS)
+        throw Error(`최대 ${MAX_TURNS}턴까지 실행할 수 있습니다.`);
     }
     return reviewed(preset, rows);
   }
@@ -191,9 +193,9 @@ export function resolvePreset(preset, library, list) {
       typeof enabled !== "boolean" ||
       !Number.isInteger(repeat) ||
       repeat < 1 ||
-      repeat > 100
+      repeat > MAX_TURNS
     )
-      throw Error("반복 횟수는 1~100 사이 정수여야 합니다.");
+      throw Error(`반복 횟수는 1~${MAX_TURNS} 사이 정수여야 합니다.`);
     if ("text" in row === "ref" in row) throw Error("원문 연결을 확인하세요.");
     const text = "ref" in row ? library.get(row.ref)?.text : row.text;
     required(text);

@@ -1,3 +1,4 @@
+import { MAX_TURNS } from "./wire.js";
 import { showIterations } from "./review-targets.js";
 import { resolvePreset } from "./library.js";
 
@@ -12,7 +13,7 @@ export function Gates({ preset, library, list, change }) {
   const options = [];
   let turn = 0;
   for (const [index, row] of rows.entries()) {
-    if (turn + row.repeat > 100) break;
+    if (turn + row.repeat > MAX_TURNS) break;
     const prefix =
       (row.part ? row.part + ". " + row.task.list + " / " : "") +
       row.rowNumber +
