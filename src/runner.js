@@ -669,6 +669,8 @@ export function createQueue(sessions, store) {
           } catch (e) {
             dispatch("hold", { reason: "외부 입력 확인" });
             await persist();
+            // Stop, detach or a final skip can happen before wake is installed.
+            if (signal.aborted || !state.pending.length) break;
             notice = e.message;
           }
         }

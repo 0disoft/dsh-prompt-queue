@@ -854,3 +854,37 @@ test("manual completion of an uncertain request is not a model report", async (t
     ["confirmed", "done"],
   );
 });
+
+for (const action of ["stop", "dispose", "skip"])
+  test("external hold save does not lose " + action, async (t) => {
+    const db = setup(t),
+      h = host();
+    let held = false;
+    const store = db.store((msg) => {
+      if (msg.state?.completed === 1) h.session.value.running = true;
+      if (msg.state?.reason !== "외부 입력 확인") return;
+      held = true;
+      if (action === "skip") q.change("s", q.get("s").pending[0].key, "skip");
+      else q[action]("s");
+    });
+    const q = createQueue(h.sessions, store);
+    const done = q.start("s", preset);
+    await tick();
+    h.begin();
+    h.end();
+    await tick();
+    assert.ok(held);
+    assert.equal(q.get("s").active, false);
+    const result = await done;
+    assert.equal(h.requests.length, 1);
+    assert.equal(result.skipped, action === "skip" ? 1 : 0);
+    assert.equal(!!(await store.read("s")).state, action === "dispose");
+    const previous = await store.read("s");
+    const handle = await store.acquire(
+      "s",
+      previous.state ? previous : null,
+      previous.state ? "recover" : "start",
+      previous.state ?? state,
+    );
+    handle.release();
+  });
