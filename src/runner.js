@@ -451,12 +451,13 @@ export function createQueue(sessions, store) {
         publish();
         if ((await waitForCancellation(result, signal)).ok !== true)
           throw Error();
-        if (signal.aborted) return;
+        // The final turn can complete normally before the cancel reply.
+        if (signal.aborted || state.terminal) return;
         cancelSucceeded = true;
         discard = true;
         controller.abort();
       } catch (error) {
-        if (signal.aborted) return;
+        if (signal.aborted || state.terminal) return;
         dispatch("cancelFailed");
         cancelNotice =
           error instanceof DOMException && error.name === "TimeoutError"

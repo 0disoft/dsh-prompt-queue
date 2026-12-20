@@ -1888,3 +1888,57 @@ test("loss of cancellation during checkpoint write abandons the reservation", as
   assert.equal(abandoned, 1);
   assert.equal(released, 1);
 });
+
+test("normal final completion retires a pending cancel without saving after clear", async (t) => {
+  const db = setup(t),
+    h = host();
+  /** @type {string[]} */
+  const actions = [];
+  db.history("enable");
+  const store = db.store();
+  const q = createQueue(h.sessions, {
+    ...store,
+    /** @param {Parameters<typeof store.acquire>} args */
+    async acquire(...args) {
+      const handle = await store.acquire(...args);
+      return {
+        ...handle,
+        /** @param {Parameters<typeof handle.write>} params */
+        write(...params) {
+          actions.push(params[0]);
+          return handle.write(...params);
+        },
+      };
+    },
+  });
+  const reply = Promise.withResolvers();
+  const called = Promise.withResolvers();
+  Object.assign(h.session, {
+    cancel() {
+      called.resolve(undefined);
+      return reply.promise;
+    },
+  });
+  const done = q.start("s", {
+    name: "Walk",
+    rows: [{ text: "Choose a park", repeat: 1 }],
+  });
+  await tick();
+  h.begin();
+  const cancel = q.cancel("s");
+  await called.promise;
+  h.end();
+  const result = await done;
+  assert.equal(result.completed, 1);
+  assert.equal(actions.at(-1), "clear");
+  const finalized = [...actions];
+  reply.resolve({ ok: false });
+  await cancel;
+  await tick();
+  assert.deepEqual(actions, finalized);
+  const history = db.history();
+  assert.ok("items" in history && Array.isArray(history.items));
+  assert.equal(history.items.length, 1);
+  assert.equal(history.items[0].end, "finished");
+  assert.equal((await store.read("s")).state, null);
+});
