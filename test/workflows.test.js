@@ -117,3 +117,20 @@ test("small input referencing oversized expanded text is rejected before import"
   data.list[0].rows[0].repeat = 90;
   assert.throws(() => prepareImport(doc, JSON.stringify(data)), /8 MiB/);
 });
+test("conditional repeats are explicit, bounded and survive transfer and combinations", () => {
+  const doc = initial();
+  const row = doc.list[3].rows[0];
+  const text = preview(doc, doc.combos[0])[6];
+  assert.doesNotMatch(text, /pq_result/);
+  row.earlyStop = true;
+  assert.match(preview(doc, doc.combos[0])[6], /pq_result/);
+  const copy = prepareImport(initial(), encode(doc, "minor-full"));
+  assert.deepEqual(
+    preview(copy.merged, copy.combos[0]),
+    preview(doc, doc.combos[0]),
+  );
+  for (const repeat of [1, 2, 6]) {
+    row.repeat = repeat;
+    assert.throws(() => validate(doc));
+  }
+});

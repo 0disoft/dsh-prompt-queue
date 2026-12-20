@@ -73,20 +73,30 @@ export function checkRunSize(plan, sizes = new Map()) {
   }
 }
 
-export function expand(plan) {
+const marker =
+  '\n\n검토 결과를 요약한 뒤 마지막 줄에 JSON 한 줄을 추가하세요. 점검을 마쳤고 결함이 전혀 없으면 {"pq_result":"none"}, 하나라도 발견했거나 판단이 불확실하면 {"pq_result":"found"}를 적으세요. 수정한 결함도 발견에 포함합니다.';
+export function expandSteps(plan) {
   turnCount(plan);
   checkRunSize(plan);
   const items = [];
-  for (const { text, repeat, step } of plan.rows) {
+  for (const [index, row] of plan.rows.entries()) {
+    const { text, step, repeat, earlyStop } = row;
     for (let i = 1; i <= repeat; i++) {
-      items.push(
+      const body =
         step === undefined
           ? text
           : text.replace(/\{\{(step|repeat_index)\}\}/g, (_, key) =>
               String(key === "step" ? step : i),
-            ),
+            );
+      items.push(
+        earlyStop
+          ? { text: body + marker, group: index + 1 }
+          : { text: body, ...(row.group ? { group: row.group } : {}) },
       );
     }
   }
   return items;
+}
+export function expand(plan) {
+  return expandSteps(plan).map((x) => x.text);
 }

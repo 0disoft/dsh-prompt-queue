@@ -1,7 +1,7 @@
 import { Parts, Transfer, ImportReview } from "./workflows.jsx";
 import { useState, useRef } from "react";
 import { move, removeSource, resolvePreset, validate } from "./library.js";
-import { expand, turnCount } from "./presets.js";
+import { expand, expandSteps, turnCount } from "./presets.js";
 
 const blank = () => ({ text: "", repeat: 1 });
 const replace = (rows, i, row) => rows.map((old, j) => (j === i ? row : old));
@@ -94,6 +94,7 @@ function Row({ row, i, rows, setRows, library, editSource, promote }) {
   }
   function link(ref) {
     const props = {
+      earlyStop: row.earlyStop,
       variables: row.variables,
       repeat: row.repeat,
       enabled: row.enabled ?? true,
@@ -132,9 +133,25 @@ function Row({ row, i, rows, setRows, library, editSource, promote }) {
             min="1"
             max="100"
             value={row.repeat || ""}
-            onChange={(e) => patch({ repeat: Number(e.target.value) })}
+            onChange={(e) => {
+              const repeat = Number(e.target.value);
+              patch({
+                repeat,
+                earlyStop: !!row.earlyStop && repeat >= 3 && repeat <= 5,
+              });
+            }}
           />
         </label>
+        {row.repeat >= 3 && row.repeat <= 5 && (
+          <label title="최종 응답에서 연속 두 번 미발견이면 이 행의 남은 반복을 건너뜁니다.">
+            <input
+              type="checkbox"
+              checked={!!row.earlyStop}
+              onChange={(e) => patch({ earlyStop: e.target.checked })}
+            />{" "}
+            연속 2회 미발견 시 종료
+          </label>
+        )}
         <div>
           {[-1, 1].map((delta) => (
             <button
@@ -306,7 +323,7 @@ export function Editor({
     plan = preview
       ? {
           name: preset.name,
-          rows: preview.map((text) => ({ text, repeat: 1 })),
+          rows: preview.map((item) => ({ ...item, repeat: 1 })),
         }
       : resolvePreset(preset, library, listMap);
     items = expand(plan);
@@ -341,13 +358,15 @@ export function Editor({
               저장된 원문은 유지됩니다. 편집 화면으로 돌아가면 임시 변경이
               사라집니다.
             </p>
-            {preview.map((text, i) => (
+            {preview.map(({ text, group }, i) => (
               <section key={i}>
-                {i + 1}번
+                {i + 1}번 {group ? "· 조건부 반복" : ""}
                 <textarea
                   rows={3}
                   value={text}
-                  onChange={(e) => show(replace(preview, i, e.target.value))}
+                  onChange={(e) =>
+                    show(replace(preview, i, { text: e.target.value }))
+                  }
                 />
                 {i < preview.length - 1 && (
                   <label>
@@ -497,7 +516,7 @@ export function Editor({
                   say("");
                   if (preview)
                     setReviews((indices) => indices.filter((i) => i === 0));
-                  show(preview ? null : items);
+                  show(preview ? null : expandSteps(plan));
                 }}
               >
                 {preview ? "편집" : "미리보기"}

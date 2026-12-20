@@ -1,10 +1,17 @@
 import { Restore } from "./restore.jsx";
 import { recoveryStore } from "./recovery.js";
 import { Controls } from "./controls.jsx";
-import { useState, useRef, useSyncExternalStore } from "react";
+import {
+  memo,
+  useCallback,
+  useState,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { createQueue } from "./runner.js";
 import { initial } from "./library.js";
 import { Editor } from "./editor.jsx";
+const StableEditor = memo(Editor);
 async function storage(doc) {
   const response = await fetch("./prompt-queue/presets", {
     method: doc ? "POST" : "GET",
@@ -28,21 +35,28 @@ async function storage(doc) {
 
 function Composer({ sessionId, queue }) {
   const dialog = useRef(null);
-  const run = useSyncExternalStore(queue.subscribe, () => queue.get(sessionId));
+  const run = useSyncExternalStore(
+    useCallback((fn) => queue.subscribe(sessionId, fn), [sessionId, queue]),
+    () => queue.get(sessionId),
+  );
   const active = !!run?.active;
   const [data, setData] = useState(null);
   const [record, setRecord] = useState(null);
   const [problem, fail] = useState("");
   const dirty = useRef(false);
   const [saving, setSaving] = useState(false);
-  async function save(doc) {
+  const save = useCallback(async (doc) => {
     setSaving(true);
     try {
       return await storage(doc);
     } finally {
       setSaving(false);
     }
-  }
+  }, []);
+  const start = useCallback(
+    (plan, reviews) => queue.start(sessionId, plan, reviews),
+    [sessionId, queue],
+  );
   const opening = useRef(0);
   function close() {
     if (saving) return;
@@ -138,13 +152,13 @@ function Composer({ sessionId, queue }) {
             close={close}
           />
         ) : data ? (
-          <Editor
+          <StableEditor
             {...data}
             dirty={dirty}
             save={save}
             busy={saving}
             active={active}
-            start={(plan, reviews) => queue.start(sessionId, plan, reviews)}
+            start={start}
           />
         ) : (
           <main>불러오는 중…</main>

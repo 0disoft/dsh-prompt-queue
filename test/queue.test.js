@@ -7,10 +7,12 @@ import { createQueue } from "../src/runner.js";
 
 function observable(value) {
   const set = new Set();
+  let subscribed = 0;
   return {
     value,
     getSnapshot: () => value,
     subscribe(fn) {
+      subscribed++;
       set.add(fn);
       return () => set.delete(fn);
     },
@@ -18,6 +20,7 @@ function observable(value) {
       for (const f of set) f();
     },
     size: () => set.size,
+    subscriptions: () => subscribed,
   };
 }
 function fixture() {
@@ -62,10 +65,13 @@ function fixture() {
   return {
     queue,
     requests,
+    push,
     session,
     inbox,
     begin,
     end,
+    subscriptions: () =>
+      [session, inbox, eventSource].map((x) => x.subscriptions()),
     verify() {
       assert.equal(released, 1);
       for (const store of [session, inbox, eventSource])
@@ -385,5 +391,135 @@ for (const index of [0, 1])
       assert.equal(f.queue.get("s").completed, 21);
       assert.equal(new Set(f.requests.map((r) => r.id)).size, 21);
       f.verify();
+    },
+  );
+const empty = 'OK\n{"pq_result":"none"}';
+const found = '{"pq_result":"found"}';
+async function reportTurn(f, text, options = {}) {
+  await tick();
+  f.begin();
+  const turn = f.requests.length;
+  const message = { role: "assistant", content: [{ type: "text", text }] };
+  f.push("assistant/message", { turn, message, ...options });
+  f.requests.at(-1).resolve({ ok: true });
+  f.end();
+  await tick();
+}
+const audit = {
+  name: "audit",
+  rows: [
+    { text: "check", earlyStop: true, repeat: 5 },
+    { text: "next", repeat: 1 },
+  ],
+};
+
+test("only two consecutive structured final results can skip a group", async () => {
+  const f = fixture(),
+    run = f.queue.start("s", audit);
+  await reportTurn(f, empty);
+  await reportTurn(f, empty);
+  assert.equal(f.requests[2].part.text, "next");
+  await reportTurn(f, empty);
+  await run;
+  assert.equal(f.queue.get("s").autoSkipped, 3);
+  f.verify();
+});
+for (const [reason, text, extra] of [
+  ["found", found],
+  ["not JSON", "없음"],
+  ["missing", ""],
+  ["contradiction", found + "\n" + empty],
+  ["code block", "```json\n" + empty + "\n```"],
+  ["wrong turn", empty, { turn: 99 }],
+  ["interrupted", empty, { interrupted: true }],
+  [
+    "tool call",
+    empty,
+    {
+      message: {
+        role: "assistant",
+        content: [{ type: "text", text: empty }, { type: "tool-call" }],
+      },
+    },
+  ],
+])
+  test("break the streak on " + reason, async () => {
+    const f = fixture(),
+      run = f.queue.start("s", audit);
+    await reportTurn(f, empty);
+    await reportTurn(f, text, extra);
+    await reportTurn(f, empty);
+    assert.match(f.requests[3].part.text, /pq_result/);
+    assert.equal(f.queue.get("s").skipped, 0);
+    f.queue.stop("s");
+    await run;
+    f.verify();
+  });
+test("a later final answer supersedes an earlier none marker", async () => {
+  const f = fixture(),
+    run = f.queue.start("s", audit);
+  await reportTurn(f, empty);
+  f.begin();
+  for (const text of [empty, found])
+    f.push("assistant/message", {
+      turn: 2,
+      message: { role: "assistant", content: [{ type: "text", text }] },
+    });
+  f.requests[1].resolve({ ok: true });
+  f.end();
+  await tick();
+  assert.equal(f.queue.get("s").skipped, 0);
+  f.queue.stop("s");
+  await run;
+  f.verify();
+});
+test("edited prompts and review gates are never silently skipped", async () => {
+  const f = fixture(),
+    run = f.queue.start("s", audit, [3]);
+  await reportTurn(f, empty);
+  f.queue.change("s", f.queue.get("s").pending[0].key, "edit", "custom");
+  await reportTurn(f, empty);
+  assert.equal(f.requests.at(-1).part.text, "custom");
+  f.queue.stop("s");
+  await run;
+  const g = fixture(),
+    second = g.queue.start("s", audit, [3]);
+  await reportTurn(g, empty);
+  await reportTurn(g, empty);
+  assert.equal(g.queue.get("s").skipped, 1);
+  assert.equal(g.queue.get("s").current.review, true);
+  g.queue.stop("s");
+  await second;
+});
+for (const count of [15, 21, 100])
+  test(
+    "session subscriptions and update counts for " + count + " turns",
+    async (t) => {
+      const f = fixture();
+      let updates = 0,
+        other = 0;
+      const off = f.queue.subscribe("s", () => updates++);
+      const offOther = f.queue.subscribe("other", () => other++);
+      const run = f.queue.start("s", {
+        name: "fixed",
+        rows: [{ text: "check", repeat: count }],
+      });
+      for (let i = 0; i < count; i++) await reportTurn(f, empty);
+      await run;
+      off();
+      offOther();
+      f.verify();
+      assert.equal(other, 0);
+      assert.equal(f.requests.length, count);
+      assert.deepEqual(f.subscriptions(), [1, 1, 1]);
+      assert.ok(updates <= 4 * count + 2);
+      t.diagnostic(
+        JSON.stringify({
+          count,
+          updates,
+          subscriptions: f.subscriptions(),
+          remaining: 0,
+        }),
+      );
     },
   );

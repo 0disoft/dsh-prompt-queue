@@ -124,10 +124,19 @@ export function resolvePreset(preset, library, list) {
     required(text);
     if (row.variables !== undefined && typeof row.variables !== "boolean")
       throw Error("변수 설정을 확인하세요.");
+    if (
+      row.earlyStop !== undefined &&
+      (typeof row.earlyStop !== "boolean" ||
+        (row.earlyStop && (repeat < 3 || repeat > 5)))
+    )
+      throw Error("조건부 종료는 3~5회 반복에서만 사용할 수 있습니다.");
     if (enabled)
-      rows.push(
-        row.variables ? { text, repeat, step: index + 1 } : { text, repeat },
-      );
+      rows.push({
+        text,
+        repeat,
+        ...(row.variables ? { step: index + 1 } : {}),
+        ...(row.earlyStop ? { earlyStop: true } : {}),
+      });
   }
   if (!rows.length) throw Error("한 행 이상 사용하세요.");
   return { name: preset.name, rows };

@@ -1,4 +1,4 @@
-import { expand } from "./presets.js";
+import { expandSteps } from "./presets.js";
 
 // DSH 0.3.0-rc.4. A receipt and a completed turn are independent signals.
 function lastSeq(source) {
@@ -7,6 +7,33 @@ function lastSeq(source) {
     if (entries[i].type === "event") return entries[i].event.seq;
   return -1;
 }
+// Only the last durable assistant message in the matched turn can qualify.
+function noFindings(data, turn) {
+  const message = data?.message;
+  if (
+    !data ||
+    data.turn !== turn ||
+    data.interrupted ||
+    message?.role !== "assistant" ||
+    !Array.isArray(message.content)
+  )
+    return false;
+  let text = "";
+  for (const block of message.content) {
+    if (block?.type === "reasoning") continue;
+    if (block?.type !== "text" || typeof block.text !== "string") return false;
+    text += block.text;
+  }
+  const lines = text.trimEnd().split(/\r?\n/);
+  return (
+    lines.pop()?.trim() === '{"pq_result":"none"}' &&
+    !lines.some(
+      (line) =>
+        line.includes('"pq_result"') || line.trimStart().startsWith("```"),
+    )
+  );
+}
+
 function outcome(source, after, id) {
   const entries = source.getSnapshot().entries;
   const events = [];
@@ -14,10 +41,21 @@ function outcome(source, after, id) {
     const { type, event } = entries[i];
     if (type !== "event") continue;
     if (event.seq <= after) break;
-    if (["turn/start", "user/message", "turn/end"].includes(event.type))
+    if (
+      [
+        "turn/start",
+        "user/message",
+        "turn/end",
+        "assistant/message",
+        "assistant/attempt",
+        "step/start",
+        "tool/result",
+      ].includes(event.type)
+    )
       events.push(event);
   }
   let turn,
+    final,
     matched = false,
     completed = false;
   for (const { type, data } of events.reverse()) {
@@ -27,6 +65,14 @@ function outcome(source, after, id) {
     if (type === "turn/start") {
       if (turn !== undefined) throw Error("다른 턴이 시작되었습니다.");
       turn = data.turn;
+    } else if (type === "assistant/message") {
+      final = matched && !completed ? data : undefined;
+    } else if (
+      type === "assistant/attempt" ||
+      type === "step/start" ||
+      type === "tool/result"
+    ) {
+      final = undefined;
     } else if (type === "user/message") {
       if (
         ["runtime-context", "skill-catalog", "time-context"].includes(
@@ -45,7 +91,7 @@ function outcome(source, after, id) {
       completed = true;
     }
   }
-  return { matched, completed };
+  return { matched, completed, none: completed && noFindings(final, turn) };
 }
 
 function check(session, inbox, id, hold) {
@@ -83,6 +129,7 @@ async function send(
   external,
   own,
   prepare,
+  watch,
 ) {
   const inbox = session.projections.faceOf("inbox");
   check(session, inbox);
@@ -118,18 +165,18 @@ async function send(
     let accepted = false,
       done = false;
     const cleanups = [];
-    function finish(error) {
+    function finish(error, none) {
       if (done) return;
       done = true;
       own(null);
       for (const dispose of cleanups) dispose();
       if (error) reject(error);
-      else resolve();
+      else resolve({ none });
     }
     function observe() {
       if (done || !id) return;
       try {
-        const { matched, completed, followed } = outcome(
+        const { matched, completed, followed, none } = outcome(
           eventSource,
           after,
           id,
@@ -161,7 +208,8 @@ async function send(
               }
             : null,
         );
-        if (completed && accepted && (idle || foreign)) finish();
+        if (completed && accepted && (idle || foreign))
+          finish(null, !foreign && none);
       } catch (error) {
         finish(error);
       }
@@ -171,8 +219,10 @@ async function send(
     signal.addEventListener("abort", stop);
     cleanups.push(() => signal.removeEventListener("abort", stop));
     try {
-      for (const store of [eventSource, session, inbox])
-        cleanups.push(store.subscribe(observe));
+      watch.current = observe;
+      cleanups.push(() => {
+        watch.current = null;
+      });
       retire = () => finish(Error("요청이 거부되었습니다."));
       session
         .prompt([{ type: "text", text }], "queue", undefined, id)
@@ -220,7 +270,7 @@ export async function inspect(sessions, store, id) {
     try {
       const result = outcome(eventSource, state.after, state.requestId);
       if (result.matched && result.completed)
-        return { ...record, result: "completed" };
+        return { ...record, result: "completed", none: result.none };
     } catch {}
     return { ...record, result: "unknown" };
   } finally {
@@ -230,10 +280,10 @@ export async function inspect(sessions, store, id) {
 
 export function createQueue(sessions, store) {
   const runs = new Map(),
-    listeners = new Set();
+    listeners = new Map();
   let serial = 0;
-  function notify() {
-    for (const fn of listeners) fn();
+  function notify(id) {
+    for (const fn of listeners.get(id) ?? []) fn();
   }
   function stop(id) {
     runs.get(id)?.stop?.();
@@ -268,7 +318,8 @@ export function createQueue(sessions, store) {
       );
     const pending = saved
       ? [...saved.pending]
-      : expand(preset).map((text, index) => ({
+      : expandSteps(preset).map(({ text, group }, index) => ({
+          group,
           key: ++serial,
           text,
           review: reviews.includes(index),
@@ -291,10 +342,37 @@ export function createQueue(sessions, store) {
       cancelTurn,
       notice = "",
       cancelling = false;
+    const watch = { current: null },
+      subscriptions = [];
+    let prior = saved?.prior ?? null,
+      autoSkipped = saved?.autoSkipped ?? 0;
+    function recordResult(item, none) {
+      if (!item.group || !none) {
+        prior = null;
+        return;
+      }
+      if (prior === item.group) {
+        // Never cross a different task, a user edit or a review gate.
+        while (
+          pending.length &&
+          pending[0].group === item.group &&
+          !pending[0].review
+        ) {
+          pending.shift();
+          skipped++;
+          autoSkipped++;
+        }
+        prior = null;
+      } else prior = item.group;
+    }
     if (saved?.current) {
       if (decision === "skip") skipped++;
       else if (decision === "done") completed++;
       else throw Error("이전 요청을 확인하세요.");
+      recordResult(
+        saved.current,
+        decision === "done" && record.result === "completed" && record.none,
+      );
     }
     let handle,
       requestId,
@@ -307,12 +385,14 @@ export function createQueue(sessions, store) {
     function snapshot() {
       return {
         version: 1,
+        prior,
         phase: current ? phase : reason ? "paused" : "ready",
         runId,
         name,
         total,
         completed,
         skipped,
+        autoSkipped,
         reason,
         pending: [...pending],
         current,
@@ -338,6 +418,7 @@ export function createQueue(sessions, store) {
         completed,
         total,
         skipped,
+        autoSkipped,
         pending: [...pending],
         current,
         reason,
@@ -347,7 +428,7 @@ export function createQueue(sessions, store) {
         canCancel: !!cancelTurn && !cancelling,
         cancelling,
       };
-      notify();
+      notify(id);
     }
     function hold(why) {
       if (signal.aborted || reason === why) return;
@@ -384,7 +465,7 @@ export function createQueue(sessions, store) {
           if (total >= 100) return false;
           pending.unshift({ key: ++serial, text: value, review: false });
           total++;
-        } else pending[index] = { ...row, text: value };
+        } else pending[index] = { ...row, group: undefined, text: value };
       } else if (action === "skip") {
         pending.splice(index, 1);
         skipped++;
@@ -478,6 +559,13 @@ export function createQueue(sessions, store) {
         }),
       ]);
       if (binding.sessionId !== id) throw Error("세션 불일치");
+      for (const source of [
+        binding.session,
+        binding.eventSource,
+        binding.session.projections.faceOf("inbox"),
+      ]) {
+        subscriptions.push(source.subscribe(() => watch.current?.()));
+      }
       while (pending.length) {
         signal.throwIfAborted();
         if (!reason && completed) {
@@ -516,6 +604,7 @@ export function createQueue(sessions, store) {
                 return () => !reason;
               }
             : null,
+          watch,
         );
         publish();
         const submitted = await sent;
@@ -529,6 +618,7 @@ export function createQueue(sessions, store) {
           continue;
         }
         completed++;
+        recordResult(current, submitted.none);
         if (current.review && pending.length && !cancelling)
           reason = "검토 대기";
         current = undefined;
@@ -547,6 +637,7 @@ export function createQueue(sessions, store) {
         : "중지 · " + e.message;
     } finally {
       run.change = run.hold = run.resume = run.cancel = undefined;
+      for (const unsubscribe of subscriptions) unsubscribe();
       ref?.release();
       if (handle) {
         try {
@@ -568,13 +659,14 @@ export function createQueue(sessions, store) {
         completed,
         total,
         skipped,
+        autoSkipped,
         pending: [],
         status,
         active: false,
         cancelled: total - completed - skipped,
       };
       runs.set(id, { snapshot: run.snapshot });
-      notify();
+      notify(id);
     }
   }
   return {
@@ -591,9 +683,14 @@ export function createQueue(sessions, store) {
       return store.discard(id, record);
     },
     get: (id) => runs.get(id)?.snapshot,
-    subscribe(fn) {
-      listeners.add(fn);
-      return () => listeners.delete(fn);
+    subscribe(id, fn) {
+      if (!listeners.has(id)) listeners.set(id, new Set());
+      const set = listeners.get(id);
+      set.add(fn);
+      return () => {
+        set.delete(fn);
+        if (!set.size) listeners.delete(id);
+      };
     },
     dispose() {
       for (const run of runs.values()) run.detach?.();

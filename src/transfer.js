@@ -34,7 +34,7 @@ function shape(data) {
     fields(p, ["id", "name", "rows"]);
     if (!Array.isArray(p.rows)) throw Error("목록의 행을 확인하세요.");
     for (const r of p.rows)
-      fields(r, ["ref", "text", "repeat", "enabled", "variables"]);
+      fields(r, ["ref", "text", "repeat", "enabled", "variables", "earlyStop"]);
   }
   for (const p of data.combos) fields(p, ["id", "name", "parts"]);
   const doc = {
@@ -84,12 +84,15 @@ export function encode(doc, selected) {
     list: list.map((p) => ({
       id: ids.get(p.id),
       name: p.name,
-      rows: p.rows.map(({ ref, text, repeat, enabled, variables }) => ({
-        ...(ref === undefined ? { text } : { ref: links.get(ref) }),
-        repeat,
-        enabled,
-        variables,
-      })),
+      rows: p.rows.map(
+        ({ ref, text, repeat, enabled, variables, earlyStop }) => ({
+          ...(ref === undefined ? { text } : { ref: links.get(ref) }),
+          repeat,
+          enabled,
+          variables,
+          earlyStop: earlyStop || undefined,
+        }),
+      ),
     })),
     combos: combos.map((p, i) => ({
       id: "c" + i,

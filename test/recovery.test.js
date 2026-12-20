@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate as tick } from "node:timers/promises";
-import { journal } from "../src/journal.js";
+import { journal, pack, unpack } from "../src/journal.js";
 import { recoveryStore } from "../src/recovery.js";
 import { createQueue } from "../src/runner.js";
 
@@ -100,7 +100,7 @@ function host(id = "s") {
     session.value.running = false;
     session.notify();
   }
-  return { sessions, requests, session, begin, end };
+  return { sessions, requests, session, begin, end, push };
 }
 const preset = { name: "Repeat", rows: [{ text: "same", repeat: 2 }] };
 const state = {
@@ -377,4 +377,70 @@ test("committed records survive process exit without dispose, including the last
       reader.close();
     }
   }
+});
+test("one qualifying result persists across restart and terminates only its own group", async (t) => {
+  const db = setup(t),
+    h = host();
+  const q = createQueue(h.sessions, db.store());
+  const run = q.start(
+    "s",
+    {
+      name: "audit",
+      rows: [
+        { text: "check", repeat: 5, earlyStop: true },
+        { text: "next", repeat: 1 },
+      ],
+    },
+    [0],
+  );
+  async function clean() {
+    await tick();
+    h.begin();
+    h.push("assistant/message", {
+      turn: h.requests.length,
+      message: {
+        role: "assistant",
+        content: [{ type: "text", text: '{"pq_result":"none"}' }],
+      },
+    });
+    h.end();
+    await tick();
+  }
+  await clean();
+  q.dispose();
+  await run;
+  db.reopen();
+  const next = createQueue(h.sessions, db.store());
+  const record = await next.inspect("s");
+  assert.equal(record.state.prior, 1);
+  const resumed = next.recover("s", record);
+  await tick();
+  next.resume("s");
+  await clean();
+  assert.equal(h.requests.length, 3);
+  assert.equal(h.requests[2].text, "next");
+  assert.equal(next.get("s").autoSkipped, 3);
+  next.stop("s");
+  await resumed;
+});
+test("journal compresses repeated text and reads old records", (t) => {
+  const sample = {
+    name: "repeated",
+    pending: Array.from({ length: 100 }, (_, key) => ({
+      text: "테스트".repeat(100),
+      key,
+      review: false,
+    })),
+  };
+  const plain = JSON.stringify(sample),
+    compact = pack(sample);
+  assert.deepEqual(unpack(plain), sample);
+  assert.deepEqual(unpack(compact), sample);
+  assert.ok(Buffer.byteLength(compact) < Buffer.byteLength(plain) / 10);
+  t.diagnostic(
+    JSON.stringify({
+      plain: Buffer.byteLength(plain),
+      compact: Buffer.byteLength(compact),
+    }),
+  );
 });

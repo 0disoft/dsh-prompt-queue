@@ -35,7 +35,7 @@ export function apply() {
       }) +
       event("content_block_delta", {
         index: 0,
-        delta: { type: "text_delta", text: "OK" },
+        delta: { type: "text_delta", text: 'OK\n{"pq_result":"none"}' },
       }) +
       event("content_block_stop", { index: 0 }) +
       event("message_delta", {

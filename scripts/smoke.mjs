@@ -86,7 +86,44 @@ try {
 
   await page.locator('[title="Prompt Queue"]').first().click();
   const click = (t) => page.getByText(t, { exact: true }).first().click();
+  async function measurePreview(count) {
+    if (!process.argv.includes("--benchmark")) return;
+    const values = await page
+      .locator(".pq-window")
+      .evaluate(async (root, count) => {
+        const frame = () =>
+          new Promise((resolve) => requestAnimationFrame(resolve));
+        const button = (label) =>
+          [...root.querySelectorAll("footer button")].find(
+            (x) => x.textContent === label,
+          );
+        const values = [];
+        for (let n = 0; n < 23; n++) {
+          await frame();
+          const start = performance.now();
+          button("미리보기").click();
+          await frame();
+          const fields = root.querySelectorAll("main textarea");
+          if (fields.length !== count) throw Error("unexpected preview size");
+          fields[fields.length - 1].getBoundingClientRect();
+          if (n >= 3) values.push(performance.now() - start);
+          button("편집").click();
+        }
+        return values.sort((a, b) => a - b);
+      }, count);
+    console.log(
+      "Preview",
+      count,
+      "p95 ms",
+      values[18].toFixed(1),
+      "median ms",
+      values[9].toFixed(1),
+    );
+  }
+  await click("표현 대안 모으기 · 15");
+  await measurePreview(15);
   await click("공원 산책 안내와 대안 · 21");
+  await measurePreview(21);
   await click("미리보기");
   const steps = page.locator(".pq-window textarea");
   assert.equal(await steps.count(), 21);
@@ -131,6 +168,26 @@ try {
   await click("＋ 새 목록");
   await page.locator(".pq-window input[placeholder]").fill("Test");
   await page.locator(".pq-window textarea").fill("Reply OK only.");
+  if (process.argv.includes("--benchmark")) {
+    await page.locator(".pq-window input[type=number]").fill("100");
+    await measurePreview(100);
+  }
+  await page.locator(".pq-window input[type=number]").fill("5");
+  await page.getByLabel("연속 2회 미발견 시 종료").check();
+  await click("미리보기");
+  assert.match(
+    await page.locator(".pq-window main textarea").first().inputValue(),
+    /pq_result/,
+  );
+  await click("5턴 실행");
+  await page
+    .locator(".pq-run")
+    .getByText(/자동 종료로 3턴 절약/)
+    .waitFor({ timeout: 45000 });
+  await page
+    .locator(".pq-run")
+    .getByText(/2\/5 · 완료/)
+    .waitFor();
   await page.locator(".pq-window input[type=number]").fill("2");
   await click("＋ 프롬프트");
   await page.locator(".pq-window textarea").last().fill("Reply OK again.");
@@ -277,7 +334,7 @@ try {
     "PQ 1/3",
   );
   console.log(
-    "DSH web: verified 21-turn preview, JSON transfer, composition, variables, recovery, review, insertion, ordering, edit, skip, resume, stop and current turn cancellation",
+    "DSH web: verified conditional stop after two turns, 21-turn preview, JSON transfer, composition, variables, recovery, review, insertion, ordering, edit, skip, resume, stop and current turn cancellation",
   );
 } finally {
   await browser?.close();

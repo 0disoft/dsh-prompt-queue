@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useCallback, useState } from "react";
 
 export function Controls({ run, queue, sessionId: id }) {
   const [draft, setDraft] = useState(null);
@@ -15,11 +15,14 @@ export function Controls({ run, queue, sessionId: id }) {
     active,
     cancelling,
   } = run;
-  function edit(item) {
-    queue.pause(id);
-    setDraft({ key: item?.key, text: item?.text ?? "" });
-    say("");
-  }
+  const edit = useCallback(
+    (item) => {
+      queue.pause(id);
+      setDraft({ key: item?.key, text: item?.text ?? "" });
+      say("");
+    },
+    [queue, id],
+  );
   function apply() {
     if (!queue.change(id, draft.key, draft.key ? "edit" : "insert", draft.text))
       return say(
@@ -38,6 +41,9 @@ export function Controls({ run, queue, sessionId: id }) {
       <div>
         <span>
           완료 {completed} · 건너뜀 {skipped} · 대기 {pending.length}
+          {run.autoSkipped > 0
+            ? " · 자동 종료로 " + run.autoSkipped + "턴 절약"
+            : ""}
           {run.cancelled ? " · 미완료 " + run.cancelled : ""}
         </span>
         {reason && <b>{reason}</b>}
@@ -118,45 +124,17 @@ export function Controls({ run, queue, sessionId: id }) {
             !!pending.length && (
               <details className="pq-pending" open={!!reason}>
                 <summary>남은 메시지 관리 · {pending.length}</summary>
-                {pending.map((item, i) => {
-                  const act = (action) => queue.change(id, item.key, action);
-                  return (
-                    <section key={item.key}>
-                      <details>
-                        <summary>
-                          {i + 1}. {item.text.slice(0, 60)}
-                        </summary>
-                        <p>{item.text}</p>
-                      </details>
-                      <div>
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={item.review}
-                            onChange={() => act("review")}
-                          />{" "}
-                          완료 후 검토
-                        </label>
-                        <button
-                          aria-label={"대기 " + (i + 1) + "번 위로"}
-                          disabled={!i}
-                          onClick={() => act("up")}
-                        >
-                          ↑
-                        </button>
-                        <button
-                          aria-label={"대기 " + (i + 1) + "번 아래로"}
-                          disabled={i === pending.length - 1}
-                          onClick={() => act("down")}
-                        >
-                          ↓
-                        </button>
-                        <button onClick={() => edit(item)}>수정</button>
-                        <button onClick={() => act("skip")}>건너뛰기</button>
-                      </div>
-                    </section>
-                  );
-                })}
+                {pending.map((item, i) => (
+                  <Pending
+                    key={item.key}
+                    item={item}
+                    i={i}
+                    lastIndex={pending.length - 1}
+                    id={id}
+                    queue={queue}
+                    edit={edit}
+                  />
+                ))}
               </details>
             )
           )}
@@ -165,3 +143,42 @@ export function Controls({ run, queue, sessionId: id }) {
     </section>
   );
 }
+const Pending = memo(function Pending({ item, i, lastIndex, id, queue, edit }) {
+  const act = (action) => queue.change(id, item.key, action);
+  return (
+    <section>
+      <details>
+        <summary>
+          {i + 1}. {item.text.slice(0, 60)}
+        </summary>
+        <p>{item.text}</p>
+      </details>
+      <div>
+        <label>
+          <input
+            type="checkbox"
+            checked={item.review}
+            onChange={() => act("review")}
+          />{" "}
+          완료 후 검토
+        </label>
+        <button
+          aria-label={"대기 " + (i + 1) + "번 위로"}
+          disabled={!i}
+          onClick={() => act("up")}
+        >
+          ↑
+        </button>
+        <button
+          aria-label={"대기 " + (i + 1) + "번 아래로"}
+          disabled={i === lastIndex}
+          onClick={() => act("down")}
+        >
+          ↓
+        </button>
+        <button onClick={() => edit(item)}>수정</button>
+        <button onClick={() => act("skip")}>건너뛰기</button>
+      </div>
+    </section>
+  );
+});
