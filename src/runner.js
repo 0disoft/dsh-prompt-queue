@@ -1,4 +1,4 @@
-import { asError } from "./failures.js";
+import { asError, cleanupReport } from "./failures.js";
 import { initialState, transition, checkpoint } from "./state.js";
 import { measureRun } from "./wire.js";
 import { compilePlan } from "./presets.js";
@@ -760,8 +760,11 @@ export function createQueue(sessions, store) {
       });
     } finally {
       run.change = run.hold = run.resume = run.cancel = undefined;
-      for (const unsubscribe of subscriptions) unsubscribe();
-      ref?.release();
+      const cleanup = cleanupReport();
+      for (const unsubscribe of subscriptions)
+        cleanup.attempt("구독 해제", unsubscribe);
+      const sessionRef = ref;
+      if (sessionRef) cleanup.attempt("세션 반환", () => sessionRef.release());
       if (handle) {
         try {
           await tail;
@@ -781,7 +784,8 @@ export function createQueue(sessions, store) {
         } catch (e) {
           failure = asError(e, "실행 기록 저장 요청 실패");
         } finally {
-          handle.release();
+          const lock = handle;
+          cleanup.attempt("잠금 해제", () => lock.release());
         }
       }
       const { completed, total, skipped, autoSkipped } = state;
@@ -801,6 +805,7 @@ export function createQueue(sessions, store) {
         status,
         active: false,
         cancelled: total - completed - skipped,
+        notice: cleanup.notice,
       };
       runs.set(id, { snapshot: run.snapshot });
       notify(id);

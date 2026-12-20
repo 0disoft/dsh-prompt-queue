@@ -1218,3 +1218,74 @@ test("synchronous null throw and failed clear without a reason stay failures", a
   assert.match((await done).status, /저장 실패/);
   assert.ok((await store.read("other")).state);
 });
+
+for (const terminal of ["stop", "error", "complete"])
+  test(
+    "cleanup failure still releases the session lock on " + terminal,
+    async (t) => {
+      const db = setup(t),
+        h = host(),
+        store = db.store();
+      const original = h.sessions.retain;
+      const attempts = [];
+      h.sessions.retain = () => {
+        const ref = original();
+        return {
+          ready: ref.ready.then((binding) => {
+            for (const [name, source] of [
+              ["session", binding.session],
+              ["events", binding.eventSource],
+              ["inbox", binding.session.projections.faceOf("inbox")],
+            ]) {
+              const subscribe = source.subscribe;
+              source.subscribe = (listener) => {
+                const off = subscribe(listener);
+                return () => {
+                  attempts.push(name);
+                  off();
+                  if (name === "session") throw Error("subscription fault");
+                };
+              };
+            }
+            return binding;
+          }),
+          release() {
+            attempts.push("release");
+            throw Error("release fault");
+          },
+        };
+      };
+      if (terminal === "error") h.session.prompt = async () => ({ ok: false });
+      const q = createQueue(h.sessions, store);
+      const done = q.start("s", {
+        name: "one",
+        rows: [{ text: "step", repeat: 1 }],
+      });
+      if (terminal === "stop") {
+        await tick();
+        q.stop("s");
+      }
+      if (terminal === "complete") await finishMock(h);
+      const result = await done;
+      assert.equal(result.active, false);
+      assert.deepEqual(attempts, ["session", "events", "inbox", "release"]);
+      assert.match(result.notice, /subscription fault.*release fault/);
+      assert.match(
+        result.status,
+        terminal === "error"
+          ? /메시지 전송 실패/
+          : terminal === "stop"
+            ? /중단됨/
+            : /^완료$/,
+      );
+      const saved = await store.read("s");
+      assert.equal(!!saved.state, terminal === "error");
+      const next = await store.acquire(
+        "s",
+        saved.state ? saved : null,
+        saved.state ? "recover" : "start",
+        saved.state ?? state,
+      );
+      next.release();
+    },
+  );

@@ -50,6 +50,7 @@ export function Controls({ run, queue, sessionId: id }) {
         </span>
         {reason && <b>{reason}</b>}
       </div>
+      {notice && <p role="alert">{notice}</p>}
       {active && (
         <>
           <small>
@@ -69,7 +70,6 @@ export function Controls({ run, queue, sessionId: id }) {
               유지됩니다.
             </p>
           )}
-          {notice && <p role="alert">{notice}</p>}
           <div>
             {reason ? (
               <button
