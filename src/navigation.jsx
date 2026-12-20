@@ -1,0 +1,212 @@
+import { useRef, useEffect, useId, useState } from "react";
+import { t } from "./i18n.js";
+import { search } from "./catalog.js";
+
+const icons = {
+  list: "M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1",
+  combo: "M2 8l10-5 10 5-10 5zM2 13l10 5 10-5M3 18l9 4 9-4",
+  search: "M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0",
+  edit: "M5 15L17 3l4 4-12 12-6 2zM9 19l-4-4",
+  back: "M10 5l-7 7 7 7M3 12h18",
+  right: "M9 6l6 6-6 6",
+  play: "M6 4l13 8-13 8z",
+  eye: "M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  pin: "M14 3l7 7-3 1-4 4v4l-9-9h4l4-4zM9 15l-6 6",
+};
+export function Icon({ name }) {
+  return (
+    <svg
+      width="17"
+      height="17"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      fill={name === "play" ? "currentColor" : "none"}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={icons[name]} />
+    </svg>
+  );
+}
+
+export function Quick({ entries, prefs, id, activate, active }) {
+  const [query, setQuery] = useState("");
+  const [picked, pick] = useState(id);
+  const [limit, more] = useState(32);
+  const input = useRef(null),
+    box = useRef(null),
+    uid = useId();
+  const matches = new Set(search(entries, query));
+  const pinned = (prefs?.pinned ?? []).filter((x) => matches.delete(x));
+  const recent = (prefs?.recent ?? []).filter((x) => matches.delete(x));
+  const ids = [...pinned, ...recent, ...matches];
+  const selected = ids.includes(picked) ? picked : ids[0];
+  const index = ids.indexOf(selected);
+  const visibleLimit = Math.max(limit, index + 1);
+  const entry = entries.get(selected);
+  const disabled = active || !entry || !Number.isInteger(entry.count);
+  useEffect(() => {
+    if (!active) input.current?.focus();
+  }, [active]);
+  useEffect(() => {
+    box.current
+      ?.querySelector("[aria-selected=true]")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [selected, limit]);
+  function onKeyDown(event) {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (!entry) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (!disabled && !event.repeat) activate(selected, "run");
+      return;
+    }
+    if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+    event.preventDefault();
+    const next =
+      (index + (event.key === "ArrowDown" ? 1 : -1) + ids.length) % ids.length;
+    if (next >= limit) more(next + 1);
+    pick(ids[next]);
+  }
+  function button(key) {
+    const { preset, count } = entries.get(key);
+    return (
+      <button
+        key={key}
+        id={uid + key}
+        role="option"
+        tabIndex={-1}
+        aria-selected={key === selected}
+        onClick={() => {
+          pick(key);
+          input.current.focus();
+        }}
+      >
+        <Icon name={preset.parts ? "combo" : "list"} />
+        <span>{preset.name}</span>
+        <small>
+          {count}
+          {t("턴")}
+        </small>
+      </button>
+    );
+  }
+  return (
+    <>
+      <main className="pq-quick">
+        <label className="pq-search">
+          <Icon name="search" />
+          <input
+            type="search"
+            ref={input}
+            role="combobox"
+            aria-expanded="true"
+            aria-controls={uid}
+            aria-activedescendant={entry ? uid + selected : undefined}
+            aria-label={t("목록 이름 또는 원문 제목 검색")}
+            placeholder={t("목록 이름 또는 원문 제목 검색")}
+            value={query}
+            onKeyDown={onKeyDown}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              pick(null);
+              more(32);
+            }}
+          />
+        </label>
+        <nav
+          ref={box}
+          id={uid}
+          role="listbox"
+          aria-label={t("내 목록")}
+          className="pq-results"
+        >
+          {[
+            [t("고정"), pinned],
+            [t("최근 실행"), recent],
+            [t("내 목록"), Array.from(matches)],
+          ].map(([label, group]) => {
+            if (!group.length) return null;
+            const visible = group.slice(
+              0,
+              Math.max(0, visibleLimit - ids.indexOf(group[0])),
+            );
+            return visible.length ? (
+              <section role="group" aria-label={label} key={label}>
+                <strong>{label}</strong>
+                {visible.map(button)}
+              </section>
+            ) : null;
+          })}
+          {!entry && <p>{t("검색 결과가 없습니다.")}</p>}
+          {ids.length > visibleLimit && (
+            <button onClick={() => more(visibleLimit + 32)}>
+              {t("더 보기 ·")} {ids.length - visibleLimit}
+              {t("개 남음")}
+            </button>
+          )}
+        </nav>
+      </main>
+      <footer className="pq-actions">
+        <button
+          className="pq-link"
+          onClick={() => activate(selected ?? id, "lists")}
+        >
+          <Icon name="list" />
+          {t("목록 관리")}
+        </button>
+        <small className="pq-keys">
+          ↑ ↓ {t("이동")}　Enter {t("실행")}
+        </small>
+        <button disabled={!entry} onClick={() => activate(selected, "preview")}>
+          <Icon name="eye" />
+          {t("미리보기")}
+        </button>
+        <button
+          className="start"
+          disabled={disabled}
+          onClick={() => activate(selected, "run")}
+        >
+          <Icon name="play" />
+          {entry?.count ?? "—"}
+          {t("턴 실행")}
+        </button>
+      </footer>
+    </>
+  );
+}
+
+export function StepList({ preset, library, choose, selected }) {
+  const active = useRef(null);
+  useEffect(() => {
+    active.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [selected]);
+  return (
+    <nav className="pq-steps" aria-label={t("단계")}>
+      {preset.rows.map((row, i) => {
+        const title =
+          library.get(row.ref)?.title ||
+          row.text?.trim().slice(0, 80) ||
+          t("빈 프롬프트");
+        return (
+          <button
+            key={row.rowId}
+            ref={selected === row.rowId ? active : null}
+            className="pq-step"
+            aria-pressed={selected === row.rowId}
+            onClick={() => choose(row.rowId)}
+          >
+            <span className="pq-index">{i + 1}</span>
+            <span title={title}>{title}</span>
+            <small>
+              {row.enabled === false ? t("사용 안 함") : "× " + row.repeat}
+            </small>
+            <Icon name={selected === row.rowId ? "edit" : "right"} />
+          </button>
+        );
+      })}
+    </nav>
+  );
+}

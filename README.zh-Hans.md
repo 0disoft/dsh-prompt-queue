@@ -4,6 +4,10 @@
 
 在 DeepSeek Harness 0.3.0-rc.4 的同一网页会话中依次发送提示。每条消息单独占一轮，上一轮结束后才发送下一条。仅支持空闲的普通会话，不支持 TUI 或子代理。
 
+## v0.14 · Prompt Queue
+
+在 **Settings → Prompt Queue** 中选择列表，逐步编辑提示和重复次数。展开 **审核点** 或 **列表设置** 查看更多选项，离开前请保存。在对话中打开 **PQ**，输入关键词并用 ↑/↓ 选择，按 Enter 开始运行。点击 **预览** 核对消息，或点击 **管理列表** 打开编辑器。
+
 ## 开始运行
 
 1. 点击输入框旁的 **PQ**。每次打开面板时，**自动 · DSH** 优先读取主程序语言，读取不到时使用浏览器语言。不支持的语言回退到英语。手动选择保存在本地。
@@ -26,5 +30,5 @@
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.13.3.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.14.0.tgz
 ```

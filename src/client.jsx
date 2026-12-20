@@ -6,6 +6,7 @@ import { recoveryStore } from "./recovery.js";
 import { Controls } from "./controls.jsx";
 import {
   memo,
+  useEffect,
   useCallback,
   useState,
   useRef,
@@ -14,6 +15,7 @@ import {
 import { createQueue } from "./runner.js";
 import { initial } from "./library.js";
 import { Editor } from "./editor.jsx";
+import { layout } from "./layout.js";
 const StableEditor = memo(Editor);
 async function storage(doc) {
   const response = await fetch("./prompt-queue/presets", {
@@ -45,6 +47,120 @@ async function storage(doc) {
 
 function preferences(action, id) {
   return storage({ operation: "preferences", action, id });
+}
+
+async function loadLists() {
+  const [initialDoc, initialPrefs] = await Promise.all([
+    storage(),
+    preferences("read").catch(() => null),
+  ]);
+  return {
+    initialDoc: starterLists(initialDoc),
+    initialPrefs,
+    writable: true,
+  };
+}
+
+function Header({ pref, dirty, saving, change, children }) {
+  return (
+    <header>
+      <strong>Prompt Queue</strong>
+      <select
+        className="pq-language"
+        aria-label={t("언어")}
+        value={pref}
+        disabled={saving}
+        onChange={(event) => {
+          if (
+            dirty.current &&
+            !confirm(t("저장하지 않은 목록과 원문 변경을 버릴까요?"))
+          )
+            return;
+          dirty.current = false;
+
+          const value = event.target.value;
+          try {
+            localStorage.setItem(preferenceKey, value);
+          } catch {}
+          change(value);
+        }}
+      >
+        <option value="">{t("자동")} · DSH</option>
+        {Object.entries(languages).map(([code, label]) => (
+          <option key={code} value={code}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <History storage={storage} />
+      {children}
+    </header>
+  );
+}
+
+function Settings({ hostLanguage, draft }) {
+  const [data, loaded] = useState(null);
+  const [error, fail] = useState("");
+  const [saving, setSaving] = useState(false);
+  const dirty = useRef(!!draft.current);
+  const [pref, setPref] = useState(readPreference);
+  const [ticket, retry] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setLanguage(pref || hostLanguage());
+    fail("");
+    loaded(null);
+    loadLists()
+      .then((next) => {
+        if (live) loaded(next);
+      })
+      .catch((e) => {
+        if (live) fail(e.message);
+      });
+    return () => {
+      live = false;
+    };
+  }, [pref, ticket, hostLanguage]);
+  async function save(doc) {
+    setSaving(true);
+    try {
+      return await storage(doc);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <div className="pq-window pq-settings" lang={currentLanguage()}>
+      <style>{styles + layout}</style>
+      <Header
+        pref={pref}
+        dirty={dirty}
+        saving={saving}
+        change={(value) => {
+          draft.current = null;
+          setPref(value);
+        }}
+      />
+
+      {error ? (
+        <main role="alert">
+          {error}{" "}
+          <button onClick={() => retry(ticket + 1)}>{t("다시 확인")}</button>
+        </main>
+      ) : data ? (
+        <Editor
+          {...data}
+          draft={draft}
+          save={save}
+          preferences={preferences}
+          dirty={dirty}
+          busy={saving}
+        />
+      ) : (
+        <main>{t("불러오는 중…")}</main>
+      )}
+    </div>
+  );
 }
 
 const preferenceKey = "prompt-queue.language";
@@ -118,15 +234,7 @@ function Composer({ sessionId, queue, hostLanguage }) {
     }
     let data;
     try {
-      const [initialDoc, initialPrefs] = await Promise.all([
-        storage(),
-        preferences("read").catch(() => null),
-      ]);
-      data = {
-        initialDoc: starterLists(initialDoc),
-        initialPrefs,
-        writable: true,
-      };
+      data = await loadLists();
     } catch {
       data = { initialDoc: starterLists(initial()), writable: false };
     }
@@ -162,40 +270,18 @@ function Composer({ sessionId, queue, hostLanguage }) {
         }}
         onKeyDown={(e) => e.stopPropagation()}
       >
-        <style>{styles}</style>
-        <header>
-          <strong>Prompt Queue</strong>
-          <select
-            className="pq-language"
-            aria-label={t("언어")}
-            value={preference}
-            disabled={saving || active || !!record}
-            onChange={(event) => {
-              const value = event.target.value;
-              if (
-                dirty.current &&
-                !confirm(t("저장하지 않은 목록과 원문 변경을 버릴까요?"))
-              )
-                return;
-              dirty.current = false;
-              try {
-                localStorage.setItem(preferenceKey, value);
-              } catch {}
-              open(value);
-            }}
-          >
-            <option value="">{t("자동")} · DSH</option>
-            {Object.entries(languages).map(([code, label]) => (
-              <option key={code} value={code}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <History storage={storage} />
+        <style>{styles + layout}</style>
+        <Header
+          pref={preference}
+          saving={saving || active || !!record}
+          dirty={dirty}
+          change={open}
+        >
           <button disabled={saving} onClick={close}>
             {t("닫기")}
           </button>
-        </header>
+        </Header>
+
         {run && !record && !problem && (
           <Controls
             key={run.active ? "live" : "end"}
@@ -299,6 +385,19 @@ export function apply(ctx) {
     typeof ctx.sessions?.retain !== "function"
   )
     throw Error(t("DSH 입력 슬롯과 세션 계약이 필요합니다."));
+  const draft = { current: null };
+  ctx.slots.inject("settings.section", () =>
+    ctx.slots.register(
+      {
+        name: "settings.section",
+        id: "prompt-queue",
+        order: 93,
+        label: () => "Prompt Queue",
+        inject: () => ({ hostLanguage, draft }),
+      },
+      Settings,
+    ),
+  );
   const queue = createQueue(ctx.sessions, recoveryStore(storage));
   ctx.effect(() => () => queue.dispose());
   ctx.slots.inject("conversation.input.right", () =>

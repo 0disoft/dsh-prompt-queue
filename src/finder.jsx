@@ -1,3 +1,4 @@
+import { Icon } from "./navigation.jsx";
 import { t } from "./i18n.js";
 import { useState, useRef, useEffect, useId } from "react";
 import { normalize, search } from "./catalog.js";
@@ -25,19 +26,20 @@ function useQuery() {
   return { props, query, composing };
 }
 
-export function Finder({ entries, preset, select, prefs, pin, disabled }) {
+export function Finder({ entries, preset, select, prefs }) {
   const { props, query } = useQuery();
   const [limit, setLimit] = useState(32);
   const matches = search(entries, query);
   const results = new Set(matches);
   const pinned = (prefs?.pinned ?? []).filter((id) => results.delete(id));
   const recent = (prefs?.recent ?? []).filter((id) => results.delete(id));
-  const isPinned = prefs?.pinned.includes(preset.id);
+
   function button(id) {
     const { preset: p, count } = entries.get(id);
     return (
       <button key={id} aria-pressed={p === preset} onClick={() => select(id)}>
-        {p.name || t("이름 없음")} · {count}
+        <Icon name={p.parts ? "combo" : "list"} />
+        <span>{p.name || t("이름 없음")}</span> <small>· {count}</small>
       </button>
     );
   }
@@ -45,19 +47,10 @@ export function Finder({ entries, preset, select, prefs, pin, disabled }) {
     <>
       <input
         type="search"
-        placeholder={t("목록 이름 또는 원문 제목 검색")}
+        placeholder={t("목록 검색")}
         aria-label={t("목록 이름 또는 원문 제목 검색")}
         {...props}
       />
-      <div>
-        <strong>{preset.name || t("이름 없음")}</strong>
-        <button
-          disabled={disabled}
-          onClick={() => pin(isPinned ? "unpin" : "pin", preset.id)}
-        >
-          {isPinned ? t("고정 해제") : t("목록 고정")}
-        </button>
-      </div>
       <nav className="pq-results" aria-label={t("목록 검색 결과")} key={query}>
         {!!pinned.length && (
           <section>

@@ -4,6 +4,7 @@ const { name } = JSON.parse(readFileSync("package.json"));
 await build({
   entryPoints: ["src/client.jsx"],
   bundle: true,
+  loader: { ".svg": "text" },
   format: "cjs",
   target: "es2022",
   charset: "utf8",

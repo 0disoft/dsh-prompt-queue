@@ -4,6 +4,10 @@
 
 Envía instrucciones en orden en una sesión web de DeepSeek Harness 0.3.0-rc.4. Cada mensaje espera a que termine el turno anterior. Usa una sesión normal sin actividad. No admite TUI ni subagentes.
 
+## v0.14 · Prompt Queue
+
+En **Settings → Prompt Queue**, elige una lista y edita un paso y sus repeticiones. Abre **Puntos de revisión** o **Ajustes de lista** para más opciones. Guarda los cambios. En una conversación, abre **PQ**, busca, elige con ↑/↓ y pulsa Enter para ejecutar. Usa **Vista previa** para revisar antes de enviar o **Gestionar listas** para editar.
+
 ## Iniciar una ejecución
 
 1. Pulsa **PQ** junto al cuadro de entrada. **Automático · DSH** consulta el idioma de DSH al abrir el panel y, si no está disponible, el del navegador. Los idiomas no admitidos usan inglés. La selección manual se recuerda localmente.
@@ -26,5 +30,5 @@ Usa Node.js 22.13+ y npm. Reinicia el perfil web después de instalar. Desinstal
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.13.3.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.14.0.tgz
 ```

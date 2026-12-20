@@ -1,5 +1,6 @@
 import { currentLanguage, t } from "./i18n.js";
 import { MAX_TURNS } from "./wire.js";
+import { Quick, Icon, StepList } from "./navigation.jsx";
 import { Finder, SourceButton } from "./finder.jsx";
 import { createCatalog } from "./catalog.js";
 import { Gates } from "./gates.jsx";
@@ -110,7 +111,7 @@ function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
     );
   }
   return (
-    <section>
+    <section className="pq-inspect">
       <div>
         <label>
           <input
@@ -220,11 +221,23 @@ function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
           </button>
         )}
       </div>
+      {source && (
+        <small>
+          {t("공유 원문을 편집하면 연결된 모든 목록에 반영됩니다.")}
+        </small>
+      )}
+      {row.variables && (
+        <small>
+          {t(
+            "변수 사용 시 {{step}}은 원래 목록의 행 번호, {{repeat_index}}는 행 안의 반복 번호입니다. 둘 다 1부터 시작합니다.",
+          )}
+        </small>
+      )}
       <textarea
         aria-label={i + 1 + t("번 프롬프트")}
         readOnly={!!source}
         value={source?.text ?? row.text}
-        rows={(source?.text ?? row.text).length > 100 ? 4 : 2}
+        rows={7}
         onChange={(e) => patch({ text: e.target.value })}
       />
     </section>
@@ -242,10 +255,13 @@ export function Editor({
   active,
   dirty,
   busy,
+  draft,
 }) {
-  const [doc, setDoc] = useState(initialDoc);
-  const [base, setBase] = useState(initialDoc);
+  const [doc, setDoc] = useState(draft?.current?.doc ?? initialDoc);
+  const [base, setBase] = useState(draft?.current?.base ?? initialDoc);
   const [diff, setDiff] = useState(null);
+  const [managing, manage] = useState(!start);
+  const [rowId, focusRow] = useState(null);
   const [id, setId] = useState(doc.list[0].id);
   const [sourceId, editSource] = useState(null);
   const [reviews, setReviews] = useState();
@@ -323,12 +339,14 @@ export function Editor({
 
   function update(next) {
     dirty.current = true;
+    if (draft) draft.current = { doc: next, base };
     setDoc(next);
     say("");
     show(null);
     setReviews(undefined);
   }
   function select(id) {
+    focusRow(null);
     setId(id);
     show(null);
     setReviews(undefined);
@@ -367,6 +385,7 @@ export function Editor({
       ],
     });
     select(id);
+    if (!useParts && !copy) focusRow(content.rows[0].rowId);
   }
   function promote(i) {
     const ref = crypto.randomUUID();
@@ -396,6 +415,7 @@ export function Editor({
         );
         setDiff(null);
       }
+      if (draft) draft.current = null;
       dirty.current = false;
       say(t("DSH 프로필에 저장했습니다."));
     } catch (e) {
@@ -409,6 +429,52 @@ export function Editor({
   let items = [],
     error,
     plan;
+  function launch(runPlan, key) {
+    start(
+      runPlan,
+      saved(key) && writable ? () => preference("recent", key) : undefined,
+    );
+    setReviews(undefined);
+    show(null);
+  }
+  if (!managing && !preview && !sourceId)
+    return (
+      <>
+        <Quick
+          entries={entries}
+          prefs={prefs}
+          id={id}
+          active={active || busy}
+          activate={(key, action) => {
+            select(key);
+            if (action === "lists") {
+              manage(true);
+              return;
+            }
+            try {
+              const chosen = compilePlan(
+                resolvePreset(entries.get(key).preset, library, listMap),
+                { session: sessionId },
+              );
+              if (action === "preview") show(chosen.items);
+              else launch(chosen, key);
+            } catch (e) {
+              say(e.message);
+            }
+          }}
+        />
+        {(message || !writable || dirty.current) && (
+          <small role="status">
+            {message ||
+              (!writable
+                ? t("저장소를 열 수 없어 기본 목록만 불러왔습니다.")
+                : t(
+                    "저장하지 않은 변경이 있습니다. 저장하면 모든 목록에 반영됩니다.",
+                  ))}
+          </small>
+        )}
+      </>
+    );
   try {
     plan = compilePlan(
       preview
@@ -420,10 +486,27 @@ export function Editor({
   } catch (e) {
     error = e.message;
   }
+  const pinned = prefs?.pinned?.includes(id);
+  const index = preset.rows?.findIndex((row) => row.rowId === rowId) ?? -1;
+  const selected = preset.rows?.[index];
+  const addButton = !preset.parts && (
+    <button
+      className="pq-link"
+      disabled={preset.rows.length >= 100}
+      onClick={() => {
+        const newRow = blank();
+        change({ rows: [...preset.rows, newRow] });
+        focusRow(newRow.rowId);
+      }}
+    >
+      {t("＋ 프롬프트")}
+    </button>
+  );
   const count = (p) => entries.get(p.id)?.count ?? "—";
   return (
     <>
       <main
+        className={!sourceId && !preview ? "pq-manager" : ""}
         key={sourceId ?? (preview ? "preview" : id)}
         inert={busy ? "" : undefined}
       >
@@ -438,7 +521,7 @@ export function Editor({
         ) : preview ? (
           <>
             <strong>
-              {t("이번 실행만 편집 ·")} {preview.length}
+              {start ? t("이번 실행만 편집 ·") : t("미리보기")} {preview.length}
               {t("턴")}
             </strong>
             {plan && (
@@ -449,9 +532,10 @@ export function Editor({
               </small>
             )}
             <p>
-              {t(
-                "저장된 원문은 유지됩니다. 편집 화면으로 돌아가면 임시 변경이 사라집니다.",
-              )}
+              {start &&
+                t(
+                  "저장된 원문은 유지됩니다. 편집 화면으로 돌아가면 임시 변경이 사라집니다.",
+                )}
             </p>
             {preview.map(({ text, group, origin, detached }, i) => (
               <section key={i}>
@@ -466,6 +550,7 @@ export function Editor({
                     : ""}
                 <textarea
                   rows={3}
+                  readOnly={!start}
                   value={text}
                   onChange={(e) =>
                     show(
@@ -479,7 +564,7 @@ export function Editor({
                     )
                   }
                 />
-                {i < preview.length - 1 && (
+                {start && i < preview.length - 1 && (
                   <label>
                     <input
                       type="checkbox"
@@ -495,161 +580,233 @@ export function Editor({
             ))}
           </>
         ) : (
-          <>
-            <Finder
-              entries={entries}
-              preset={preset}
-              select={select}
-              prefs={prefs}
-              pin={preference}
-              disabled={!writable || pinning}
-            />
-            <nav>
-              <button onClick={() => add(false)}>{t("＋ 새 목록")}</button>
-              <button onClick={() => add(false, true)}>
-                {t("＋ 새 조합")}
-              </button>
-            </nav>
-            <Transfer
-              sessionId={sessionId}
-              doc={doc}
-              id={id}
-              say={say}
-              stage={(result, base) => {
-                if (latest.current !== base)
-                  return say(
-                    t("목록이 변경되었습니다. 파일을 다시 선택하세요."),
-                  );
-                setIncoming(result);
-              }}
-            />
-            <div>
-              <SourceButton
-                label={t("원문 라이브러리")}
-                sources={doc.library}
-                choose={editSource}
-              >
-                {t("원문 라이브러리 ·")} {library.size}
-              </SourceButton>
-              <button onClick={() => add(true)}>{t("목록 복제")}</button>
-              <button
-                disabled={
-                  !!users.length || (!preset.parts && doc.list.length === 1)
-                }
-                onClick={() => {
-                  if (
-                    !confirm(t("이 목록을 삭제할까요? 공유 원문은 남습니다."))
-                  )
-                    return;
-                  const next = doc[group].filter((p) => p !== preset);
-                  update({ ...doc, [group]: next });
-                  select(next[0]?.id ?? doc.list[0].id);
-                }}
-              >
-                {t("목록 삭제")}
-              </button>
-            </div>
-            <input
-              aria-label={t("목록 이름")}
-              placeholder={t("목록 이름")}
-              value={preset.name}
-              onChange={(e) => change({ name: e.target.value })}
-            />
-            <Gates
-              preset={preset}
-              library={library}
-              list={listMap}
-              change={change}
-            />
-            {preset.parts ? (
-              <Parts
-                partIds={preset.partIds}
-                parts={preset.parts}
-                list={doc.list}
-                count={count}
-                change={change}
-              />
-            ) : (
-              <>
-                {users.length > 0 && (
-                  <p>
-                    {t("사용 중인 조합 ·")}{" "}
-                    {users.map((x) => x.name).join(", ")}{" "}
-                    {t("· 연결을 해제하면 삭제할 수 있습니다.")}
-                  </p>
-                )}
-                <small>
-                  {t(
-                    "변수 사용 시 {{step}}은 원래 목록의 행 번호, {{repeat_index}}는 행 안의 반복 번호입니다. 둘 다 1부터 시작합니다.",
-                  )}
-                </small>
-                {preset.rows.map((row, i) => (
-                  <Row
-                    sources={doc.library}
-                    key={row.rowId}
-                    row={row}
-                    i={i}
-                    rows={preset.rows}
-                    setRows={(rows) => change({ rows })}
+          <article className={"pq-workspace" + (selected ? " pq-detail" : "")}>
+            <aside className="pq-side">
+              {selected ? (
+                <>
+                  <button className="pq-link" onClick={() => focusRow(null)}>
+                    <Icon name="back" />
+                    {t("목록으로")}
+                  </button>
+                  <strong>{preset.name}</strong>
+                  <StepList
+                    preset={preset}
                     library={library}
-                    editSource={editSource}
-                    promote={() => promote(i)}
+                    selected={selected.rowId}
+                    choose={focusRow}
                   />
-                ))}
-                <button
-                  disabled={preset.rows.length >= 100}
-                  onClick={() => change({ rows: [...preset.rows, blank()] })}
-                >
-                  {t("＋ 프롬프트")}
-                </button>
-              </>
-            )}
-          </>
+                  {addButton}
+                </>
+              ) : (
+                <>
+                  <Finder
+                    entries={entries}
+                    preset={preset}
+                    select={select}
+                    prefs={prefs}
+                  />
+                  <button className="pq-create" onClick={() => add(false)}>
+                    {t("＋ 새 목록")}
+                  </button>
+                  <button className="pq-link" onClick={() => add(false, true)}>
+                    {t("＋ 새 조합")}
+                  </button>
+                  <SourceButton
+                    label={t("원문 라이브러리")}
+                    sources={doc.library}
+                    choose={editSource}
+                  >
+                    {t("원문 라이브러리 ·")} {library.size}
+                  </SourceButton>
+                  <Transfer
+                    sessionId={sessionId}
+                    doc={doc}
+                    id={id}
+                    say={say}
+                    stage={(result, base) => {
+                      if (latest.current !== base)
+                        return say(
+                          t("목록이 변경되었습니다. 파일을 다시 선택하세요."),
+                        );
+                      setIncoming(result);
+                    }}
+                  />
+                </>
+              )}
+            </aside>
+            <article className="pq-pane" key={selected?.rowId ?? "overview"}>
+              <div className="pq-title">
+                {selected ? (
+                  <>
+                    <input
+                      aria-label={t("목록 이름")}
+                      placeholder={t("목록 이름")}
+                      value={preset.name}
+                      onChange={(e) => change({ name: e.target.value })}
+                    />
+                    <strong>
+                      {t("단계 편집")} · {index + 1} / {preset.rows.length}
+                    </strong>
+                  </>
+                ) : (
+                  <>
+                    <input
+                      aria-label={t("목록 이름")}
+                      placeholder={t("목록 이름")}
+                      value={preset.name}
+                      onChange={(e) => change({ name: e.target.value })}
+                    />
+                    <button
+                      className="pq-pin"
+                      disabled={!writable || pinning}
+                      onClick={() =>
+                        preference(pinned ? "unpin" : "pin", preset.id)
+                      }
+                    >
+                      <Icon name="pin" />
+                      {pinned ? t("고정 해제") : t("목록 고정")}
+                    </button>
+                  </>
+                )}
+              </div>
+              {selected ? (
+                <Row
+                  sources={doc.library}
+                  key={selected.rowId}
+                  row={selected}
+                  i={index}
+                  rows={preset.rows}
+                  setRows={(rows) => {
+                    change({ rows });
+                    if (!rows.some((r) => r.rowId === selected.rowId))
+                      focusRow(rows[Math.min(index, rows.length - 1)].rowId);
+                  }}
+                  library={library}
+                  editSource={editSource}
+                  promote={() => promote(index)}
+                />
+              ) : preset.parts ? (
+                <Parts
+                  partIds={preset.partIds}
+                  parts={preset.parts}
+                  list={doc.list}
+                  count={count}
+                  change={change}
+                />
+              ) : (
+                <>
+                  <StepList
+                    preset={preset}
+                    library={library}
+                    choose={focusRow}
+                  />
+                  {addButton}
+                </>
+              )}
+              <details className="pq-gates">
+                <summary>
+                  {t("검토 지점")} · {preset.gates?.length ?? 0}
+                </summary>
+                <Gates
+                  preset={preset}
+                  library={library}
+                  list={listMap}
+                  change={change}
+                />
+              </details>
+              {!selected && (
+                <details className="pq-tools">
+                  <summary>{t("목록 설정")}</summary>
+                  {users.length > 0 && (
+                    <p>
+                      {t("사용 중인 조합 ·")}{" "}
+                      {users.map((x) => x.name).join(", ")}{" "}
+                      {t("· 연결을 해제하면 삭제할 수 있습니다.")}
+                    </p>
+                  )}
+                  <div>
+                    <button onClick={() => add(true)}>{t("목록 복제")}</button>
+                    <button
+                      disabled={
+                        !!users.length ||
+                        (!preset.parts && doc.list.length === 1)
+                      }
+                      onClick={() => {
+                        if (
+                          !confirm(
+                            t("이 목록을 삭제할까요? 공유 원문은 남습니다."),
+                          )
+                        )
+                          return;
+                        const next = doc[group].filter((p) => p !== preset);
+                        update({ ...doc, [group]: next });
+                        select(next[0]?.id ?? doc.list[0].id);
+                      }}
+                    >
+                      {t("목록 삭제")}
+                    </button>
+                  </div>
+                </details>
+              )}
+            </article>
+          </article>
         )}
       </main>
       <footer>
-        {!sourceId && !preview && items.length > 1 && (
-          <label>
-            <input
-              type="checkbox"
-              checked={items[0].review}
-              onChange={() => toggleReview(0)}
-            />{" "}
-            {t("이번 실행만 첫 턴 후 검토")}
-          </label>
-        )}
-        {!sourceId && (
-          <div className="pq-target">
-            {t("대상 세션 ·")} {sessionId}
+        {!sourceId && items.length > 0 && (
+          <div className="pq-readout">
+            <small>{summary(items)}</small>
+            {start && !preview && items.length > 1 && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={items[0].review}
+                  onChange={() => toggleReview(0)}
+                />{" "}
+                {t("이번 실행만 첫 턴 후 검토")}
+              </label>
+            )}
           </div>
         )}
-        {!sourceId && items.length > 0 && (
-          <small
-            style={{
-              whiteSpace: "nowrap",
-              overflowX: "auto",
-              maxWidth: "100%",
-            }}
-          >
-            {summary(items)}
+        {(error || message || !writable || dirty.current) && (
+          <small role="status">
+            {error ||
+              message ||
+              (!writable
+                ? t("저장소를 열 수 없어 기본 목록만 불러왔습니다.")
+                : t(
+                    "저장하지 않은 변경이 있습니다. 저장하면 모든 목록에 반영됩니다.",
+                  ))}
           </small>
         )}
-        <small role="status">
-          {error ||
-            message ||
-            (!writable
-              ? t("저장소를 열 수 없어 기본 목록만 불러왔습니다.")
-              : dirty.current
-                ? t(
-                    "저장하지 않은 변경이 있습니다. 저장하면 모든 목록에 반영됩니다.",
-                  )
-                : t(
-                    "현재 세션에서 순서대로 실행합니다. 새로고침 후에는 PQ에서 복구하세요.",
-                  ))}
-        </small>
-        <div>
+        <div className="pq-actions">
+          {start && managing && !sourceId && (
+            <button
+              className="pq-link"
+              onClick={() => {
+                show(null);
+                setReviews(undefined);
+                manage(false);
+              }}
+            >
+              <Icon name="back" />
+              {t("빠른 실행")}
+            </button>
+          )}
+          {!start && !sourceId && (
+            <small>{t("저장 후 대화 입력창의 PQ에서 실행하세요.")}</small>
+          )}
+          {start && !sourceId && (
+            <small className="pq-target" title={sessionId}>
+              {t("현재 세션")} · {sessionId.slice(-8)}
+            </small>
+          )}
           {!preview && (
-            <button disabled={!writable || busy} onClick={() => persist()}>
+            <button
+              className={!start ? "start" : ""}
+              disabled={!writable || busy}
+              onClick={() => persist()}
+            >
               {t("저장")}
             </button>
           )}
@@ -663,25 +820,24 @@ export function Editor({
                   show(preview ? null : plan.items);
                 }}
               >
-                {preview ? t("편집") : t("미리보기")}
+                <Icon name={preview ? "back" : "eye"} />
+                {preview
+                  ? managing
+                    ? t("편집")
+                    : t("빠른 실행")
+                  : t("미리보기")}
               </button>
-              <button
-                className="start"
-                disabled={busy || active || !!error}
-                onClick={() => {
-                  start(
-                    plan,
-                    saved(id) && writable
-                      ? () => preference("recent", id)
-                      : undefined,
-                  );
-                  setReviews(undefined);
-                  if (preview) show(null);
-                }}
-              >
-                {items.length}
-                {t("턴 실행")}
-              </button>
+              {start && (
+                <button
+                  className="start"
+                  disabled={busy || active || !!error}
+                  onClick={() => launch(plan, id)}
+                >
+                  <Icon name="play" />
+                  {items.length}
+                  {t("턴 실행")}
+                </button>
+              )}
             </>
           )}
         </div>

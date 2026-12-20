@@ -41,7 +41,7 @@ export function Controls({ run, queue, sessionId: id }) {
   }
   const review = reason === HOLD.review;
   return (
-    <section className="pq-run">
+    <section className="pq-run" data-live={active}>
       <div role="status">
         <b>{run.name}</b> {completed}/{total} ·{" "}
         {status === "완료" ? t(status) : status}

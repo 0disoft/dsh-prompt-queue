@@ -97,6 +97,23 @@ try {
 
   await page.locator('[title="Prompt Queue"]').first().click();
   const language = page.locator(".pq-language");
+  const manage = async (tab = page) =>
+    tab.locator(".pq-quick + .pq-actions .pq-link").click();
+  const step = async (i = 0, tab = page) =>
+    tab.locator(".pq-step").nth(i).click();
+  const back = () => page.locator(".pq-side .pq-link").first().click();
+  const gates = () => page.locator(".pq-gates summary").click();
+  const search = page.locator(".pq-quick input");
+  await search.fill("Book club");
+  await search.press("ArrowDown");
+  await page
+    .getByRole("option", { selected: true })
+    .filter({ hasText: "21" })
+    .waitFor();
+  await search.fill("no matching list");
+  assert.ok(await page.locator(".pq-actions .start").isDisabled());
+  await search.fill("");
+  await manage();
   await page.getByText("＋ New list", { exact: true }).waitFor();
   async function checkDropdown(select) {
     await select.click();
@@ -154,6 +171,7 @@ try {
     ["ko", "＋ 새 목록", "공원 산책 안내"],
   ]) {
     await language.selectOption(code);
+    await manage();
     await page.getByText(label, { exact: true }).waitFor();
     assert.equal(
       await page
@@ -217,6 +235,9 @@ try {
     [page, "keep this draft"],
     [second, "other tab"],
   ]) {
+    await tab.bringToFront();
+    if (tab === second) await manage(tab);
+    await step(0, tab);
     await tab
       .locator(".pq-window")
       .getByText("공유 원문 편집", { exact: true })
@@ -242,16 +263,19 @@ try {
   await click("내 초안");
   await click("병합 저장");
   await page.getByText("DSH 프로필에 저장했습니다.").waitFor();
+  await step();
   assert.equal(
     await page.locator(".pq-window textarea").first().inputValue(),
     "keep this draft",
   );
+  await back();
   await click("표현 대안 모으기 · 15");
   await measurePreview(15);
   await click("공원 산책 안내와 대안 · 21");
   await measurePreview(21);
   await click("목록 고정");
   await page.getByText("고정 해제", { exact: true }).waitFor();
+  await gates();
   await click("＋ 검토 지점");
   await page.getByLabel("1번 검토 이름").fill("초안 뒤");
   await click("＋ 검토 지점");
@@ -268,6 +292,7 @@ try {
     .locator('[title="Prompt Queue"]')
     .first()
     .click({ timeout: 20000 });
+  await manage();
   await page
     .locator(".pq-results section")
     .getByText("공원 산책 안내와 대안 · 21", { exact: true })
@@ -310,6 +335,7 @@ try {
   await page.getByLabel("2번째 목록", { exact: true }).selectOption("deep");
   await page.getByText("21턴 실행", { exact: true }).waitFor();
   await click("표현 다듬기 · 6");
+  await step();
   await page
     .locator(".pq-window")
     .getByText("공유 원문 편집", { exact: true })
@@ -317,6 +343,7 @@ try {
     .click();
   await page.getByLabel("공유 원문", { exact: true }).fill("Shared check");
   await click("목록으로");
+  await back();
   await click("표현 대안 모으기 · 15");
   await click("미리보기");
   assert.deepEqual(
@@ -326,10 +353,13 @@ try {
     Array(5).fill("Shared check"),
   );
   await click("편집");
+  await page.locator(".pq-tools summary").click();
   await click("목록 복제");
+  await step();
   await page.getByLabel("1번 아래로").click();
   await page.getByLabel("2번 사용").uncheck();
   await page.getByText("10턴 실행", { exact: true }).waitFor();
+  await back();
   await click("＋ 새 목록");
   await page.getByLabel("목록 이름", { exact: true }).fill("Test");
   await page.locator(".pq-window textarea").fill("Reply OK only.");
@@ -338,6 +368,7 @@ try {
     await measurePreview(100);
   }
   await page.locator(".pq-window input[type=number]").fill("5");
+  await gates();
   await click("＋ 검토 지점");
   const target = page.getByLabel("1번 검토 대상", { exact: true });
   await checkDropdown(target);
@@ -395,6 +426,7 @@ try {
   await page.locator(".pq-window input[type=number]").fill("2");
   await click("＋ 프롬프트");
   await page.locator(".pq-window textarea").last().fill("Reply OK again.");
+  await step();
   await page.getByLabel("변수 사용", { exact: true }).first().check();
   await page
     .locator(".pq-window textarea")
@@ -484,6 +516,7 @@ try {
     .locator('[title="Prompt Queue"]')
     .first()
     .click({ timeout: 20000 });
+  await manage();
   await page
     .locator(".pq-results section")
     .getByText("Test · 3", { exact: true })
@@ -493,23 +526,29 @@ try {
     .getByText("공원 산책 안내와 대안 (2) · 21", { exact: true })
     .waitFor();
   await click("표현 대안 모으기 · 15");
+  await step();
   assert.equal(
     await page.locator(".pq-window textarea").first().inputValue(),
     "Shared check",
   );
+  await back();
   await click("Test · 3");
+  await step(1);
   assert.equal(
     await page.locator(".pq-window textarea").last().inputValue(),
     "Reply OK again.",
   );
+  await step();
   assert.equal(
     await page.locator(".pq-window input[type=number]").first().inputValue(),
     "2",
   );
+  await back();
   await click("목록 고정");
   await page.getByText("고정 해제", { exact: true }).waitFor();
   await click("닫기");
   await page.locator('[title="Prompt Queue"]').first().click();
+  await manage();
   await page
     .locator(".pq-results section")
     .filter({ hasText: "고정" })
@@ -578,6 +617,44 @@ try {
   await page.getByText("저장된 요약이 없습니다.", { exact: true }).waitFor();
   assert.equal(await opt.isChecked(), false);
   await click("요약 닫기");
+  const settings = await context.newPage();
+  await settings.goto(url);
+  await settings.getByLabel("Account menu", { exact: true }).first().click();
+  await settings
+    .getByText("Settings", { exact: true })
+    .filter({ visible: true })
+    .first()
+    .click();
+  await settings
+    .getByText("Prompt Queue", { exact: true })
+    .filter({ visible: true })
+    .first()
+    .click();
+  const manager = settings.locator(".pq-settings");
+  await manager.locator(".pq-step").first().click();
+  assert.equal(await manager.locator(".pq-inspect textarea").count(), 1);
+  assert.equal(await manager.getByText(/턴 실행$/).count(), 0);
+  await manager.locator(".pq-side .pq-link").first().click();
+  await manager.getByText("＋ 새 목록", { exact: true }).click();
+  await manager.getByLabel("목록 이름").fill("Settings test");
+  await manager.locator(".pq-inspect textarea").fill("Reply OK only.");
+  await manager.getByText("저장", { exact: true }).click();
+  await manager
+    .getByText("DSH 프로필에 저장했습니다.", { exact: true })
+    .waitFor();
+  await settings.reload();
+  await settings
+    .locator('[title="Prompt Queue"]')
+    .first()
+    .click({ timeout: 20000 });
+  const field = settings.locator(".pq-quick input");
+  await field.fill("Settings test");
+  await field.press("Enter");
+  await settings
+    .locator(".pq-run")
+    .getByText(/1\/1 · 완료/)
+    .waitFor({ timeout: 20000 });
+  await settings.close();
   const plugins = await context.newPage();
   await plugins.goto(url);
   await plugins

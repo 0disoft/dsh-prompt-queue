@@ -41,8 +41,11 @@ export async function measureSearch(context, url) {
       .first()
       .click({ timeout: 20000 });
     const root = page.locator(".pq-window[open]");
+    await root.locator(".pq-actions .pq-link").click();
+    await root.locator(".pq-step").nth(99).click();
     await root.getByLabel("100번 프롬프트", { exact: true }).waitFor();
-    assert.equal(await root.locator("option").count(), 0);
+    await root.locator(".pq-step").first().click();
+    assert.equal(await root.locator(".pq-inspect option").count(), 0);
     const trigger = root.getByLabel("1번 원문", { exact: true });
     await trigger.click();
     const input = root.getByLabel("원문 제목 검색", { exact: true });
@@ -100,6 +103,7 @@ export async function measureSearch(context, url) {
         active = active.shadowRoot.activeElement;
       return active?.getAttribute("aria-label") === "1번 원문";
     });
+    await root.locator(".pq-side .pq-link").first().click();
     const p95 = await root.evaluate(async (root) => {
       const frame = () =>
         new Promise((resolve) => requestAnimationFrame(resolve));
