@@ -2,10 +2,25 @@ import { profileLimit, serializeProfile } from "./profile.js";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { RUN_LIMIT } from "./wire.js";
-import { mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { buffer } from "node:stream/consumers";
+import { mkdir, writeFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { identify, initial, validate, withCombinations } from "./library.js";
+
+class ProfileTooLarge extends Error {}
+
+/** @param {string} file */
+async function readProfileFile(file) {
+  // end is inclusive. Read one extra byte to distinguish overflow from an exact fit.
+  const raw = await buffer(
+    createReadStream(file, { start: 0, end: profileLimit }),
+  );
+  if (raw.length > profileLimit) throw new ProfileTooLarge();
+  return raw;
+}
+
 // A separate SQLite file supplies a process-scoped write lock. Do not
 // block the event loop while another handler is awaiting filesystem I/O.
 async function lockProfile(dir) {
@@ -76,7 +91,7 @@ export function apply(ctx) {
     scope.effect(() => () => records?.close());
     async function read() {
       try {
-        const raw = await readFile(file);
+        const raw = await readProfileFile(file);
         const doc = JSON.parse(raw.toString());
         if (doc.schema === undefined) return { doc: initial(doc), legacy: raw };
         return { doc: withCombinations(doc) };
@@ -155,7 +170,7 @@ export function apply(ctx) {
                 } catch (e) {
                   if (
                     e.code !== "EEXIST" ||
-                    !(await readFile(backup)).equals(current.legacy)
+                    !(await readProfileFile(backup)).equals(current.legacy)
                   )
                     throw e;
                 }
@@ -172,8 +187,8 @@ export function apply(ctx) {
             } finally {
               unlock();
             }
-          } catch {
-            return fail(500);
+          } catch (error) {
+            return fail(error instanceof ProfileTooLarge ? 413 : 500);
           }
         },
       }),

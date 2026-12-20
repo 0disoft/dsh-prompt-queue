@@ -333,3 +333,29 @@ test("preview leaves durable state untouched and a late previous owner cannot ov
   assert.equal(restored.state.waitingReview, "Check");
   assert.deepEqual(restored.state.pending, skip.state.pending);
 });
+
+test("disk profile and migration backup reads enforce the byte limit before use", async (t) => {
+  const { dir, request } = await profile(t);
+  await mkdir(dir, { recursive: true });
+  const file = join(dir, "presets.json");
+  const backup = join(dir, "presets.v1.backup.json");
+  const legacy = JSON.stringify({
+    revision: "old",
+    list: [{ name: "Walk", rows: [{ text: "공원 산책", repeat: 1 }] }],
+  });
+  const exact =
+    legacy + " ".repeat(2 * 1024 * 1024 - Buffer.byteLength(legacy));
+  await writeFile(file, exact);
+  const draft = await request(false);
+  assert.equal(draft.revision, "old");
+  const tooLarge = exact + " ";
+  await writeFile(file, tooLarge);
+  await request(false, 413);
+  await request(draft, 413);
+  assert.equal(await readFile(file, "utf8"), tooLarge);
+  await writeFile(file, legacy);
+  await writeFile(backup, tooLarge);
+  await request(draft, 413);
+  assert.equal(await readFile(file, "utf8"), legacy);
+  assert.equal(await readFile(backup, "utf8"), tooLarge);
+});
