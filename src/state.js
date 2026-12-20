@@ -74,7 +74,8 @@ function finishTurn(state, skip, none) {
       omitted++;
   }
   const remaining = pending.slice(omitted);
-  const review = current.review && remaining.length && !state.cancelling;
+  // A normal completion still needs approval if the pending cancellation fails.
+  const review = current.review && remaining.length;
   return {
     ...release(state),
     pending: remaining,
@@ -185,7 +186,11 @@ export function transition(state, event) {
     case "cancel":
       return { ...state, cancelling: true, reason: HOLD.cancelling };
     case "cancelFailed":
-      return { ...state, cancelling: false, reason: HOLD.manual };
+      return {
+        ...state,
+        cancelling: false,
+        reason: state.reason === HOLD.review ? HOLD.review : HOLD.manual,
+      };
     case "end":
       return {
         ...state,

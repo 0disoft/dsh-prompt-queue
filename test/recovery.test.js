@@ -1942,3 +1942,54 @@ test("normal final completion retires a pending cancel without saving after clea
   assert.equal(history.items[0].end, "finished");
   assert.equal((await store.read("s")).state, null);
 });
+
+test("a reviewed turn completed before cancel rejection keeps its approval across restart", async (t) => {
+  const db = setup(t),
+    h = host(),
+    store = db.store(),
+    q = createQueue(h.sessions, store);
+  const reply = Promise.withResolvers();
+  const called = Promise.withResolvers();
+  Object.assign(h.session, {
+    cancel() {
+      called.resolve(undefined);
+      return reply.promise;
+    },
+  });
+  const done = q.start("s", {
+    name: "Walk",
+    rows: [{ text: "Plan a walk", repeat: 2, reviews: { 1: "Check route" } }],
+  });
+  await tick();
+  h.begin();
+  const cancel = q.cancel("s");
+  await called.promise;
+  h.end();
+  await tick();
+  q.resume("s");
+  await tick();
+  assert.equal(h.requests.length, 1);
+  reply.resolve({ ok: false });
+  await cancel;
+  await tick();
+  const paused = q.get("s");
+  q.dispose();
+  await done;
+  assert.equal(paused.reason, "검토 대기");
+  assert.equal(paused.waitingReview, "Check route");
+  db.reopen();
+  const next = createQueue(h.sessions, db.store());
+  const record = await next.inspect("s");
+  assert.equal(record.state.reason, "검토 대기");
+  assert.equal(record.state.waitingReview, "Check route");
+  const restored = next.recover("s", record);
+  await tick();
+  assert.equal(next.get("s").reason, "검토 대기");
+  assert.equal(h.requests.length, 1);
+  next.resume("s");
+  await tick();
+  assert.equal(h.requests.length, 2);
+  h.begin();
+  h.end();
+  await restored;
+});
