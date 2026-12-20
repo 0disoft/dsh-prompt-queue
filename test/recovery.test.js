@@ -1562,3 +1562,79 @@ for (const lost of [false, true]) {
     },
   );
 }
+
+for (const prior of ["single", "pair"]) {
+  test(
+    "repeat group boundary survives restart after " +
+      prior +
+      " qualifying result(s)",
+    async (t) => {
+      const db = setup(t),
+        h = host();
+      const audit = {
+        id: "audit",
+        name: "Audit",
+        rows: [{ rowId: "row", ref: "shared", repeat: 3, earlyStop: true }],
+      };
+      const tail = {
+        id: "tail",
+        name: "Tail",
+        rows: [{ rowId: "end", text: "finish", repeat: 1 }],
+      };
+      const plan = resolvePreset(
+        {
+          name: "double",
+          parts: ["audit", "audit", "tail"],
+          partIds: ["a", "b", "c"],
+        },
+        new Map([["shared", { title: "shared", text: "check" }]]),
+        new Map([audit, tail].map((list) => [list.id, list])),
+      );
+      const none = '{"pq_result":"none"}';
+      const found = '{"pq_result":"found"}';
+      const q = createQueue(h.sessions, db.store());
+      const run = q.start("s", plan);
+      if (prior === "single") {
+        await finishMock(h, found);
+        await finishMock(h, found);
+      } else await finishMock(h, none);
+      const firstCount = prior === "single" ? 3 : 2;
+      const firstOmitted = 3 - firstCount;
+      q.pause("s");
+      await finishMock(h, none);
+      assert.equal(h.requests.length, firstCount);
+      assert.equal(q.get("s").autoSkipped, firstOmitted);
+      q.dispose();
+      await run;
+      db.reopen();
+      const next = createQueue(h.sessions, db.store());
+      const record = await next.inspect("s");
+      assert.equal(record.result, "ready");
+      assert.equal(record.state.pending.length, 4);
+      assert.equal(record.state.pending[0].origin.part, 2);
+      const { done } = await next.admitRecovery("s", record, "done");
+      assert.equal(h.requests.length, firstCount);
+      next.resume("s");
+      await tick();
+      for (const iteration of [1, 2]) {
+        const current = next.get("s").current;
+        assert.deepEqual(current.origin, { part: 2, row: 1, iteration });
+        assert.equal(next.get("s").autoSkipped, firstOmitted);
+        assert.equal(h.requests.length, firstCount + iteration);
+        assert.equal(h.requests.at(-1).text, h.requests[0].text);
+        await finishMock(h, none);
+      }
+      assert.equal(next.get("s").current.origin.part, 3);
+      assert.equal(h.requests.at(-1).text, "finish");
+      await finishMock(h);
+      const result = await done;
+      assert.equal(result.status, "완료");
+      assert.equal(result.total, 7);
+      assert.equal(result.autoSkipped, firstOmitted + 1);
+      assert.equal(result.skipped, result.autoSkipped);
+      assert.equal(result.completed, firstCount + 3);
+      assert.equal(h.requests.length, result.completed);
+      assert.equal(await next.inspect("s"), null);
+    },
+  );
+}
