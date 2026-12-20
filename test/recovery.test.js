@@ -1082,3 +1082,86 @@ for (const kind of ["pending", "inbox", "running", "finished"]) {
     },
   );
 }
+
+for (const verdict of ["found", "none", "missing"]) {
+  test(
+    "recovery isolates the conditional result before a later manual turn: " +
+      verdict,
+    async (t) => {
+      const db = setup(t),
+        h = host();
+      db.history("enable");
+      const q = createQueue(h.sessions, db.store());
+      const run = q.start("s", {
+        name: "audit",
+        rows: [{ text: "check", repeat: 5, earlyStop: true }],
+      });
+      await finishMock(h, '{"pq_result":"none"}');
+      h.begin();
+      q.dispose();
+      await run;
+      db.reopen();
+      function answer(turn, result) {
+        h.push("assistant/message", {
+          turn,
+          message: {
+            role: "assistant",
+            content: [
+              { type: "text", text: JSON.stringify({ pq_result: result }) },
+            ],
+          },
+        });
+      }
+      if (verdict !== "missing") answer(2, verdict);
+      h.end();
+      h.push("turn/start", { turn: 3 });
+      h.push("user/message", { source: { kind: "user", rpcId: "manual" } });
+      answer(3, verdict === "found" ? "none" : "found");
+      h.push("turn/end", { turn: 3, reason: { kind: "completed" } });
+      const next = createQueue(h.sessions, db.store());
+      const record = await next.inspect("s");
+      if (verdict === "missing") {
+        assert.equal(record.result, "unknown");
+        return;
+      }
+      assert.equal(record.result, "completed");
+      assert.equal(record.verdict, verdict);
+      assert.equal(record.none, false);
+      const resumed = next.recover("s", record, "done");
+      await tick();
+      assert.equal(next.get("s").completed, 2);
+      assert.equal(next.get("s").pending.length, 3);
+      assert.equal(next.get("s").autoSkipped, 0);
+      assert.equal(h.requests.length, 2);
+      next.stop("s");
+      await resumed;
+      assert.equal(db.history().items[0].steps[1].kind, verdict);
+    },
+  );
+}
+
+test("a manual turn before the receipt does not label a valid model result invalid", async (t) => {
+  const db = setup(t),
+    h = host();
+  db.history("enable");
+  let accept;
+  h.session.prompt = ([part], mode, signal, rpcId) =>
+    new Promise((resolve) => {
+      h.requests.push({ text: part.text, rpcId });
+      accept = resolve;
+    });
+  const q = createQueue(h.sessions, db.store());
+  const run = q.start("s", {
+    name: "audit",
+    rows: [{ text: "check", repeat: 3, earlyStop: true }],
+  });
+  await finishMock(h, '{"pq_result":"found"}');
+  h.push("turn/start", { turn: 2 });
+  accept({ ok: true });
+  await tick();
+  assert.equal(q.get("s").reason, "외부 입력 확인");
+  assert.equal(h.requests.length, 1);
+  q.stop("s");
+  await run;
+  assert.equal(db.history().items[0].steps[0].kind, "found");
+});

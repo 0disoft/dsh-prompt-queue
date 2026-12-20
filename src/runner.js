@@ -86,11 +86,14 @@ function outcome(source, after, id) {
   let turn,
     final,
     matched = false,
+    followed = false,
     completed = false;
   for (const { type, data } of events.reverse()) {
     // A manual turn may start before the previous receipt/idle update arrives.
-    if (completed && type === "turn/start")
-      return { matched, completed, followed: true, verdict: "invalid" };
+    if (completed && type === "turn/start") {
+      followed = true;
+      break;
+    }
     if (type === "turn/start") {
       if (turn !== undefined) throw Error("다른 턴이 시작되었습니다.");
       if (data.turn == null) throw Error("DSH 턴 번호가 없습니다.");
@@ -125,7 +128,9 @@ function outcome(source, after, id) {
   return {
     matched,
     completed,
-    none: verdict === "none",
+    followed,
+    // Keep the matched result for history, but never skip across manual input.
+    none: !followed && verdict === "none",
     verdict,
     hasFinal:
       final?.message?.role === "assistant" &&
@@ -270,7 +275,7 @@ async function send(
         if (completed && accepted && (idle || foreign)) {
           if (conditional && !foreign && !hasFinal)
             finish(Error("DSH 최종 메시지 계약을 확인할 수 없습니다."));
-          else finish(null, !foreign && none, foreign ? "invalid" : verdict);
+          else finish(null, !foreign && none, verdict);
         }
       } catch (error) {
         finish(error);
