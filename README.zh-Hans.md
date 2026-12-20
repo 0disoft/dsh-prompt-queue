@@ -4,7 +4,9 @@
 
 在 DeepSeek Harness 0.3.0-rc.4 的同一网页会话中依次发送提示。每条消息单独占一轮，上一轮结束后才发送下一条。仅支持空闲的普通会话，不支持 TUI 或子代理。
 
-## v0.22 · Prompt Queue
+## v0.23 · Prompt Queue
+
+默认不保存运行摘要。选择 A 和 B 即可在本地比较完成、手动跳过、自动跳过和未完成的步骤数以及耗时（B − A）。步骤数相同时可按顺序对比。任务可能不同，耗时可能包括等待和审核。刷新或关闭保存会清除选择。
 
 两个窗口分别修改同一列表的不同行时，保存前可检查建议合并的列表和行号，也可只选择其中一个版本。若修改重叠或顺序、审核点、变量声明、关联来源或组合有变化，需手动选择。保存时若出现新版本，将重新比较。
 
@@ -46,5 +48,5 @@
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.22.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.23.0.tgz
 ```

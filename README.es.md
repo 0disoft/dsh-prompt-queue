@@ -4,7 +4,9 @@
 
 Envía instrucciones en orden en una sesión web de DeepSeek Harness 0.3.0-rc.4. Cada mensaje espera a que termine el turno anterior. Usa una sesión normal sin actividad. No admite TUI ni subagentes.
 
-## v0.22 · Prompt Queue
+## v0.23 · Prompt Queue
+
+Los resúmenes están desactivados por defecto. Elige A y B para comparar localmente pasos completados, omitidos manual o automáticamente, sin terminar y tiempo (B − A). Si hay tantos pasos en A como en B, puedes compararlos por posición. Las tareas pueden diferir y el tiempo puede incluir esperas y revisiones. Actualizar o desactivar el historial borra la selección.
 
 Si dos ventanas editan filas distintas de una lista, revisa la combinación propuesta y los números de fila antes de guardar. También puedes elegir una sola versión. Si cambia la misma fila, el orden, las revisiones, las variables, las fuentes vinculadas o las combinaciones, elige manualmente. Un nuevo guardado exige otra comparación.
 
@@ -46,5 +48,5 @@ Usa Node.js 22.13+ y npm. Reinicia el perfil web después de instalar. Desinstal
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.22.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.23.0.tgz
 ```

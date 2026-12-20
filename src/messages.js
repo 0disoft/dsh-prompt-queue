@@ -1,4 +1,62 @@
 export const messages = {
+  "전체 단계": {
+    en: "Total steps",
+    "zh-Hans": "总步骤数",
+    es: "Pasos totales",
+    fr: "Étapes au total",
+    hi: "कुल चरण",
+  },
+  "경과 시간 (ms)": {
+    en: "Elapsed (ms)",
+    "zh-Hans": "耗时 (ms)",
+    es: "Tiempo (ms)",
+    fr: "Durée (ms)",
+    hi: "बीता समय (ms)",
+  },
+  "실행 비교": {
+    en: "Compare runs",
+    "zh-Hans": "运行对比",
+    es: "Comparar ejecuciones",
+    fr: "Comparer les exécutions",
+    hi: "रन की तुलना",
+  },
+  "비교 해제": {
+    en: "Clear comparison",
+    "zh-Hans": "清除对比",
+    es: "Quitar comparación",
+    fr: "Effacer la comparaison",
+    hi: "तुलना हटाएँ",
+  },
+  "두 기록을 선택하세요. 같은 작업인지 확인할 수 없으며 경과 시간에는 대기와 검토가 포함될 수 있습니다.":
+    {
+      en: "Select two summaries. They may cover different tasks. Elapsed time can include waits and reviews.",
+      "zh-Hans":
+        "请选择两条摘要。它们可能对应不同任务，耗时可能包含等待和审核时间。",
+      es: "Elige dos resúmenes. Pueden corresponder a tareas distintas. El tiempo puede incluir esperas y revisiones.",
+      fr: "Sélectionnez deux résumés. Les tâches peuvent différer. La durée peut inclure les attentes et les vérifications.",
+      hi: "दो सारांश चुनें। कार्य अलग हो सकते हैं। बीते समय में प्रतीक्षा और समीक्षा शामिल हो सकती हैं।",
+    },
+  "요약 선택": {
+    en: "Select a summary",
+    "zh-Hans": "选择摘要",
+    es: "Elegir resumen",
+    fr: "Choisir un résumé",
+    hi: "सारांश चुनें",
+  },
+  "단계별 비교": {
+    en: "Compare by position",
+    "zh-Hans": "按步骤顺序对比",
+    es: "Comparar por posición",
+    fr: "Comparer par position",
+    hi: "क्रम के अनुसार तुलना",
+  },
+  "단계 수가 달라 총계만 표시합니다.": {
+    en: "Step counts differ. Only totals are shown.",
+    "zh-Hans": "步骤数不同，仅显示总计。",
+    es: "El número de pasos difiere. Solo se muestran los totales.",
+    fr: "Le nombre d’étapes diffère. Seuls les totaux sont affichés.",
+    hi: "चरणों की संख्या अलग है। केवल कुल मान दिखाए गए हैं।",
+  },
   "대화 기록이 일부만 로드됐습니다.": {
     en: "Only part of the conversation was loaded.",
     "zh-Hans": "只加载了部分对话记录。",

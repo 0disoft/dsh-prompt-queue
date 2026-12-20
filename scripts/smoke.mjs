@@ -495,6 +495,8 @@ try {
   await click("실행 요약");
   const opt = page.getByLabel("실행 요약 보관");
   await opt.waitFor();
+  const picks = page.locator(".pq-run-compare select");
+  assert.equal(await picks.count(), 0);
   assert.equal(await opt.isChecked(), false);
   await opt.click();
   await page
@@ -721,10 +723,23 @@ try {
   );
   await click("실행 요약");
   await page.locator(".pq-picker summary").first().waitFor();
+  await picks.first().selectOption("0");
+  assert.ok(await picks.last().locator('option[value="0"]').isDisabled());
+  await picks.last().selectOption("1");
+  const comparison = page.locator(".pq-run-compare table");
+  await comparison.waitFor();
+  assert.equal(await comparison.locator("tbody tr").count(), 6);
+  await click("비교 해제");
+  assert.equal(await comparison.count(), 0);
+  await picks.first().selectOption("1");
+  await picks.last().selectOption("0");
+  await comparison.waitFor();
   page.once("dialog", (dialog) => dialog.accept());
   await opt.click();
   await page.getByText("저장된 요약이 없습니다.", { exact: true }).waitFor();
   assert.equal(await opt.isChecked(), false);
+  assert.equal(await picks.count(), 0);
+  assert.equal(await comparison.count(), 0);
   await click("요약 닫기");
   const settings = await openSettings(context, url);
   await checkRowMerge(settings, context, url);

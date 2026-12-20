@@ -70,6 +70,15 @@ export const layout = `
 .pq-window .pq-side>strong{padding:3px 8px;overflow-wrap:anywhere}
 .pq-window .pq-side>.pq-create{color:var(--pq-blue);background:var(--pq-tint);border:0}
 .pq-window .pq-side>details{padding:6px 4px;font-size:12px;color:var(--pq-quiet)}
+.pq-window .pq-picker.pq-history{width:min(600px,94vw);box-sizing:border-box;max-height:85dvh;overflow:auto}
+.pq-window .pq-history .pq-run-compare{padding:12px 0;margin:12px 0;border-top:1px solid var(--pq-line)}
+.pq-window .pq-run-compare label{display:flex;align-items:center;gap:10px}
+.pq-window .pq-run-compare strong:before{display:none}
+.pq-run-compare table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;margin:8px 0}
+.pq-run-compare :is(td,th){text-align:right;padding:5px 3px;overflow-wrap:anywhere;border-bottom:1px solid var(--pq-line)}
+.pq-run-compare th:first-child{text-align:left;width:31%}
+.pq-run-compare tr>:last-child{color:var(--pq-blue);background:var(--pq-tint)}
+.pq-history details{padding:6px 0;overflow-wrap:anywhere}
 .pq-window summary{cursor:pointer}
 .pq-window .pq-pane{padding:20px 22px}
 .pq-window .pq-title{margin-bottom:13px;flex-wrap:wrap;align-items:center}

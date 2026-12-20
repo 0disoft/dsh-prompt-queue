@@ -1,5 +1,6 @@
 import { currentLanguage, t } from "./i18n.js";
 import { useState, useRef } from "react";
+import { compareRuns } from "./comparison.js";
 const labels = {
   finished: "정상 종료",
   stopped: "수동 중단",
@@ -15,7 +16,101 @@ const labels = {
   auto: "자동 생략",
   pending: "미완료",
 };
+function outcome(item) {
+  return (item.recovered ? t("복구 · ") : "") + t(labels[item.end]);
+}
+function Comparison({ items, pair, setPair }) {
+  const result = compareRuns(items, ...pair);
+  const fmt = (n) => n.toLocaleString(currentLanguage());
+  const delta = (n) => (n > 0 ? "+" : "") + fmt(n);
+  const metrics = [
+    ["total", t("전체 단계")],
+    ["completed", t("완료")],
+    ["manual", t("사용자 생략")],
+    ["auto", t("자동 생략")],
+    ["unfinished", t("미완료")],
+    ["ms", t("경과 시간 (ms)")],
+  ];
+  return (
+    <section className="pq-run-compare">
+      <div>
+        <strong>{t("실행 비교")}</strong>
+        <button
+          disabled={!pair.some(Boolean)}
+          onClick={() => setPair(["", ""])}
+        >
+          {t("비교 해제")}
+        </button>
+      </div>
+      <small>
+        {t(
+          "두 기록을 선택하세요. 같은 작업인지 확인할 수 없으며 경과 시간에는 대기와 검토가 포함될 수 있습니다.",
+        )}
+      </small>
+      {pair.map((value, k) => (
+        <label key={k}>
+          {k ? "B" : "A"}
+          <select
+            value={value}
+            onChange={(e) =>
+              setPair(pair.map((v, j) => (j === k ? e.target.value : v)))
+            }
+          >
+            <option value="">{t("요약 선택")}</option>
+            {items.map((item, i) => (
+              <option key={i} disabled={String(i) === pair[1 - k]} value={i}>
+                #{i + 1} · {outcome(item)} · {item.completed}/{item.total} ·{" "}
+                {fmt(item.ms)}ms
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+      {result && (
+        <>
+          <table aria-label={t("실행 비교")}>
+            <thead>
+              <tr>
+                <th scope="col">{t("실행 비교")}</th>
+                <th scope="col">A</th>
+                <th scope="col">B</th>
+                <th scope="col">B − A</th>
+              </tr>
+            </thead>
+            <tbody>
+              {metrics.map(([field, label]) => (
+                <tr key={field}>
+                  <th scope="row">{label}</th>
+                  <td>{fmt(result.a[field])}</td>
+                  <td>{fmt(result.b[field])}</td>
+                  <td>{delta(result.diff[field])}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {result.steps ? (
+            <details>
+              <summary>{t("단계별 비교")}</summary>
+              <ol>
+                {result.steps.map(({ a, b }, i) => (
+                  <li key={i}>
+                    A · {t(labels[a.kind])} ({fmt(a.ms)}ms)
+                    <br />B · {t(labels[b.kind])} ({fmt(b.ms)}ms){" "}
+                    <b>({delta(b.ms - a.ms)}ms)</b>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          ) : (
+            <small>{t("단계 수가 달라 총계만 표시합니다.")}</small>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
 export function History({ storage }) {
+  const [pair, setPair] = useState(["", ""]);
   const dialog = useRef(null);
   const [data, setData] = useState(null),
     [error, fail] = useState(""),
@@ -24,7 +119,9 @@ export function History({ storage }) {
     setBusy(true);
     fail("");
     try {
-      setData(await storage({ operation: "history", action }));
+      const snapshot = await storage({ operation: "history", action });
+      setPair(["", ""]);
+      setData(snapshot);
     } catch (e) {
       fail(e.message);
     } finally {
@@ -45,7 +142,7 @@ export function History({ storage }) {
       </button>
       <dialog
         ref={dialog}
-        className="pq-picker"
+        className="pq-picker pq-history"
         aria-label={t("실행 요약")}
         onCancel={(e) => e.stopPropagation()}
       >
@@ -87,12 +184,14 @@ export function History({ storage }) {
             <button disabled={busy} onClick={() => load("list")}>
               {t("요약 새로고침")}
             </button>
+            {data.items.length >= 2 && (
+              <Comparison items={data.items} pair={pair} setPair={setPair} />
+            )}
             {!data.items.length && <p>{t("저장된 요약이 없습니다.")}</p>}
             {data.items.map((item, i) => (
               <details key={i}>
                 <summary>
-                  {item.recovered ? t("복구 · ") : ""}
-                  {t(labels[item.end])} {t("· 완료")} {item.completed}/
+                  #{i + 1} · {outcome(item)} {t("· 완료")} {item.completed}/
                   {item.total} {t("· 사용자 생략")} {item.manual}{" "}
                   {t("· 자동 생략")} {item.auto} {t("· 미완료")}{" "}
                   {item.unfinished} ·{" "}
