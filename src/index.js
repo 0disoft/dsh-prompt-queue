@@ -1,3 +1,4 @@
+import { RUN_LIMIT } from "./wire.js";
 import { mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -48,7 +49,7 @@ export function apply(ctx) {
             const chunks = [];
             for await (const chunk of req) {
               size += chunk.length;
-              if (size > 8388608) return fail(413);
+              if (size > RUN_LIMIT) return fail(413);
               chunks.push(chunk);
             }
             let data;

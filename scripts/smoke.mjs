@@ -179,6 +179,14 @@ try {
     await page.locator(".pq-window main textarea").first().inputValue(),
     /pq_result/,
   );
+  const first = page.locator(".pq-window main textarea").first();
+  await first.fill("One-time literal {{step}}");
+  await page
+    .getByText(/수정으로 조건부 반복 제외/)
+    .first()
+    .waitFor();
+  await click("편집");
+  await click("미리보기");
   await click("5턴 실행");
   await page
     .locator(".pq-run")

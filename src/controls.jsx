@@ -26,7 +26,8 @@ export function Controls({ run, queue, sessionId: id }) {
   function apply() {
     if (!queue.change(id, draft.key, draft.key ? "edit" : "insert", draft.text))
       return say(
-        "빈 메시지, 이미 제출한 항목 또는 100턴 초과 여부를 확인하세요.",
+        queue.get(id)?.notice ||
+          "빈 메시지, 이미 제출한 항목 또는 100턴 초과 여부를 확인하세요.",
       );
     setDraft(null);
     say("");
@@ -149,7 +150,8 @@ const Pending = memo(function Pending({ item, i, lastIndex, id, queue, edit }) {
     <section>
       <details>
         <summary>
-          {i + 1}. {item.text.slice(0, 60)}
+          {i + 1}. {item.detached ? "[조건부 반복 제외] " : ""}
+          {item.text.slice(0, 60)}
         </summary>
         <p>{item.text}</p>
       </details>

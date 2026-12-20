@@ -153,6 +153,7 @@ function Composer({ sessionId, queue }) {
           />
         ) : data ? (
           <StableEditor
+            sessionId={sessionId}
             {...data}
             dirty={dirty}
             save={save}

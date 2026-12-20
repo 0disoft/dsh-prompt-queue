@@ -1,3 +1,4 @@
+import { measureRun } from "./wire.js";
 export const koreanExamples = {
   names: [
     "공원 산책 안내",
@@ -62,40 +63,76 @@ export function turnCount({ name, rows }) {
   return total;
 }
 
-export function checkRunSize(plan, sizes = new Map()) {
-  let size = 0;
-  for (const { text, repeat } of plan.rows) {
-    if (!sizes.has(text))
-      sizes.set(text, new TextEncoder().encode(JSON.stringify(text)).length);
-    size += sizes.get(text) * repeat;
-    if (size > 8 * 1024 * 1024)
-      throw Error("전개된 실행이 8 MiB 한도를 초과합니다.");
+const marker =
+  '\n\n검토 결과를 요약한 뒤 마지막 줄에 JSON 한 줄을 추가하세요. 점검을 마쳤고 결함이 전혀 없으면 {"pq_result":"none"}, 하나라도 발견했거나 판단이 불확실하면 {"pq_result":"found"}를 적으세요. 수정한 결함도 발견에 포함합니다.';
+
+// One expansion for preview, import and execution. A preview edit is already
+// final text and must not be interpolated or annotated a second time.
+function* render(plan) {
+  if (plan.items) {
+    yield* plan.items;
+    return;
+  }
+  turnCount(plan);
+  for (const [index, row] of plan.rows.entries()) {
+    const { text, step, repeat, earlyStop } = row;
+    const template =
+      step === undefined ? text : text.replaceAll("{{step}}", String(step));
+    const suffix = earlyStop ? marker : "";
+    const constant =
+      step === undefined || !template.includes("{{repeat_index}}")
+        ? template + suffix
+        : null;
+    for (let i = 1; i <= repeat; i++) {
+      const body =
+        constant ?? template.replaceAll("{{repeat_index}}", String(i)) + suffix;
+      yield {
+        text: body,
+        origin: Object.freeze({
+          part: row.part ?? 1,
+          row: row.rowNumber ?? index + 1,
+          iteration: i,
+        }),
+        ...(earlyStop ? { group: index + 1 } : {}),
+      };
+    }
   }
 }
 
-const marker =
-  '\n\n검토 결과를 요약한 뒤 마지막 줄에 JSON 한 줄을 추가하세요. 점검을 마쳤고 결함이 전혀 없으면 {"pq_result":"none"}, 하나라도 발견했거나 판단이 불확실하면 {"pq_result":"found"}를 적으세요. 수정한 결함도 발견에 포함합니다.';
-export function expandSteps(plan) {
-  turnCount(plan);
-  checkRunSize(plan);
+// Reuse a verified immutable preview only for the same session.
+const checked = new WeakMap();
+export function compilePlan(plan, { session, reviews, sizes } = {}) {
+  if (
+    reviews === undefined &&
+    checked.has(plan) &&
+    checked.get(plan) === session
+  )
+    return plan;
+  const { name } = plan;
+  if (typeof name !== "string" || !name.trim())
+    throw Error("목록 이름을 입력하세요.");
   const items = [];
-  for (const [index, row] of plan.rows.entries()) {
-    const { text, step, repeat, earlyStop } = row;
-    for (let i = 1; i <= repeat; i++) {
-      const body =
-        step === undefined
-          ? text
-          : text.replace(/\{\{(step|repeat_index)\}\}/g, (_, key) =>
-              String(key === "step" ? step : i),
-            );
-      items.push(
-        earlyStop
-          ? { text: body + marker, group: index + 1 }
-          : { text: body, ...(row.group ? { group: row.group } : {}) },
-      );
+  function* collect() {
+    for (const item of render(plan)) {
+      if (items.length >= 100) throw Error("전체는 최대 100턴입니다.");
+      if (typeof item.text !== "string" || !item.text.trim())
+        throw Error(items.length + 1 + "턴 · 빈 프롬프트가 있습니다.");
+      const entry = Object.freeze({
+        ...item,
+        review: reviews ? reviews.includes(items.length) : !!item.review,
+      });
+      items.push(entry);
+      yield entry;
     }
   }
-  return items;
+  const bytes = measureRun(name, collect(), session, sizes);
+  if (!items.length) throw Error("프롬프트를 추가하세요.");
+  const result = Object.freeze({ name, items: Object.freeze(items), bytes });
+  checked.set(result, session);
+  return result;
+}
+export function expandSteps(plan) {
+  return compilePlan(plan).items;
 }
 export function expand(plan) {
   return expandSteps(plan).map((x) => x.text);

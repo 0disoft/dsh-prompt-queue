@@ -1,3 +1,4 @@
+import { runRequest } from "./wire.js";
 // The profile host is the authority across browser origins. Web Locks also
 // prevent two live tabs of the same origin from claiming one session.
 export function recoveryStore(post, locks = navigator.locks) {
@@ -29,16 +30,17 @@ export function recoveryStore(post, locks = navigator.locks) {
         throw Error("기존 실행이 있습니다. PQ를 다시 열고 복구하세요.");
       let { generation, revision } = expected;
       async function write(action, state) {
-        const result = await post({
-          operation: "run",
-          session,
-          owner,
-          action,
-          state,
-          expectedRun: record?.state?.runId,
-          generation,
-          revision,
-        });
+        const result = await post(
+          runRequest({
+            session,
+            owner,
+            action,
+            state,
+            expectedRun: record?.state?.runId,
+            generation,
+            revision,
+          }),
+        );
         generation = result.generation;
         revision = result.revision;
       }

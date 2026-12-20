@@ -1,4 +1,5 @@
-import { expandSteps } from "./presets.js";
+import { measureRun } from "./wire.js";
+import { compilePlan } from "./presets.js";
 
 // DSH 0.3.0-rc.4. A receipt and a completed turn are independent signals.
 function lastSeq(source) {
@@ -300,7 +301,7 @@ export function createQueue(sessions, store) {
   function cancel(id) {
     return runs.get(id)?.cancel?.();
   }
-  async function start(id, preset, reviews = [], record, decision) {
+  async function start(id, preset, reviews, record, decision) {
     if (runs.get(id)?.controller) return;
     if (
       record &&
@@ -316,14 +317,30 @@ export function createQueue(sessions, store) {
         ...saved.pending.map((x) => x.key),
         saved.current?.key ?? 0,
       );
-    const pending = saved
-      ? [...saved.pending]
-      : expandSteps(preset).map(({ text, group }, index) => ({
-          group,
-          key: ++serial,
-          text,
-          review: reviews.includes(index),
-        }));
+    let pending;
+    try {
+      if (saved) {
+        pending = [...saved.pending];
+        if (pending.length) measureRun(name, pending, id);
+      } else {
+        const plan = compilePlan(preset, { session: id, reviews });
+        pending = plan.items.map((item) => ({ ...item, key: ++serial }));
+      }
+    } catch (error) {
+      runs.set(id, {
+        snapshot: {
+          name,
+          completed: 0,
+          total: 0,
+          skipped: 0,
+          pending: [],
+          status: "시작 불가 · " + error.message,
+          active: false,
+        },
+      });
+      notify(id);
+      return;
+    }
     const controller = new AbortController();
     const { signal } = controller;
     let total = saved?.total ?? pending.length,
@@ -461,11 +478,36 @@ export function createQueue(sessions, store) {
       const row = pending[index];
       if (action === "insert" || action === "edit") {
         if (typeof value !== "string" || !value.trim()) return false;
+        const next = pending.slice();
         if (action === "insert") {
           if (total >= 100) return false;
-          pending.unshift({ key: ++serial, text: value, review: false });
+          next.unshift({ key: serial + 1, text: value, review: false });
+        } else
+          next[index] = {
+            ...row,
+            group: undefined,
+            text: value,
+            ...(row.group ? { detached: true } : {}),
+          };
+        try {
+          measureRun(
+            name,
+            current ? [current, ...next] : next,
+            id,
+            undefined,
+            action === "insert" ? "새 지시" : "대기 " + (index + 1) + "번",
+          );
+        } catch (e) {
+          notice = e.message;
+          publish();
+          return false;
+        }
+        notice = "";
+        if (action === "insert") {
+          serial++;
           total++;
-        } else pending[index] = { ...row, group: undefined, text: value };
+        }
+        pending = next;
       } else if (action === "skip") {
         pending.splice(index, 1);
         skipped++;

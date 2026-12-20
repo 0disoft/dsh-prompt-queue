@@ -1,4 +1,4 @@
-import { checkRunSize } from "./presets.js";
+import { compilePlan } from "./presets.js";
 import { validate, resolvePreset } from "./library.js";
 
 export const limit = 2 * 1024 * 1024;
@@ -45,18 +45,25 @@ function shape(data) {
     combos: data.combos,
   };
   validate(doc);
+  return doc;
+}
+function checkPlans(doc, session) {
   // Bound repeated references before rendering an import preview.
   const sources = new Map(doc.library.map((x) => [x.id, x]));
   const presets = new Map(doc.list.map((x) => [x.id, x]));
   const sizes = new Map();
   for (const p of [...doc.list, ...doc.combos]) {
-    checkRunSize(resolvePreset(p, sources, presets), sizes);
+    try {
+      compilePlan(resolvePreset(p, sources, presets), { sizes, session });
+    } catch (e) {
+      throw Error(p.name + " · " + e.message);
+    }
   }
   return doc;
 }
 
 // Copy only portable fields. IDs are local to the file, never session or run IDs.
-export function encode(doc, selected) {
+export function encode(doc, selected, session) {
   const all = [...doc.list, ...doc.combos];
   if (selected !== undefined && !all.some((p) => p.id === selected))
     throw Error("목록이 없습니다.");
@@ -102,11 +109,11 @@ export function encode(doc, selected) {
   };
   const text = JSON.stringify(data);
   checkSize(text);
-  shape(JSON.parse(text));
+  checkPlans(shape(JSON.parse(text)), session);
   return text;
 }
 
-export function prepareImport(doc, text) {
+export function prepareImport(doc, text, session) {
   checkSize(text);
   let input;
   try {
@@ -157,5 +164,6 @@ export function prepareImport(doc, text) {
   };
   checkSize(JSON.stringify(merged));
   validate(merged);
+  checkPlans({ library, list, combos }, session);
   return { merged, conflicts, library, list, combos };
 }

@@ -2,7 +2,7 @@ import { initial, resolvePreset } from "../src/library.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as tick } from "node:timers/promises";
-import { defaults, expand } from "../src/presets.js";
+import { defaults, expand, compilePlan } from "../src/presets.js";
 import { createQueue } from "../src/runner.js";
 
 function observable(value) {
@@ -523,3 +523,62 @@ for (const count of [15, 21, 100])
       );
     },
   );
+test("refused live edits and insertions leave the active run unchanged", async () => {
+  const f = fixture(),
+    q = f.queue;
+  const run = q.start("s", defaults[0]);
+  await tick();
+  q.pause("s");
+  const before = q.get("s");
+  const text = "가".repeat(2800000);
+  for (const action of ["insert", "edit"]) {
+    assert.equal(q.change("s", before.pending[0].key, action, text), false);
+    const after = q.get("s");
+    assert.deepEqual(after.pending, before.pending);
+    assert.deepEqual(after.current, before.current);
+    assert.equal(after.total, before.total);
+    assert.equal(after.reason, before.reason);
+    assert.match(after.notice, /8 MiB/);
+  }
+  q.stop("s");
+  await run;
+  f.verify();
+});
+test("execute the frozen preview exactly, including literal edits and review gates", async () => {
+  const f = fixture();
+  const preset = {
+    name: "repeat",
+    rows: [
+      {
+        text: "{{step}} / {{repeat_index}}",
+        step: 1,
+        repeat: 3,
+        earlyStop: true,
+      },
+    ],
+  };
+  const preview = compilePlan(preset, { session: "s" });
+  const items = preview.items.slice();
+  items[1] = {
+    text: "{{step}} / {{repeat_index}}",
+    origin: items[1].origin,
+    detached: true,
+  };
+  const plan = compilePlan(
+    { name: "repeat", items },
+    { session: "s", reviews: [0] },
+  );
+  const run = f.queue.start("s", plan);
+  await completeTurn(f);
+  assert.equal(f.queue.get("s").reason, "검토 대기");
+  assert.equal(f.requests.length, 1);
+  f.queue.resume("s");
+  await completeTurn(f);
+  await completeTurn(f);
+  await run;
+  assert.deepEqual(
+    f.requests.map((r) => r.part.text),
+    plan.items.map((r) => r.text),
+  );
+  f.verify();
+});

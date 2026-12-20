@@ -98,11 +98,16 @@ export function resolvePreset(preset, library, list) {
     )
       throw Error("조합에는 1~100개 목록이 필요합니다.");
     const rows = [];
-    for (const id of preset.parts) {
+    for (const [part, id] of preset.parts.entries()) {
       const child = list?.get(id);
       if (!child || "parts" in child)
         throw Error("조합에는 일반 목록만 연결할 수 있습니다.");
-      rows.push(...resolvePreset(child, library).rows);
+      rows.push(
+        ...resolvePreset(child, library).rows.map((row) => ({
+          ...row,
+          part: part + 1,
+        })),
+      );
       if (rows.length > 100) throw Error("최대 100턴까지 실행할 수 있습니다.");
     }
     return { name: preset.name, rows };
@@ -132,6 +137,7 @@ export function resolvePreset(preset, library, list) {
       throw Error("조건부 종료는 3~5회 반복에서만 사용할 수 있습니다.");
     if (enabled)
       rows.push({
+        rowNumber: index + 1,
         text,
         repeat,
         ...(row.variables ? { step: index + 1 } : {}),

@@ -1,7 +1,7 @@
 import { Parts, Transfer, ImportReview } from "./workflows.jsx";
 import { useState, useRef } from "react";
 import { move, removeSource, resolvePreset, validate } from "./library.js";
-import { expand, expandSteps, turnCount } from "./presets.js";
+import { compilePlan, turnCount } from "./presets.js";
 
 const blank = () => ({ text: "", repeat: 1 });
 const replace = (rows, i, row) => rows.map((old, j) => (j === i ? row : old));
@@ -214,6 +214,7 @@ function Row({ row, i, rows, setRows, library, editSource, promote }) {
 }
 
 export function Editor({
+  sessionId,
   initialDoc,
   writable,
   save,
@@ -245,6 +246,7 @@ export function Editor({
   if (incoming)
     return (
       <ImportReview
+        sessionId={sessionId}
         incoming={incoming}
         cancel={() => setIncoming(null)}
         accept={(next) => {
@@ -320,13 +322,13 @@ export function Editor({
     error,
     plan;
   try {
-    plan = preview
-      ? {
-          name: preset.name,
-          rows: preview.map((item) => ({ ...item, repeat: 1 })),
-        }
-      : resolvePreset(preset, library, listMap);
-    items = expand(plan);
+    plan = compilePlan(
+      preview
+        ? { name: preset.name, items: preview }
+        : resolvePreset(preset, library, listMap),
+      { session: sessionId, reviews },
+    );
+    items = plan.items;
   } catch (e) {
     error = e.message;
   }
@@ -354,18 +356,36 @@ export function Editor({
         ) : preview ? (
           <>
             <strong>이번 실행만 편집 · {preview.length}턴</strong>
+            {plan && (
+              <small>
+                실행 저장 예상 상한 · {plan.bytes.toLocaleString("ko-KR")}바이트
+                / 8 MiB
+              </small>
+            )}
             <p>
               저장된 원문은 유지됩니다. 편집 화면으로 돌아가면 임시 변경이
               사라집니다.
             </p>
-            {preview.map(({ text, group }, i) => (
+            {preview.map(({ text, group, origin, detached }, i) => (
               <section key={i}>
-                {i + 1}번 {group ? "· 조건부 반복" : ""}
+                {i + 1}번 · 목록 {origin.part} / {origin.row}행 /{" "}
+                {origin.iteration}회차{" "}
+                {group
+                  ? "· 조건부 반복"
+                  : detached
+                    ? "· 수정으로 조건부 반복 제외"
+                    : ""}
                 <textarea
                   rows={3}
                   value={text}
                   onChange={(e) =>
-                    show(replace(preview, i, { text: e.target.value }))
+                    show(
+                      replace(preview, i, {
+                        text: e.target.value,
+                        origin,
+                        detached: !!(group || detached),
+                      }),
+                    )
                   }
                 />
                 {i < preview.length - 1 && (
@@ -397,6 +417,7 @@ export function Editor({
               <button onClick={() => add(false, true)}>＋ 새 조합</button>
             </nav>
             <Transfer
+              sessionId={sessionId}
               doc={doc}
               id={id}
               say={say}
@@ -494,8 +515,8 @@ export function Editor({
           </label>
         )}
         <small role="status">
-          {message ||
-            error ||
+          {error ||
+            message ||
             (!writable
               ? "저장소를 열 수 없어 기본 목록만 불러왔습니다."
               : dirty.current
@@ -516,7 +537,7 @@ export function Editor({
                   say("");
                   if (preview)
                     setReviews((indices) => indices.filter((i) => i === 0));
-                  show(preview ? null : expandSteps(plan));
+                  show(preview ? null : plan.items);
                 }}
               >
                 {preview ? "편집" : "미리보기"}
@@ -525,7 +546,7 @@ export function Editor({
                 className="start"
                 disabled={busy || active || !!error}
                 onClick={() => {
-                  start(plan, reviews);
+                  start(plan);
                   setReviews([]);
                   if (preview) show(null);
                 }}

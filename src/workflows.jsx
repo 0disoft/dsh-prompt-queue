@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { move, resolvePreset } from "./library.js";
-import { expand } from "./presets.js";
+import { compilePlan } from "./presets.js";
 import { encode, prepareImport, limit } from "./transfer.js";
 
 export function Parts({ parts, list, change, count }) {
@@ -54,11 +54,11 @@ export function Parts({ parts, list, change, count }) {
   );
 }
 
-export function Transfer({ doc, id, stage, say }) {
+export function Transfer({ sessionId, doc, id, stage, say }) {
   const input = useRef(null);
   function download(selected) {
     try {
-      const json = encode(doc, selected);
+      const json = encode(doc, selected, sessionId);
       const file = new Blob([json], { type: "application/json" });
       const anchor = document.createElement("a");
       anchor.href = URL.createObjectURL(file);
@@ -96,7 +96,7 @@ export function Transfer({ doc, id, stage, say }) {
             if (file.size > limit)
               return say("2 MiB 이하의 JSON 파일을 선택하세요.");
             try {
-              stage(prepareImport(doc, await file.text()), doc);
+              stage(prepareImport(doc, await file.text(), sessionId), doc);
             } catch (e) {
               say(e.message);
             }
@@ -107,7 +107,7 @@ export function Transfer({ doc, id, stage, say }) {
   );
 }
 
-export function ImportReview({ incoming, accept, cancel }) {
+export function ImportReview({ sessionId, incoming, accept, cancel }) {
   const { list, combos, library, conflicts } = incoming;
   const [selected, select] = useState(null);
   const sources = new Map(library.map((x) => [x.id, x]));
@@ -148,11 +148,11 @@ export function ImportReview({ incoming, accept, cancel }) {
         </nav>
         {!!selected && (
           <ol>
-            {expand(resolvePreset(selected, sources, presets)).map(
-              (text, i) => (
-                <li key={i}>{text}</li>
-              ),
-            )}
+            {compilePlan(resolvePreset(selected, sources, presets), {
+              session: sessionId,
+            }).items.map(({ text }, i) => (
+              <li key={i}>{text}</li>
+            ))}
           </ol>
         )}
         <details>
