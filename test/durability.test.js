@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { fork } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -114,6 +114,69 @@ for (const action of ["clear", "discard"]) {
       } finally {
         db.close();
       }
+    },
+  );
+}
+
+for (const conflict of [false, true]) {
+  test(
+    "migration backup " +
+      (conflict
+        ? "conflict preserves both files and permits retry"
+        : "from interrupted save is reusable"),
+    async (t) => {
+      const { dir, request } = await profile(t);
+      await mkdir(dir, { recursive: true });
+      const file = join(dir, "presets.json"),
+        backup = join(dir, "presets.v1.backup.json");
+      const text = "기존 지시\r\n\r\n두 번째 줄";
+      const legacy = {
+        revision: "old",
+        list: [{ name: "사용자 목록", rows: [{ text, repeat: 3 }] }],
+      };
+      const raw = Buffer.from(JSON.stringify(legacy, null, 2) + "\r\n");
+      const other = Buffer.from(
+        JSON.stringify({
+          ...legacy,
+          list: [
+            { name: "별도 목록", rows: [{ text: "다른 지시", repeat: 1 }] },
+          ],
+        }),
+      );
+      await writeFile(file, raw);
+      await writeFile(backup, conflict ? other : raw);
+      const draft = await request(false);
+      assert.equal(draft.revision, "old");
+      assert.equal(draft.schema, 2);
+      const item = draft.list.at(-1);
+      assert.equal(item.name, legacy.list[0].name);
+      assert.equal(item.rows[0].repeat, 3);
+      item.name = "변경된 목록";
+      if (conflict) {
+        await request(draft, 500);
+        assert.deepEqual(await readFile(file), raw);
+        assert.deepEqual(await readFile(backup), other);
+        assert.equal((await request(false)).revision, "old");
+        // Simulate the operator restoring the correct backup before retrying.
+        await writeFile(backup, raw);
+      }
+      const saved = await request(draft);
+      assert.notEqual(saved.revision, "old");
+      assert.equal(saved.schema, 2);
+      assert.deepEqual(saved.list.at(-1), item);
+      assert.deepEqual(
+        saved.library
+          .filter(
+            /** @param {{id:string}} source */ (source) =>
+              source.id === item.rows[0].ref,
+          )
+          .map(/** @param {{text:string}} source */ (source) => source.text),
+        [text],
+      );
+      assert.deepEqual(await request(false), saved);
+      assert.deepEqual(await request(draft, 409), saved);
+      assert.deepEqual(JSON.parse(await readFile(file, "utf8")), saved);
+      assert.deepEqual(await readFile(backup), raw);
     },
   );
 }
