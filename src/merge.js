@@ -1,3 +1,4 @@
+import { storedKeys } from "./profile.js";
 import { validate } from "./library.js";
 import { encode, prepareImport } from "./transfer.js";
 
@@ -13,9 +14,9 @@ function equal(a, b) {
     Array.isArray(a) !== Array.isArray(b)
   )
     return false;
-  const keys = Object.keys(a);
+  const keys = storedKeys(a);
   return (
-    keys.length === Object.keys(b).length &&
+    keys.length === storedKeys(b).length &&
     keys.every((k) => Object.hasOwn(b, k) && equal(a[k], b[k]))
   );
 }

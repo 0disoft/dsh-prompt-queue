@@ -99,3 +99,46 @@ test("conflict descriptions distinguish gates by row, iteration and repeated occ
   assert.match(labels, /first · 1번째 목록 표현 대안 모으기 \/ 목록 끝/);
   assert.match(labels, /second · 2번째 목록 표현 대안 모으기 \/ 2행 2회차/);
 });
+
+test("the same review edits after JSON storage merge without phantom conflicts", () => {
+  const [base, draft] = versions();
+  const p = draft.list[3];
+  p.gates = [
+    {
+      name: "first",
+      rowId: p.rows[0].rowId,
+      iteration: 1,
+      partId: undefined,
+      partEnd: undefined,
+    },
+  ];
+  const c = draft.combos[0];
+  c.gates = [
+    {
+      name: "end",
+      rowId: undefined,
+      partId: c.partIds[0],
+      iteration: undefined,
+      partEnd: true,
+    },
+  ];
+  const latest = JSON.parse(JSON.stringify(draft));
+  latest.revision = "saved";
+  const diff = compare(base, draft, latest);
+  assert.deepEqual(diff.changes, []);
+  assert.deepEqual(merge(diff, {}), latest);
+  assert.deepEqual(compare(base, latest, draft).changes, []);
+  latest.list[3].gates[0].iteration = 2;
+  latest.combos[0].gates[0].partId = c.partIds[1];
+  const changed = compare(base, draft, latest);
+  assert.equal(changed.changes.length, 2);
+  assert.throws(() => merge(changed, {}), /선택/);
+});
+test("an absent optional field still differs from false and zero", () => {
+  const [base, draft, latest] = versions();
+  draft.list[0].rows[0].enabled = undefined;
+  latest.list[0].rows[0].enabled = false;
+  assert.equal(compare(base, draft, latest).changes[0].side, "theirs");
+  latest.list[0].rows[0].repeat = 0;
+  assert.throws(() => merge(compare(base, draft, latest), {}), /반복/);
+});

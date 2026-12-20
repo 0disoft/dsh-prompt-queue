@@ -36,3 +36,13 @@ export function serializeProfile(doc, revision = "0".repeat(36)) {
     ? body
     : null;
 }
+
+// JSON omits optional object fields that are still undefined in the editor.
+// Array positions, unlike object properties, survive serialization.
+/** @param {object} value */
+export function storedKeys(value) {
+  if (Array.isArray(value)) return Object.keys(value);
+  return Object.entries(value)
+    .filter(([, field]) => field !== undefined)
+    .map(([key]) => key);
+}
