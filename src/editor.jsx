@@ -11,21 +11,44 @@ import { Parts, Transfer, ImportReview } from "./workflows.jsx";
 import { useState, useRef, useMemo } from "react";
 import { move, removeSource, resolvePreset, validate } from "./library.js";
 import { beginEdits, editDocument, navigate, travel } from "./edits.js";
+import { Impact } from "./impact-panel.jsx";
+import { sourceUsage, independentRow, detachDraft } from "./impact.js";
 import { compilePlan } from "./presets.js";
 
 const blank = () => ({ rowId: crypto.randomUUID(), text: "", repeat: 1 });
 const replace = (rows, i, row) => rows.map((old, j) => (j === i ? row : old));
-function SourceEditor({ doc, source, update, back }) {
+function SourceEditor({
+  doc,
+  source,
+  base,
+  library,
+  list,
+  preset,
+  index,
+  session,
+  update,
+  back,
+}) {
   const [replacement, setReplacement] = useState("");
-  const direct = doc.list.filter((p) =>
-    p.rows.some((r) => r.ref === source.id),
+  const saved = base.library.find((s) => s.id === source.id);
+  const usage = useMemo(
+    () => sourceUsage(doc.list, doc.combos, source.id),
+    [doc.list, doc.combos, source.id],
   );
-  const used = [
-    ...direct,
-    ...doc.combos.filter((p) =>
-      p.parts.some((id) => direct.some((d) => d.id === id)),
-    ),
-  ];
+  const used = usage.entries;
+  function detach() {
+    if (
+      saved &&
+      saved.text !== source.text &&
+      !confirm(
+        t(
+          "편집한 본문을 이 행에 복사하고 공유 본문은 마지막 저장 상태로 되돌릴까요?",
+        ),
+      )
+    )
+      return;
+    update(detachDraft(doc, preset, index, source, saved), { sourceId: null });
+  }
   function change(patch) {
     update({
       ...doc,
@@ -51,9 +74,7 @@ function SourceEditor({ doc, source, update, back }) {
         <strong>{t("공유 원문 편집")}</strong>
         <button onClick={back}>{t("목록으로")}</button>
       </div>
-      <p>
-        {t("사용 목록 ·")} {used.map((p) => p.name).join(" / ") || t("없음")}
-      </p>
+      <Impact {...{ usage, library, list, source, saved, session }} />
       <input
         aria-label={t("원문 이름")}
         value={source.title}
@@ -66,6 +87,11 @@ function SourceEditor({ doc, source, update, back }) {
         onChange={(e) => change({ text: e.target.value })}
       />
       <div>
+        {preset.rows?.[index]?.ref === source.id && (
+          <button onClick={detach} disabled={!source.text.trim()}>
+            {t("사본으로 분리")}
+          </button>
+        )}
         {!!used.length && (
           <SourceButton
             label={t("삭제 시 처리")}
@@ -106,7 +132,7 @@ function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
       replace(
         rows,
         i,
-        ref ? { ...props, ref } : { ...props, text: source.text },
+        ref ? { ...props, ref } : independentRow(row, source.text),
       ),
     );
   }
@@ -532,6 +558,12 @@ export function Editor({
             key={sourceId}
             doc={doc}
             source={library.get(sourceId)}
+            base={base}
+            library={library}
+            list={listMap}
+            session={sessionId}
+            preset={preset}
+            index={index}
             update={update}
             back={() => editSource(null)}
           />

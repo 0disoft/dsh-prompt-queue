@@ -366,6 +366,29 @@ try {
     .first()
     .click();
   await page.getByLabel("공유 원문", { exact: true }).fill("Shared check");
+  const impact = page.locator(".pq-impact");
+  assert.equal(await impact.locator("article").count(), 0);
+  await impact.locator("summary").click();
+  await impact.getByText("1행 · 1–5턴", { exact: true }).waitFor();
+  assert.ok(
+    (await impact
+      .getByText("구간 2 · 1행 · 7–11턴", { exact: true })
+      .count()) >= 2,
+  );
+  await page.getByLabel("공유 원문", { exact: true }).fill("");
+  await impact.locator("[role=alert]").first().waitFor();
+  await page.getByLabel("공유 원문", { exact: true }).fill("Shared check");
+  await impact.getByText("1행 · 1–5턴", { exact: true }).waitFor();
+  page.once("dialog", (dialog) => dialog.accept());
+  await click("사본으로 분리");
+  const detached = page.locator(".pq-inspect textarea");
+  assert.equal(await detached.inputValue(), "Shared check");
+  assert.ok(await detached.isEditable());
+  await undo.click();
+  assert.equal(
+    await page.getByLabel("공유 원문", { exact: true }).inputValue(),
+    "Shared check",
+  );
   await click("목록으로");
   await back();
   await click("표현 대안 모으기 · 15");

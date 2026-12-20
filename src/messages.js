@@ -1,4 +1,61 @@
 export const messages = {
+  "본문 영향 · 활성 연결": {
+    en: "Impact · active links",
+    "zh-Hans": "正文影响 · 有效关联",
+    es: "Impacto · vínculos activos",
+    fr: "Impact · liens actifs",
+    hi: "प्रभाव · सक्रिय लिंक",
+  },
+  "본문 변경 없음": {
+    en: "Text unchanged",
+    "zh-Hans": "正文未变",
+    es: "Texto sin cambios",
+    fr: "Texte inchangé",
+    hi: "पाठ नहीं बदला",
+  },
+  "변경 {}턴": {
+    en: "{} turns changed",
+    "zh-Hans": "更改 {} 轮",
+    es: "{} turnos modificados",
+    fr: "{} tours modifiés",
+    hi: "{} चरण बदले",
+  },
+  "구간 {} ·": {
+    en: "Part {} ·",
+    "zh-Hans": "第 {} 部分 ·",
+    es: "Parte {} ·",
+    fr: "Partie {} ·",
+    hi: "भाग {} ·",
+  },
+  "{}행 · {}턴": {
+    en: "Row {} · Turn {}",
+    "zh-Hans": "第 {} 行 · 第 {} 轮",
+    es: "Fila {} · Turno {}",
+    fr: "Ligne {} · Tour {}",
+    hi: "पंक्ति {} · चरण {}",
+  },
+  "{}턴 후 검토": {
+    en: "Review after turn {}",
+    "zh-Hans": "第 {} 轮后审核",
+    es: "Revisión tras el turno {}",
+    fr: "Validation après le tour {}",
+    hi: "चरण {} के बाद समीक्षा",
+  },
+  "현재 순서에서 활성 행만 비교합니다. 조건부 종료 시 실제 턴은 줄어들 수 있습니다.":
+    {
+      en: "Only enabled rows are compared in the current order. Early stopping can reduce the actual turns.",
+      "zh-Hans": "按当前顺序仅比较启用的行。提前结束可能减少实际轮数。",
+      es: "Se comparan solo las filas activas en el orden actual. El cierre anticipado puede reducir los turnos.",
+      fr: "Seules les lignes actives sont comparées dans l’ordre actuel. Un arrêt anticipé peut réduire le nombre de tours.",
+      hi: "मौजूदा क्रम में केवल सक्रिय पंक्तियों की तुलना होती है। जल्दी रुकने पर चरण कम हो सकते हैं।",
+    },
+  "편집한 본문을 이 행에 복사하고 공유 본문은 마지막 저장 상태로 되돌릴까요?": {
+    en: "Copy the edited text to this row and restore the last saved shared text?",
+    "zh-Hans": "将编辑后的正文复制到此行，并将共享正文恢复到上次保存的状态？",
+    es: "¿Copiar el texto editado a esta fila y restaurar el último texto compartido guardado?",
+    fr: "Copier le texte modifié dans cette ligne et rétablir le dernier texte partagé enregistré ?",
+    hi: "संपादित पाठ इस पंक्ति में कॉपी करें और साझा पाठ को पिछली सहेजी गई स्थिति में लौटाएँ?",
+  },
   되돌리기: {
     en: "Undo",
     "zh-Hans": "撤销",

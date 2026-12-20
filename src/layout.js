@@ -128,6 +128,13 @@ export const layout = `
 .pq-window .pq-caption em:has(bdi){display:block;white-space:nowrap;text-overflow:ellipsis}
 .pq-window .pq-caption bdi{display:flex;justify-content:flex-end;overflow:hidden}
 .pq-window .pq-actions{flex-wrap:wrap}
+.pq-window .pq-impact{margin:12px 0;padding:10px 14px;border:1px solid var(--pq-line);border-radius:10px;font-size:13px;overflow-wrap:anywhere}
+.pq-window .pq-impact summary{color:var(--pq-blue);font-weight:500}
+.pq-window .pq-impact>small{margin:6px 0}
+.pq-window .pq-impact article{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;padding:9px 0;border-top:1px solid var(--pq-line)}
+.pq-window .pq-impact strong{color:var(--pq-blue);font-weight:500}
+.pq-window .pq-impact article small{grid-column:1/-1}
+.pq-window .pq-impact b{font-weight:500;color:var(--pq-green)}
 .pq-window .pq-undo{display:inline-flex;gap:2px}
 .pq-window .pq-undo button{padding:5px 7px;border-color:transparent;color:var(--pq-blue)}
 .pq-window .pq-undo button:disabled{color:var(--pq-quiet)}

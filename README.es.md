@@ -4,7 +4,9 @@
 
 Envía instrucciones en orden en una sesión web de DeepSeek Harness 0.3.0-rc.4. Cada mensaje espera a que termine el turno anterior. Usa una sesión normal sin actividad. No admite TUI ni subagentes.
 
-## v0.16 · Prompt Queue
+## v0.17 · Prompt Queue
+
+Abre **Impacto** para comparar el texto guardado con el editado en el orden del borrador. Verás listas y combinaciones activas, turnos modificados y revisiones. Las fuentes nuevas muestran todos los usos activos. Desde una fila puedes separar una copia y, tras confirmar, restaurar el texto compartido guardado. Se mantienen los cambios de título y las combinaciones siguen usando la lista.
 
 Usa ↶ Deshacer y ↷ Rehacer antes de guardar. Escribir en un campo o importar un lote cuenta como una operación. Ctrl+Z conserva su función nativa. El historial se mantiene en memoria mientras el editor esté abierto (20 cambios y 8 MiB serializados como máximo). Se borra al guardar correctamente y no afecta a la cola en curso.
 
@@ -34,5 +36,5 @@ Usa Node.js 22.13+ y npm. Reinicia el perfil web después de instalar. Desinstal
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.16.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.17.0.tgz
 ```
