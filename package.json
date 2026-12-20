@@ -17,6 +17,7 @@
     "src/index.js",
     "src/presets.js",
     "src/library.js",
+    "src/profile.js",
     "src/wire.js",
     "src/journal.js",
     "src/history.js",

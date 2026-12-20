@@ -104,3 +104,36 @@ test("part end follows appended rows but cannot jump to a replacement occurrence
   c.partIds[0] = "replacement";
   assert.throws(() => validate(doc), /다시 지정/);
 });
+
+test("mixed legacy rows reserve later IDs without redirecting review gates", () => {
+  const doc = initial(),
+    p = doc.list[0];
+  delete p.rows[0].rowId;
+  p.rows[1].rowId = "r0";
+  p.rows[2].rowId = "r0-1";
+  p.rows[2].enabled = false;
+  p.gates = [{ name: "second", rowId: "r0" }];
+  const before = structuredClone(doc);
+  validate(doc);
+  const opened = withCombinations(doc);
+  validate(opened);
+  assert.deepEqual(doc, before);
+  assert.deepEqual(withCombinations(structuredClone(doc)), opened);
+  assert.deepEqual(withCombinations(opened), opened);
+  const rows = opened.list[0].rows;
+  assert.equal(new Set(rows.map((row) => row.rowId)).size, rows.length);
+  assert.equal(rows[1].rowId, "r0");
+  assert.equal(rows[2].rowId, "r0-1");
+  const file = encode(doc, p.id);
+  const imported = prepareImport(initial(), file);
+  assert.deepEqual(
+    imported.list[0].rows.map((row) => row.rowId),
+    rows.map((row) => row.rowId),
+  );
+  assert.equal(
+    summary(plan(imported.merged, imported.list[0]).items),
+    "최대 5턴 · 검토 2턴 후 second",
+  );
+  p.rows[0].rowId = "r0";
+  assert.throws(() => validate(doc), /중복/);
+});

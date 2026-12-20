@@ -1,3 +1,4 @@
+import { identifyRows } from "./profile.js";
 import { defaults, turnCount } from "./presets.js";
 
 function required(value) {
@@ -63,10 +64,7 @@ export function identify(doc) {
     ...doc,
     list: doc.list.map((p) => ({
       ...p,
-      rows: p.rows.map((row, i) => ({
-        ...row,
-        rowId: row.rowId === undefined ? "r" + i : row.rowId,
-      })),
+      rows: identifyRows(p.rows),
     })),
     combos: doc.combos.map((p) => ({
       ...p,
