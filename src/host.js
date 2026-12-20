@@ -34,7 +34,7 @@ function finding(data, turn) {
   if (
     lines.some(
       (line) =>
-        line.includes('"pq_result"') || line.trimStart().startsWith("```"),
+        line.includes('"pq_result"') || /^(?:```|~~~)/.test(line.trimStart()),
     )
   )
     return "invalid";

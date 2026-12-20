@@ -466,6 +466,19 @@ for (const [reason, text, extra] of [
     await run;
     f.verify();
   });
+test("a none example in an unterminated tilde fence cannot skip queued prompts", async () => {
+  const f = fixture();
+  const run = f.queue.start("s", audit);
+  await reportTurn(f, empty);
+  await reportTurn(f, 'Example:\n  ~~~json\n{"pq_result":"none"}');
+  const snapshot = f.queue.get("s");
+  f.queue.stop("s");
+  await run;
+  f.verify();
+  assert.equal(snapshot.autoSkipped, 0);
+  assert.match(f.requests[2].part.text, /pq_result/);
+});
+
 test("a later final answer supersedes an earlier none marker", async () => {
   const f = fixture(),
     run = f.queue.start("s", audit);
