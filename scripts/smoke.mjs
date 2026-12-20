@@ -275,7 +275,9 @@ try {
   await page.locator(".pq-target").waitFor();
   await page.getByText(gateSummary, { exact: true }).waitFor();
   await click("미리보기");
-  await page.getByLabel("6턴 후 검토 안내문 목록 끝", { exact: true }).uncheck();
+  await page
+    .getByLabel("6턴 후 검토 안내문 목록 끝", { exact: true })
+    .uncheck();
   await page
     .getByText("최대 21턴 · 검토 1턴 후 초안 뒤", { exact: true })
     .waitFor();
@@ -284,7 +286,10 @@ try {
   await click("미리보기");
   const steps = page.locator(".pq-window textarea");
   assert.equal(await steps.count(), 21);
-  assert.equal(await steps.nth(5).inputValue(), "제목과 본문을 합친 최종 안내문만 보여 줘.");
+  assert.equal(
+    await steps.nth(5).inputValue(),
+    "제목과 본문을 합친 최종 안내문만 보여 줘.",
+  );
   assert.match(await steps.nth(10).inputValue(), /안내문에 어울리는 짧은 제목/);
   await click("편집");
   await click("JSON 가져오기 · 내보내기");
@@ -295,7 +300,9 @@ try {
   await click("공원 산책 안내와 대안 (2)");
   assert.equal(await page.locator(".pq-window li").count(), 21);
   await click("목록에 추가");
-  await page.getByText("공원 산책 안내와 대안 (2) · 21", { exact: true }).waitFor();
+  await page
+    .getByText("공원 산책 안내와 대안 (2) · 21", { exact: true })
+    .waitFor();
   await click("＋ 새 조합");
   await click("＋ 목록 연결");
   await checkDropdown(page.getByLabel("1번째 목록", { exact: true }));
@@ -482,7 +489,9 @@ try {
     .getByText("Test · 3", { exact: true })
     .waitFor();
   await page.getByText("새 조합 · 21", { exact: true }).waitFor();
-  await page.getByText("공원 산책 안내와 대안 (2) · 21", { exact: true }).waitFor();
+  await page
+    .getByText("공원 산책 안내와 대안 (2) · 21", { exact: true })
+    .waitFor();
   await click("표현 대안 모으기 · 15");
   assert.equal(
     await page.locator(".pq-window textarea").first().inputValue(),
