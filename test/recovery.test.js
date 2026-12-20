@@ -39,6 +39,7 @@ function setup(t) {
   }
   return {
     store,
+    history: (action = "list") => db.handle({ operation: "history", action }),
     dir,
     reopen() {
       db.close();
@@ -70,6 +71,7 @@ function host(id = "s") {
     running: false,
   });
   session.projections = { faceOf: () => inbox };
+  session.cancel = async () => ({ ok: false });
   session.beginSubmission = () => ({
     requestId: crypto.randomUUID(),
     abandon() {},
@@ -679,4 +681,176 @@ test("saved full cycle waits for approval before turns 2 and 7, including after 
   assert.equal(q.get("s").current.task.title, "제목");
   q.stop("s");
   await done;
+});
+
+function verifyTotals(item) {
+  assert.equal(
+    item.completed + item.auto + item.manual + item.unfinished,
+    item.total,
+  );
+  assert.equal(item.steps.length, item.total);
+  assert.ok(item.ms >= 0 && item.steps.every((s) => s.ms >= 0));
+}
+async function finishMock(h, text) {
+  await tick();
+  h.begin();
+  if (text)
+    h.push("assistant/message", {
+      turn: h.requests.length,
+      message: { role: "assistant", content: [{ type: "text", text }] },
+    });
+  h.end();
+  await tick();
+}
+test("profile summaries opt in, trim to twenty and erase on disable", async (t) => {
+  const db = setup(t),
+    h = host(),
+    q = createQueue(h.sessions, db.store());
+  async function once() {
+    const done = q.start("s", {
+      name: "SECRET",
+      rows: [{ text: "SECRET/token", repeat: 1 }],
+    });
+    await finishMock(h, "SECRET response");
+    await done;
+  }
+  await once();
+  assert.deepEqual(db.history(), { enabled: false, items: [] });
+  db.history("enable");
+  for (let i = 0; i < 21; i++) await once();
+  db.reopen();
+  const { items } = db.history();
+  assert.equal(items.length, 20);
+  for (const item of items) {
+    verifyTotals(item);
+    assert.equal(item.end, "finished");
+    assert.equal(item.steps[0].kind, "done");
+  }
+  assert.doesNotMatch(
+    JSON.stringify(items),
+    /SECRET|token|session|requestId|runId|key/,
+  );
+  const run = q.start("s", preset);
+  await tick();
+  db.history("disable");
+  db.history("enable");
+  q.stop("s");
+  await run;
+  assert.deepEqual(db.history().items, []);
+  db.history("disable");
+  await once();
+  assert.deepEqual(db.history(), { enabled: false, items: [] });
+});
+
+test("conditional summaries preserve format errors, early stop and confirmed outcomes across recovery", async (t) => {
+  const db = setup(t),
+    h = host();
+  db.history("enable");
+  let q = createQueue(h.sessions, db.store());
+  const run = q.start("s", {
+    name: "check",
+    rows: [
+      { text: "secret", repeat: 5, earlyStop: true },
+      { text: "final", repeat: 1 },
+    ],
+  });
+  await finishMock(h, "bad marker");
+  await finishMock(h, '{"pq_result":"found"}');
+  await finishMock(h, '{"pq_result":"none"}');
+  q.dispose();
+  await run;
+  db.reopen();
+  q = createQueue(h.sessions, db.store());
+  h.begin();
+  h.push("assistant/message", {
+    turn: 4,
+    message: {
+      role: "assistant",
+      content: [{ type: "text", text: '{"pq_result":"none"}' }],
+    },
+  });
+  h.end();
+  const record = await q.inspect("s");
+  assert.equal(record.result, "completed");
+  const resumed = q.recover("s", record, "done");
+  await tick();
+  q.resume("s");
+  await finishMock(h);
+  await resumed;
+  const [item] = db.history().items;
+  verifyTotals(item);
+  assert.equal(item.recovered, true);
+  assert.deepEqual(
+    item.steps.map((x) => x.kind),
+    ["invalid", "found", "none", "none", "auto", "done"],
+  );
+});
+test("manual stop, manual omission, error and recovery discard retain separate outcomes", async (t) => {
+  const db = setup(t),
+    h = host(),
+    q = createQueue(h.sessions, db.store());
+  db.history("enable");
+  const run = q.start("s", preset);
+  await tick();
+  q.change("s", q.get("s").pending[0].key, "skip");
+  q.stop("s");
+  await run;
+  h.session.prompt = async () => ({ ok: false });
+  await q.start("s", preset);
+  const record = await q.inspect("s");
+  await q.discard("s", record);
+  const items = db.history().items;
+  assert.deepEqual(
+    items.map((x) => x.end),
+    ["discarded", "error", "stopped"],
+  );
+  for (const item of items) verifyTotals(item);
+  assert.equal(items[2].manual, 1);
+  assert.equal(items[2].unfinished, 1);
+  assert.equal(items[1].unfinished, 2);
+});
+
+test("cancellation after a pending edit retains numeric summary only", async (t) => {
+  const db = setup(t),
+    h = host();
+  db.history("enable");
+  h.session.cancel = async () => ({ ok: true });
+  const q = createQueue(h.sessions, db.store());
+  const done = q.start("s", preset);
+  await tick();
+  h.begin();
+  await tick();
+  assert.ok(q.change("s", null, "insert", "do not store this instruction"));
+  await q.cancel("s");
+  await done;
+  const [item] = db.history().items;
+  verifyTotals(item);
+  assert.equal(item.end, "cancelled");
+  assert.equal(item.unfinished, 3);
+  assert.doesNotMatch(JSON.stringify(item), /instruction|same|Repeat/);
+});
+test("manual completion of an uncertain request is not a model report", async (t) => {
+  const db = setup(t),
+    h = host();
+  db.history("enable");
+  const q = createQueue(h.sessions, db.store());
+  const first = q.start("s", preset);
+  await tick();
+  q.dispose();
+  await first;
+  db.reopen();
+  const next = createQueue(h.sessions, db.store());
+  const record = await next.inspect("s");
+  assert.equal(record.result, "unknown");
+  const done = next.recover("s", record, "done");
+  await tick();
+  next.resume("s");
+  await finishMock(h);
+  await done;
+  const [item] = db.history().items;
+  verifyTotals(item);
+  assert.deepEqual(
+    item.steps.map((x) => x.kind),
+    ["confirmed", "done"],
+  );
 });

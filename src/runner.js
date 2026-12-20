@@ -6,11 +6,16 @@ import { compilePlan } from "./presets.js";
 function lastSeq(source) {
   const entries = source.getSnapshot().entries;
   for (let i = entries.length - 1; i >= 0; i--)
-    if (entries[i].type === "event") return entries[i].event.seq;
+    if (entries[i].type === "event") {
+      const seq = entries[i].event?.seq;
+      if (!Number.isSafeInteger(seq))
+        throw Error("DSH 이벤트 순서를 확인할 수 없습니다.");
+      return seq;
+    }
   return -1;
 }
 // Only the last durable assistant message in the matched turn can qualify.
-function noFindings(data, turn) {
+function finding(data, turn) {
   const message = data?.message;
   if (
     !data ||
@@ -27,13 +32,33 @@ function noFindings(data, turn) {
     text += block.text;
   }
   const lines = text.trimEnd().split(/\r?\n/);
-  return (
-    lines.pop()?.trim() === '{"pq_result":"none"}' &&
-    !lines.some(
+  const last = lines.pop()?.trim();
+  if (
+    lines.some(
       (line) =>
         line.includes('"pq_result"') || line.trimStart().startsWith("```"),
     )
-  );
+  )
+    return "invalid";
+  if (last === '{"pq_result":"none"}') return "none";
+  return last === '{"pq_result":"found"}' ? "found" : "invalid";
+}
+
+function requireHost(binding) {
+  const { session, eventSource } = binding;
+  const inbox = session?.projections?.faceOf?.("inbox");
+  if (
+    ![session, eventSource, inbox].every(
+      (x) =>
+        typeof x?.getSnapshot === "function" &&
+        typeof x.subscribe === "function",
+    ) ||
+    !["beginSubmission", "prompt", "cancel"].every(
+      (key) => typeof session[key] === "function",
+    ) ||
+    !Array.isArray(eventSource.getSnapshot()?.entries)
+  )
+    throw Error("DSH 세션·이벤트·취소 계약을 확인할 수 없습니다.");
 }
 
 function outcome(source, after, id) {
@@ -42,6 +67,8 @@ function outcome(source, after, id) {
   for (let i = entries.length - 1; i >= 0; i--) {
     const { type, event } = entries[i];
     if (type !== "event") continue;
+    if (!Number.isSafeInteger(event?.seq))
+      throw Error("DSH 이벤트 순서를 확인할 수 없습니다.");
     if (event.seq <= after) break;
     if (
       [
@@ -63,9 +90,10 @@ function outcome(source, after, id) {
   for (const { type, data } of events.reverse()) {
     // A manual turn may start before the previous receipt/idle update arrives.
     if (completed && type === "turn/start")
-      return { matched, completed, followed: true };
+      return { matched, completed, followed: true, verdict: "invalid" };
     if (type === "turn/start") {
       if (turn !== undefined) throw Error("다른 턴이 시작되었습니다.");
+      if (data.turn == null) throw Error("DSH 턴 번호가 없습니다.");
       turn = data.turn;
     } else if (type === "assistant/message") {
       final = matched && !completed ? data : undefined;
@@ -93,7 +121,16 @@ function outcome(source, after, id) {
       completed = true;
     }
   }
-  return { matched, completed, none: completed && noFindings(final, turn) };
+  const verdict = completed ? finding(final, turn) || "invalid" : undefined;
+  return {
+    matched,
+    completed,
+    none: verdict === "none",
+    verdict,
+    hasFinal:
+      final?.message?.role === "assistant" &&
+      Array.isArray(final.message.content),
+  };
 }
 
 function check(session, inbox, id, hold) {
@@ -101,6 +138,13 @@ function check(session, inbox, id, hold) {
   if (s.openState !== "open" || s.removed || s.subagent)
     throw Error("열려 있는 기본 세션에서 실행하세요.");
   const q = inbox.getSnapshot();
+  if (
+    !Array.isArray(s.pendingSubmissions) ||
+    typeof s.running !== "boolean" ||
+    !q ||
+    ["next-turn", "next-step"].some((k) => q[k] != null && !Array.isArray(q[k]))
+  )
+    throw Error("DSH 대기열 상태를 확인할 수 없습니다.");
   if (
     s.pendingSubmissions.some((x) => x.requestId !== id) ||
     ["next-turn", "next-step"].some((k) =>
@@ -132,6 +176,7 @@ async function send(
   own,
   prepare,
   watch,
+  conditional,
 ) {
   const inbox = session.projections.faceOf("inbox");
   check(session, inbox);
@@ -145,9 +190,14 @@ async function send(
       if (r.reason === "failed") retire?.();
     },
   });
-  const id = submission.requestId;
+  const id = submission?.requestId;
   try {
-    if (!id) throw Error("요청 ID가 없습니다.");
+    if (
+      typeof id !== "string" ||
+      !id.trim() ||
+      typeof submission.abandon !== "function"
+    )
+      throw Error("DSH 요청 ID 또는 철회 계약을 확인할 수 없습니다.");
     if (prepare) {
       const allowed = await prepare(id, after);
       signal.throwIfAborted();
@@ -160,29 +210,26 @@ async function send(
         throw Error("저장 중 세션이 변경되었습니다. 기록을 확인하세요.");
     }
   } catch (e) {
-    submission.abandon();
+    submission?.abandon?.();
     throw e;
   }
   return new Promise((resolve, reject) => {
     let accepted = false,
       done = false;
     const cleanups = [];
-    function finish(error, none) {
+    function finish(error, none, verdict) {
       if (done) return;
       done = true;
       own(null);
       for (const dispose of cleanups) dispose();
       if (error) reject(error);
-      else resolve({ none });
+      else resolve({ none, verdict });
     }
     function observe() {
       if (done || !id) return;
       try {
-        const { matched, completed, followed, none } = outcome(
-          eventSource,
-          after,
-          id,
-        );
+        const { matched, completed, followed, none, verdict, hasFinal } =
+          outcome(eventSource, after, id);
         let foreign = !!followed;
         const idle = check(
           session,
@@ -210,8 +257,11 @@ async function send(
               }
             : null,
         );
-        if (completed && accepted && (idle || foreign))
-          finish(null, !foreign && none);
+        if (completed && accepted && (idle || foreign)) {
+          if (conditional && !foreign && !hasFinal)
+            finish(Error("DSH 최종 메시지 계약을 확인할 수 없습니다."));
+          else finish(null, !foreign && none, foreign ? "invalid" : verdict);
+        }
       } catch (error) {
         finish(error);
       }
@@ -230,7 +280,7 @@ async function send(
         .prompt([{ type: "text", text }], "queue", undefined, id)
         .then((result) => {
           if (done) return;
-          if (!result.ok) return finish(Error("메시지 전송 실패"));
+          if (result?.ok !== true) return finish(Error("메시지 전송 실패"));
           accepted = true;
           report("턴 종료 대기");
           observe();
@@ -292,8 +342,17 @@ export async function inspect(sessions, store, id) {
       return { ...record, result: "unknown" };
     try {
       const result = outcome(eventSource, state.after, state.requestId);
-      if (result.matched && result.completed)
-        return { ...record, result: "completed", none: result.none };
+      if (
+        result.matched &&
+        result.completed &&
+        (!state.current.group || result.hasFinal)
+      )
+        return {
+          ...record,
+          result: "completed",
+          none: result.none,
+          verdict: result.verdict,
+        };
     } catch {}
     return { ...record, result: "unknown" };
   } finally {
@@ -413,10 +472,10 @@ export function createQueue(sessions, store) {
       return true;
     }
     let tail = Promise.resolve();
-    function persist() {
+    function persist(verdict) {
       if (!handle || signal.aborted) return tail;
       const value = checkpoint(state);
-      tail = tail.then(() => handle.write("save", value));
+      tail = tail.then(() => handle.write("save", value, verdict));
       tail.catch((e) => {
         failure = e;
         controller.abort();
@@ -570,6 +629,7 @@ export function createQueue(sessions, store) {
     try {
       ref = sessions.retain(id, { source: "prompt-queue" });
       binding = await waitForSession(ref, signal);
+      requireHost(binding);
       if (binding.sessionId !== id) throw Error("세션 불일치");
       signal.throwIfAborted();
       if (record)
@@ -583,7 +643,10 @@ export function createQueue(sessions, store) {
           checkpoint(initial),
         );
         // Start stores the supplied checkpoint. A recovery only changes ownership.
-        if (record || state !== initial) await persist();
+        if (record || state !== initial)
+          await persist(
+            record?.result === "unknown" ? "confirmed" : record?.verdict,
+          );
         signal.throwIfAborted();
       }
       if (record)
@@ -593,7 +656,10 @@ export function createQueue(sessions, store) {
         binding.eventSource,
         binding.session.projections.faceOf("inbox"),
       ]) {
-        subscriptions.push(source.subscribe(() => watch.current?.()));
+        const unsubscribe = source.subscribe(() => watch.current?.());
+        if (typeof unsubscribe !== "function")
+          throw Error("DSH 구독 해제 계약을 확인할 수 없습니다.");
+        subscriptions.push(unsubscribe);
       }
       while (state.pending.length) {
         signal.throwIfAborted();
@@ -634,13 +700,14 @@ export function createQueue(sessions, store) {
               }
             : null,
           watch,
+          !!state.current.group,
         );
         publish();
         const submitted = await sent;
         signal.throwIfAborted();
         if (submitted === false) dispatch("return");
         else dispatch("completed", { none: submitted.none });
-        if (store) await persist();
+        if (store) await persist(submitted?.verdict);
       }
       signal.throwIfAborted();
       dispatch("end", { status: "완료" });
@@ -660,7 +727,19 @@ export function createQueue(sessions, store) {
       if (handle) {
         try {
           await tail;
-          if (discard && !detached) await handle.write("clear");
+          if (!detached) {
+            if (discard)
+              await handle.write(
+                "clear",
+                undefined,
+                state.cancelling
+                  ? "cancel"
+                  : signal.aborted
+                    ? "stop"
+                    : undefined,
+              );
+            else await handle.failed?.();
+          }
         } catch (e) {
           failure = e;
         } finally {

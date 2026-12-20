@@ -43,11 +43,12 @@ export function recoveryStore(post, locks = navigator.locks) {
         throw Error("기존 실행이 있습니다. PQ를 다시 열고 복구하세요.");
       let { generation, revision } = expected;
       let acknowledged = record?.state;
-      async function write(action, state) {
+      async function write(action, state, resultCode) {
         const fields = {
           session,
           owner,
           action,
+          ...(expected.summaries && resultCode ? { result: resultCode } : {}),
           expectedRun: record?.state?.runId,
           generation,
           revision,
@@ -106,7 +107,21 @@ export function recoveryStore(post, locks = navigator.locks) {
         if (action === "start" || action === "save") acknowledged = state;
       }
       await write(action, state);
-      return { write, release };
+      return {
+        write,
+        release,
+        failed: expected.summaries
+          ? () =>
+              post({
+                operation: "run",
+                action: "failed",
+                session,
+                owner,
+                generation,
+                revision,
+              })
+          : undefined,
+      };
     } catch (e) {
       release();
       throw e;

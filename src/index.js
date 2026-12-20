@@ -118,7 +118,7 @@ export function apply(ctx) {
             let data;
             try {
               data = JSON.parse(Buffer.concat(chunks).toString());
-              if (data?.operation !== "run") {
+              if (!["history", "run"].includes(data?.operation)) {
                 if (size > 2097152) return fail(413);
                 if (data?.operation !== "preferences") validate(data);
               }
@@ -129,7 +129,7 @@ export function apply(ctx) {
               const prefs = await preferences(dir, data, read);
               return prefs ? res.end(JSON.stringify(prefs)) : fail(400);
             }
-            if (data.operation === "run") {
+            if (["history", "run"].includes(data.operation)) {
               const { journal } = await import("./journal.js");
               records ??= journal(dir);
               const result = records.handle(data);

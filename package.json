@@ -1,6 +1,6 @@
 {
   "name": "@0disoft/dsh-prompt-queue",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Reusable prompt workflows for DeepSeek Harness",
   "type": "module",
   "license": "UNLICENSED",
@@ -19,6 +19,7 @@
     "src/library.js",
     "src/wire.js",
     "src/journal.js",
+    "src/history.js",
     "src/checkpoint.js",
     "dist/client.js",
     "cordis.patch.yml"
@@ -39,8 +40,8 @@
     "build": "node scripts/build.js",
     "test": "npm run build && node --test test/*.test.js",
     "benchmark:storage": "node scripts/storage-benchmark.mjs",
-    "benchmark": "node scripts/storage-benchmark.mjs && npm pack --silent && node scripts/smoke.mjs --benchmark && node --test test/queue.test.js test/recovery.test.js",
-    "smoke": "npm pack --silent && node scripts/smoke.mjs",
+    "benchmark": "node scripts/storage-benchmark.mjs && npm pack --silent && node scripts/hosts.mjs --benchmark && node --test test/queue.test.js test/recovery.test.js",
+    "smoke": "npm pack --silent && node scripts/hosts.mjs",
     "prepack": "npm run build"
   },
   "devDependencies": {

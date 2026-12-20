@@ -34,7 +34,11 @@ function fixture() {
   const requests = [];
   let released = 0;
   session.projections = { faceOf: () => inbox };
-  session.beginSubmission = () => ({ requestId: "r" + requests.length });
+  session.cancel = async () => ({ ok: false });
+  session.beginSubmission = () => ({
+    abandon() {},
+    requestId: "r" + requests.length,
+  });
   session.prompt = ([part], mode, signal, id) =>
     new Promise((resolve) => requests.push({ part, mode, id, resolve }));
   const queue = createQueue({
@@ -64,6 +68,7 @@ function fixture() {
   }
   return {
     queue,
+    eventSource,
     requests,
     push,
     session,
@@ -205,6 +210,10 @@ test("a live deep audit keeps all 15 messages when a shared source changes", asy
 async function completeTurn(f) {
   await tick();
   f.begin();
+  f.push("assistant/message", {
+    turn: f.requests.length,
+    message: { role: "assistant", content: [{ type: "text", text: "ok" }] },
+  });
   f.requests.at(-1).resolve({ ok: true });
   f.end();
   await tick();
@@ -617,4 +626,43 @@ test("record recent use only once after first accepted prompt", async () => {
   }
   await run;
   assert.equal(calls, 1);
+});
+
+for (const [name, breakHost] of [
+  ["cancel", (f) => delete f.session.cancel],
+  ["inbox", (f) => (f.session.projections.faceOf = () => null)],
+  [
+    "submission",
+    (f) => (f.session.beginSubmission = () => ({ requestId: "id" })),
+  ],
+  [
+    "RPC",
+    (f) =>
+      (f.session.beginSubmission = () => ({ requestId: "", abandon() {} })),
+  ],
+  ["pending", (f) => delete f.session.value.pendingSubmissions],
+  [
+    "sequence",
+    (f) => f.eventSource.value.entries.push({ type: "event", event: {} }),
+  ],
+])
+  test("missing DSH contract blocks initial prompt: " + name, async () => {
+    const f = fixture();
+    breakHost(f);
+    await f.queue.start("s", defaults[0]);
+    assert.match(f.queue.get("s").status, /DSH/);
+    assert.equal(f.requests.length, 0);
+    f.verify();
+  });
+test("missing final message on a conditional turn blocks subsequent submissions", async () => {
+  const f = fixture();
+  const run = f.queue.start("s", audit);
+  await tick();
+  f.requests[0].resolve({ ok: true });
+  f.begin();
+  f.end();
+  await run;
+  assert.match(f.queue.get("s").status, /최종 메시지/);
+  assert.equal(f.requests.length, 1);
+  f.verify();
 });

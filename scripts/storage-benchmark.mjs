@@ -47,7 +47,11 @@ try {
       eventSource.notify();
     };
     session.projections = { faceOf: () => inbox };
-    session.beginSubmission = () => ({ requestId: crypto.randomUUID() });
+    session.cancel = async () => ({ ok: false });
+    session.beginSubmission = () => ({
+      abandon() {},
+      requestId: crypto.randomUUID(),
+    });
     session.prompt = async (a, b, c, rpcId) => {
       const turn = ++n;
       setImmediate(() => {

@@ -13,7 +13,9 @@ import {
 } from "node:fs";
 import assert from "node:assert/strict";
 
-const dir = join(process.env.LOCALAPPDATA, "Programs", "DeepSeek Harness");
+const dir =
+  process.env.DSH_HOST_DIR ||
+  join(process.env.LOCALAPPDATA, "Programs", "DeepSeek Harness");
 const runner = join(dir, "DeepSeek Harness.exe");
 const args = [
   "--expose-internals",
@@ -36,6 +38,14 @@ let server,
   browser,
   output = "";
 try {
+  const version = execFileSync(runner, [...args, "--version"], {
+    ...options,
+    timeout: 30000,
+    encoding: "utf8",
+  }).trim();
+  console.log(process.env.PQ_HOST_ROLE ?? "baseline", "DSH", version);
+  if (process.env.PQ_HOST_ROLE !== "candidate")
+    assert.equal(version, JSON.parse(readFileSync("package.json")).engines.dsh);
   const tar = resolve(
     "0disoft-dsh-prompt-queue-" +
       JSON.parse(readFileSync("package.json")).version +
@@ -262,6 +272,16 @@ try {
     .waitFor();
   await click("편집");
   await click("미리보기");
+  await click("실행 요약");
+  const opt = page.getByLabel("실행 요약 보관");
+  await opt.waitFor();
+  assert.equal(await opt.isChecked(), false);
+  await opt.click();
+  await page
+    .locator(".pq-picker input[type=checkbox]:checked:enabled")
+    .waitFor();
+  await page.getByText("요약 새로고침", { exact: true }).waitFor();
+  await click("요약 닫기");
   await click("5턴 실행");
   await page
     .locator(".pq-run")
@@ -271,6 +291,12 @@ try {
     .locator(".pq-run")
     .getByText(/2\/5 · 완료/)
     .waitFor();
+  await click("실행 요약");
+  await page
+    .getByText(/정상 종료 · 완료 2\/5 · 사용자 생략 0 · 자동 생략 3/)
+    .click();
+  assert.equal(await page.getByText(/모델 미발견 보고/).count(), 2);
+  await click("요약 닫기");
   await page.locator(".pq-window input[type=number]").fill("2");
   await click("＋ 프롬프트");
   await page.locator(".pq-window textarea").last().fill("Reply OK again.");
@@ -448,6 +474,13 @@ try {
     await page.locator('[title="Prompt Queue"]').first().innerText(),
     "PQ 1/3",
   );
+  await click("실행 요약");
+  await page.locator(".pq-picker summary").first().waitFor();
+  page.once("dialog", (dialog) => dialog.accept());
+  await opt.click();
+  await page.getByText("저장된 요약이 없습니다.", { exact: true }).waitFor();
+  assert.equal(await opt.isChecked(), false);
+  await click("요약 닫기");
   console.log(
     "DSH web: verified concurrent draft comparison, merge, rejected admission and in-panel recovery, conditional stop after two turns, 21-turn preview, JSON transfer, composition, variables, recovery, review, insertion, ordering, edit, skip, resume, stop and current turn cancellation",
   );

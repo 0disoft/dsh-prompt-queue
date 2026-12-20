@@ -1,3 +1,4 @@
+import { History } from "./history.jsx";
 import { Restore } from "./restore.jsx";
 import { recoveryStore } from "./recovery.js";
 import { Controls } from "./controls.jsx";
@@ -139,6 +140,7 @@ function Composer({ sessionId, queue }) {
         <style>{styles}</style>
         <header>
           <strong>Prompt Queue</strong>
+          <History storage={storage} />
           <button disabled={saving} onClick={close}>
             닫기
           </button>
@@ -227,6 +229,12 @@ const styles = `
 `;
 export const inject = ["slots", "sessions"];
 export function apply(ctx) {
+  if (
+    typeof ctx.slots?.inject !== "function" ||
+    typeof ctx.slots?.register !== "function" ||
+    typeof ctx.sessions?.retain !== "function"
+  )
+    throw Error("DSH 입력 슬롯과 세션 계약이 필요합니다.");
   const queue = createQueue(ctx.sessions, recoveryStore(storage));
   ctx.effect(() => () => queue.dispose());
   ctx.slots.inject("conversation.input.right", () =>

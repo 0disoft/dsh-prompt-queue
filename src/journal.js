@@ -1,3 +1,4 @@
+import { history } from "./history.js";
 import { dictionary, restoreDictionary, applyDelta } from "./checkpoint.js";
 import { RUN_LIMIT, jsonBytes } from "./wire.js";
 import { DatabaseSync } from "node:sqlite";
@@ -59,7 +60,7 @@ export function journal(dir) {
     "PRAGMA busy_timeout=1500; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS runs(session TEXT PRIMARY KEY, generation INTEGER NOT NULL, revision INTEGER NOT NULL, owner TEXT, body TEXT)",
   );
   const read = db.prepare(
-    "SELECT generation,revision,owner,body FROM runs WHERE session=?",
+    "SELECT rowid AS slot,generation,revision,owner,body FROM runs WHERE session=?",
   );
   const init = db.prepare(
     "INSERT OR IGNORE INTO runs VALUES (?,0,0,NULL,NULL)",
@@ -70,111 +71,146 @@ export function journal(dir) {
   const update = db.prepare(
     "UPDATE runs SET revision=revision+1,body=?,owner=? WHERE session=? AND generation=? AND revision=? AND owner=?",
   );
+  const summaries = history(db);
+  function mutate({
+    session,
+    action,
+    generation,
+    revision,
+    owner,
+    state,
+    expectedRun,
+    encoding,
+  }) {
+    if (!string(session) || session.length > 512) return { error: 400 };
+    if (action === "read") {
+      const row = read.get(session);
+      if (!row) return { patches: 1, generation: 0, revision: 0, state: null };
+      const state = unpack(row.body);
+      if (state !== null && !valid(state)) throw Error("Invalid queue record");
+      return {
+        patches: 1,
+        generation: row.generation,
+        revision: row.revision,
+        state,
+      };
+    }
+    if (
+      !string(owner) ||
+      !Number.isSafeInteger(generation) ||
+      !Number.isSafeInteger(revision)
+    )
+      return { error: 400 };
+    if (encoding !== undefined) {
+      try {
+        if (encoding === "dictionary" && action === "start") {
+          state = restoreDictionary(state);
+        } else if (encoding === "delta" && action === "save") {
+          const row = read.get(session);
+          if (
+            !row?.body ||
+            row.owner !== owner ||
+            row.generation !== generation ||
+            row.revision !== revision
+          )
+            return { error: 409 };
+          state = applyDelta(unpack(row.body), state);
+        } else return { error: 400 };
+        if (!valid(state)) return { error: 400 };
+        const chars = state.pending.reduce(
+          (sum, item) => sum + item.text.length,
+          state.current?.text.length ?? 0,
+        );
+        if (chars > RUN_LIMIT || jsonBytes(state) > RUN_LIMIT)
+          return { error: 413 };
+      } catch {
+        return { error: 400 };
+      }
+    }
+    let result;
+    if (action === "failed") {
+      const row = read.get(session);
+      if (
+        !row?.body ||
+        row.owner !== owner ||
+        row.generation !== generation ||
+        row.revision !== revision
+      )
+        return { error: 409 };
+      return { generation, revision };
+    }
+    if (action === "recover" || action === "discard") {
+      // Capture the very same revision that the user inspected.
+      const row = read.get(session);
+      if (
+        !row?.body ||
+        row.generation !== generation ||
+        row.revision !== revision ||
+        JSON.parse(row.body).runId !== expectedRun
+      )
+        return { error: 409 };
+      result = claim.run(
+        action === "discard" ? null : owner,
+        action === "discard" ? null : row.body,
+        session,
+        generation,
+        revision,
+        0,
+      );
+      generation++;
+    } else if (action === "start") {
+      if (!valid(state)) return { error: 400 };
+      init.run(session);
+      result = claim.run(owner, pack(state), session, generation, revision, 1);
+      generation++;
+    } else if (action === "save" || action === "clear") {
+      if (action === "save" && !valid(state)) return { error: 400 };
+      result = update.run(
+        action === "save" ? pack(state) : null,
+        action === "save" ? owner : null,
+        session,
+        generation,
+        revision,
+        owner,
+      );
+    } else return { error: 400 };
+    return result.changes === 1
+      ? { generation, revision: revision + 1 }
+      : { error: 409 };
+  }
   return {
     close: () => db.close(),
-    handle({
-      session,
-      action,
-      generation,
-      revision,
-      owner,
-      state,
-      expectedRun,
-      encoding,
-    }) {
-      if (!string(session) || session.length > 512) return { error: 400 };
-      if (action === "read") {
-        const row = read.get(session);
-        if (!row)
-          return { patches: 1, generation: 0, revision: 0, state: null };
-        const state = unpack(row.body);
-        if (state !== null && !valid(state))
-          throw Error("Invalid queue record");
-        return {
-          patches: 1,
-          generation: row.generation,
-          revision: row.revision,
-          state,
-        };
+    handle(message) {
+      const { action, session, operation } = message;
+      if (action === "read" && operation !== "history") {
+        const record = mutate(message);
+        return summaries.enabled() ? { ...record, summaries: true } : record;
       }
-      if (
-        !string(owner) ||
-        !Number.isSafeInteger(generation) ||
-        !Number.isSafeInteger(revision)
-      )
-        return { error: 400 };
-      if (encoding !== undefined) {
-        try {
-          if (encoding === "dictionary" && action === "start") {
-            state = restoreDictionary(state);
-          } else if (encoding === "delta" && action === "save") {
-            const row = read.get(session);
-            if (
-              !row?.body ||
-              row.owner !== owner ||
-              row.generation !== generation ||
-              row.revision !== revision
-            )
-              return { error: 409 };
-            state = applyDelta(unpack(row.body), state);
-          } else return { error: 400 };
-          if (!valid(state)) return { error: 400 };
-          const chars = state.pending.reduce(
-            (sum, item) => sum + item.text.length,
-            state.current?.text.length ?? 0,
-          );
-          if (chars > RUN_LIMIT || jsonBytes(state) > RUN_LIMIT)
-            return { error: 413 };
-        } catch {
-          return { error: 400 };
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        let response;
+        if (operation === "history") response = summaries.settings(action);
+        else {
+          const track = summaries.enabled() && string(session);
+          const before = track ? read.get(session) : null;
+          response = mutate(message);
+          if (track && !response.error) {
+            const after = read.get(session);
+            summaries.record(
+              after.slot,
+              action,
+              before?.body ? unpack(before.body) : null,
+              after.body ? unpack(after.body) : null,
+              message.result,
+            );
+          }
         }
+        db.exec(response.error ? "ROLLBACK" : "COMMIT");
+        return response;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
       }
-      let result;
-      if (action === "recover" || action === "discard") {
-        // Capture the very same revision that the user inspected.
-        const row = read.get(session);
-        if (
-          !row?.body ||
-          row.generation !== generation ||
-          row.revision !== revision ||
-          JSON.parse(row.body).runId !== expectedRun
-        )
-          return { error: 409 };
-        result = claim.run(
-          action === "discard" ? null : owner,
-          action === "discard" ? null : row.body,
-          session,
-          generation,
-          revision,
-          0,
-        );
-        generation++;
-      } else if (action === "start") {
-        if (!valid(state)) return { error: 400 };
-        init.run(session);
-        result = claim.run(
-          owner,
-          pack(state),
-          session,
-          generation,
-          revision,
-          1,
-        );
-        generation++;
-      } else if (action === "save" || action === "clear") {
-        if (action === "save" && !valid(state)) return { error: 400 };
-        result = update.run(
-          action === "save" ? pack(state) : null,
-          action === "save" ? owner : null,
-          session,
-          generation,
-          revision,
-          owner,
-        );
-      } else return { error: 400 };
-      return result.changes === 1
-        ? { generation, revision: revision + 1 }
-        : { error: 409 };
     },
   };
 }
