@@ -1,5 +1,5 @@
 import { compilePlan } from "./presets.js";
-import { validate, resolvePreset } from "./library.js";
+import { identify, validate, resolvePreset } from "./library.js";
 
 export const limit = 2 * 1024 * 1024;
 const format = "dsh-prompt-queue";
@@ -31,12 +31,28 @@ function shape(data) {
     );
   for (const x of data.library) fields(x, ["id", "title", "text"]);
   for (const p of data.list) {
-    fields(p, ["id", "name", "rows"]);
+    fields(p, ["id", "name", "rows", "gates"]);
     if (!Array.isArray(p.rows)) throw Error("목록의 행을 확인하세요.");
     for (const r of p.rows)
-      fields(r, ["ref", "text", "repeat", "enabled", "variables", "earlyStop"]);
+      fields(r, [
+        "rowId",
+        "ref",
+        "text",
+        "repeat",
+        "enabled",
+        "variables",
+        "earlyStop",
+      ]);
   }
-  for (const p of data.combos) fields(p, ["id", "name", "parts"]);
+  for (const p of data.combos)
+    fields(p, ["id", "name", "parts", "partIds", "gates"]);
+  for (const p of [...data.list, ...data.combos]) {
+    if (p.gates !== undefined) {
+      if (!Array.isArray(p.gates)) throw Error("검토 지점을 확인하세요.");
+      for (const gate of p.gates)
+        fields(gate, ["name", "rowId", "partId", "iteration", "partEnd"]);
+    }
+  }
   const doc = {
     schema: 2,
     revision: "",
@@ -45,7 +61,7 @@ function shape(data) {
     combos: data.combos,
   };
   validate(doc);
-  return doc;
+  return identify(doc);
 }
 function checkPlans(doc, session) {
   // Bound repeated references before rendering an import preview.
@@ -80,6 +96,14 @@ export function encode(doc, selected, session) {
   );
   const ids = new Map(list.map((p, i) => [p.id, "p" + i]));
   const links = new Map(sources.map((x, i) => [x.id, "s" + i]));
+  const gates = (p) =>
+    p.gates?.map(({ name, rowId, partId, iteration, partEnd }) => ({
+      name,
+      rowId,
+      partId,
+      partEnd,
+      iteration,
+    }));
   const data = {
     format,
     version: 1,
@@ -91,8 +115,10 @@ export function encode(doc, selected, session) {
     list: list.map((p) => ({
       id: ids.get(p.id),
       name: p.name,
+      gates: gates(p),
       rows: p.rows.map(
-        ({ ref, text, repeat, enabled, variables, earlyStop }) => ({
+        ({ rowId, ref, text, repeat, enabled, variables, earlyStop }) => ({
+          rowId,
           ...(ref === undefined ? { text } : { ref: links.get(ref) }),
           repeat,
           enabled,
@@ -104,6 +130,8 @@ export function encode(doc, selected, session) {
     combos: combos.map((p, i) => ({
       id: "c" + i,
       name: p.name,
+      gates: gates(p),
+      partIds: p.partIds,
       parts: p.parts.map((id) => ids.get(id)),
     })),
   };
@@ -147,6 +175,7 @@ export function prepareImport(doc, text, session) {
   const list = incoming.list.map((p) => ({
     id: ids.get(p.id),
     name: rename(p.name),
+    gates: p.gates,
     rows: p.rows.map((row) =>
       row.ref ? { ...row, ref: links.get(row.ref) } : row,
     ),
@@ -154,6 +183,8 @@ export function prepareImport(doc, text, session) {
   const combos = incoming.combos.map((p) => ({
     id: crypto.randomUUID(),
     name: rename(p.name),
+    gates: p.gates,
+    partIds: p.partIds,
     parts: p.parts.map((id) => ids.get(id)),
   }));
   const merged = {

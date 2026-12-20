@@ -1,3 +1,5 @@
+import { Gates } from "./gates.jsx";
+import { summary } from "./progress.js";
 import { Conflicts } from "./conflicts.jsx";
 import { compare } from "./merge.js";
 import { Parts, Transfer, ImportReview } from "./workflows.jsx";
@@ -5,7 +7,7 @@ import { useState, useRef } from "react";
 import { move, removeSource, resolvePreset, validate } from "./library.js";
 import { compilePlan, turnCount } from "./presets.js";
 
-const blank = () => ({ text: "", repeat: 1 });
+const blank = () => ({ rowId: crypto.randomUUID(), text: "", repeat: 1 });
 const replace = (rows, i, row) => rows.map((old, j) => (j === i ? row : old));
 const label = (x) => x.title + " · " + x.text.slice(0, 28);
 function SourceOptions({ library, exclude }) {
@@ -96,6 +98,7 @@ function Row({ row, i, rows, setRows, library, editSource, promote }) {
   }
   function link(ref) {
     const props = {
+      rowId: row.rowId,
       earlyStop: row.earlyStop,
       variables: row.variables,
       repeat: row.repeat,
@@ -167,7 +170,14 @@ function Row({ row, i, rows, setRows, library, editSource, promote }) {
           ))}
           <button
             disabled={rows.length >= 100}
-            onClick={() => setRows(rows.toSpliced(i + 1, 0, { ...row }))}
+            onClick={() =>
+              setRows(
+                rows.toSpliced(i + 1, 0, {
+                  ...row,
+                  rowId: crypto.randomUUID(),
+                }),
+              )
+            }
           >
             행 복제
           </button>
@@ -230,10 +240,11 @@ export function Editor({
   const [diff, setDiff] = useState(null);
   const [id, setId] = useState(doc.list[0].id);
   const [sourceId, editSource] = useState(null);
-  const [reviews, setReviews] = useState([]);
+  const [reviews, setReviews] = useState();
   function toggleReview(i) {
-    setReviews((indices) =>
-      indices.includes(i) ? indices.filter((x) => x !== i) : [...indices, i],
+    const indices = items.flatMap((item, j) => (item.review ? [j] : []));
+    setReviews(
+      indices.includes(i) ? indices.filter((j) => j !== i) : [...indices, i],
     );
   }
   const [preview, show] = useState(null);
@@ -282,12 +293,12 @@ export function Editor({
     setDoc(next);
     say("");
     show(null);
-    setReviews([]);
+    setReviews(undefined);
   }
   function select(id) {
     setId(id);
     show(null);
-    setReviews([]);
+    setReviews(undefined);
     editSource(null);
     say("");
   }
@@ -305,12 +316,19 @@ export function Editor({
     while (all.some((p) => p.name === name)) name += " 사본";
     const content = useParts
       ? {
+          partIds: copy ? preset.partIds : [crypto.randomUUID()],
           parts: copy
             ? preset.parts
             : [preset.rows ? preset.id : doc.list[0].id],
         }
       : { rows: copy ? preset.rows : [blank()] };
-    update({ ...doc, [field]: [...doc[field], { id, name, ...content }] });
+    update({
+      ...doc,
+      [field]: [
+        ...doc[field],
+        { id, name, gates: copy ? preset.gates : undefined, ...content },
+      ],
+    });
     select(id);
   }
   function promote(i) {
@@ -414,6 +432,8 @@ export function Editor({
                   onChange={(e) =>
                     show(
                       replace(preview, i, {
+                        ...preview[i],
+                        group: undefined,
                         text: e.target.value,
                         origin,
                         detached: !!(group || detached),
@@ -425,10 +445,11 @@ export function Editor({
                   <label>
                     <input
                       type="checkbox"
-                      checked={reviews.includes(i)}
+                      checked={!!(items[i] ?? preview[i]).review}
+                      disabled={!!error}
                       onChange={() => toggleReview(i)}
                     />{" "}
-                    {i + 1}턴 후 검토
+                    {i + 1}턴 후 검토 {preview[i].reviewName}
                   </label>
                 )}
               </section>
@@ -493,8 +514,15 @@ export function Editor({
               value={preset.name}
               onChange={(e) => change({ name: e.target.value })}
             />
+            <Gates
+              preset={preset}
+              library={library}
+              list={listMap}
+              change={change}
+            />
             {preset.parts ? (
               <Parts
+                partIds={preset.partIds}
                 parts={preset.parts}
                 list={doc.list}
                 count={count}
@@ -541,11 +569,22 @@ export function Editor({
           <label>
             <input
               type="checkbox"
-              checked={reviews.includes(0)}
+              checked={items[0].review}
               onChange={() => toggleReview(0)}
             />{" "}
-            첫 턴 후 검토 · 미리보기에서 추가 지정
+            이번 실행만 첫 턴 후 검토
           </label>
+        )}
+        {!sourceId && items.length > 0 && (
+          <small
+            style={{
+              whiteSpace: "nowrap",
+              overflowX: "auto",
+              maxWidth: "100%",
+            }}
+          >
+            {summary(items)}
+          </small>
         )}
         <small role="status">
           {error ||
@@ -568,8 +607,7 @@ export function Editor({
                 disabled={busy || (!preview && !!error)}
                 onClick={() => {
                   say("");
-                  if (preview)
-                    setReviews((indices) => indices.filter((i) => i === 0));
+                  if (preview) setReviews(undefined);
                   show(preview ? null : plan.items);
                 }}
               >
@@ -580,7 +618,7 @@ export function Editor({
                 disabled={busy || active || !!error}
                 onClick={() => {
                   start(plan);
-                  setReviews([]);
+                  setReviews(undefined);
                   if (preview) show(null);
                 }}
               >

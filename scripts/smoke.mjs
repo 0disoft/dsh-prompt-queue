@@ -163,6 +163,31 @@ try {
   await measurePreview(15);
   await click("공원 산책 안내와 대안 · 21");
   await measurePreview(21);
+  await click("＋ 검토 지점");
+  await page.getByLabel("1번 검토 이름").fill("초안 뒤");
+  await click("＋ 검토 지점");
+  await page.getByLabel("2번 검토 이름").fill("안내문 목록 끝");
+  await page
+    .getByLabel("2번 검토 대상")
+    .selectOption({ label: "6턴 · 1. 공원 산책 안내 목록 끝" });
+  const gateSummary = "최대 21턴 · 검토 1턴 후 초안 뒤, 6턴 후 안내문 목록 끝";
+  await page.getByText(gateSummary, { exact: true }).waitFor();
+  await click("저장");
+  await page.getByText("DSH 프로필에 저장했습니다.").waitFor();
+  await page.reload();
+  await page
+    .locator('[title="Prompt Queue"]')
+    .first()
+    .click({ timeout: 20000 });
+  await click("공원 산책 안내와 대안 · 21");
+  await page.getByText(gateSummary, { exact: true }).waitFor();
+  await click("미리보기");
+  await page.getByLabel("6턴 후 검토 안내문 목록 끝", { exact: true }).uncheck();
+  await page
+    .getByText("최대 21턴 · 검토 1턴 후 초안 뒤", { exact: true })
+    .waitFor();
+  await click("편집");
+  await page.getByText(gateSummary, { exact: true }).waitFor();
   await click("미리보기");
   const steps = page.locator(".pq-window textarea");
   assert.equal(await steps.count(), 21);

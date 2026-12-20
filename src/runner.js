@@ -436,6 +436,7 @@ export function createQueue(sessions, store) {
         total,
         skipped,
         autoSkipped,
+        waitingReview: state.waitingReview,
         pending: [...pending],
         current,
         reason,

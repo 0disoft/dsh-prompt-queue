@@ -56,10 +56,29 @@ export function initial(legacy = { revision: "initial", list: [] }) {
 }
 
 // Missing means an older profile. An empty array means the user removed them.
+// Deterministic IDs keep two tabs reading the same legacy revision in sync.
+// Newly inserted rows and occurrences always receive a fresh UUID.
+export function identify(doc) {
+  return {
+    ...doc,
+    list: doc.list.map((p) => ({
+      ...p,
+      rows: p.rows.map((row, i) => ({
+        ...row,
+        rowId: row.rowId === undefined ? "r" + i : row.rowId,
+      })),
+    })),
+    combos: doc.combos.map((p) => ({
+      ...p,
+      partIds:
+        p.partIds === undefined ? p.parts.map((_, i) => "p" + i) : p.partIds,
+    })),
+  };
+}
 export function withCombinations(doc) {
   if (doc.combos !== undefined) {
     validate(doc);
-    return doc;
+    return identify(doc);
   }
   const combos = [];
   const list = new Map(doc.list.map((p) => [p.id, p]));
@@ -85,7 +104,50 @@ export function withCombinations(doc) {
   }
   const result = { ...doc, combos };
   validate(result);
-  return result;
+  return identify(result);
+}
+
+function reviewed(preset, rows) {
+  const gates = preset.gates === undefined ? [] : preset.gates;
+  if (!Array.isArray(gates) || gates.length > 100)
+    throw Error("검토 지점은 최대 100개입니다.");
+  for (const gate of gates) {
+    required(gate.name);
+    if (gate.name.length > 80) throw Error("검토 이름은 80자까지 입력하세요.");
+    if (preset.parts) required(gate.partId);
+    let row;
+    if (gate.partEnd === true) {
+      if (
+        !preset.parts ||
+        gate.rowId !== undefined ||
+        gate.iteration !== undefined
+      )
+        throw Error("목록 끝 검토 대상을 확인하세요.");
+      row = rows.findLast((r) => r.partId === gate.partId);
+    } else {
+      if (gate.partEnd !== undefined) throw Error("검토 위치를 확인하세요.");
+      required(gate.rowId);
+      row = rows.find(
+        (r) => r.rowId === gate.rowId && r.partId === gate.partId,
+      );
+    }
+    const iteration =
+      gate.iteration === undefined ? row?.repeat : gate.iteration;
+    if (
+      !row ||
+      !Number.isInteger(iteration) ||
+      iteration < 1 ||
+      iteration > row.repeat
+    )
+      throw Error("검토 지점 «" + gate.name + "»의 대상을 다시 지정하세요.");
+    row.reviews = {
+      ...row.reviews,
+      [iteration]: [row.reviews?.[iteration], gate.name]
+        .filter(Boolean)
+        .join(" · "),
+    };
+  }
+  return { name: preset.name, rows };
 }
 
 export function resolvePreset(preset, library, list) {
@@ -97,6 +159,14 @@ export function resolvePreset(preset, library, list) {
       preset.parts.length > 100
     )
       throw Error("조합에는 1~100개 목록이 필요합니다.");
+    if (preset.partIds !== undefined) {
+      if (
+        !Array.isArray(preset.partIds) ||
+        preset.partIds.length !== preset.parts.length
+      )
+        throw Error("조합 연결 ID를 확인하세요.");
+      unique(preset.partIds);
+    }
     const rows = [];
     for (const [part, id] of preset.parts.entries()) {
       const child = list?.get(id);
@@ -106,15 +176,17 @@ export function resolvePreset(preset, library, list) {
         ...resolvePreset(child, library).rows.map((row) => ({
           ...row,
           part: part + 1,
+          partId: preset.partIds?.[part],
         })),
       );
       if (rows.length > 100) throw Error("최대 100턴까지 실행할 수 있습니다.");
     }
-    return { name: preset.name, rows };
+    return reviewed(preset, rows);
   }
   if (!Array.isArray(preset.rows) || preset.rows.length > 100)
     throw Error("최대 100행까지 추가할 수 있습니다.");
   const rows = [];
+  unique(preset.rows.filter((r) => r.rowId !== undefined).map((r) => r.rowId));
   for (const [index, row] of preset.rows.entries()) {
     const { repeat, enabled = true } = row;
     if (
@@ -138,6 +210,11 @@ export function resolvePreset(preset, library, list) {
     if (enabled)
       rows.push({
         rowNumber: index + 1,
+        rowId: row.rowId,
+        task: Object.freeze({
+          list: preset.name,
+          title: library.get(row.ref)?.title ?? index + 1 + "행",
+        }),
         text,
         repeat,
         ...(row.variables ? { step: index + 1 } : {}),
@@ -145,7 +222,7 @@ export function resolvePreset(preset, library, list) {
       });
   }
   if (!rows.length) throw Error("한 행 이상 사용하세요.");
-  return { name: preset.name, rows };
+  return reviewed(preset, rows);
 }
 
 export function validate(doc) {

@@ -1,3 +1,4 @@
+import { taskLabel, nextReview } from "./progress.js";
 import { memo, useCallback, useState } from "react";
 
 export function Controls({ run, queue, sessionId: id }) {
@@ -51,6 +52,11 @@ export function Controls({ run, queue, sessionId: id }) {
       </div>
       {active && (
         <>
+          <small>
+            {current && taskLabel(current)}{" "}
+            {run.waitingReview && "검토 중 · " + run.waitingReview}
+          </small>
+          <small>{nextReview(current, pending)}</small>
           {current && (
             <details>
               <summary>현재 턴 · {current.text.slice(0, 48)}</summary>
@@ -151,6 +157,7 @@ const Pending = memo(function Pending({ item, i, lastIndex, id, queue, edit }) {
       <details>
         <summary>
           {i + 1}. {item.detached ? "[조건부 반복 제외] " : ""}
+          {taskLabel(item)} {item.review && item.reviewName} ·{" "}
           {item.text.slice(0, 60)}
         </summary>
         <p>{item.text}</p>

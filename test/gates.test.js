@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  initial,
+  resolvePreset,
+  validate,
+  withCombinations,
+  move,
+} from "../src/library.js";
+import { compilePlan } from "../src/presets.js";
+import { prepareImport, encode } from "../src/transfer.js";
+import { summary, taskLabel, nextReview } from "../src/progress.js";
+import { initialState, transition } from "../src/state.js";
+function plan(doc, preset = doc.combos[0]) {
+  return compilePlan(
+    resolvePreset(
+      preset,
+      new Map(doc.library.map((x) => [x.id, x])),
+      new Map(doc.list.map((x) => [x.id, x])),
+    ),
+  );
+}
+test("legacy identities are stable without imposing new approvals", () => {
+  const old = initial();
+  for (const list of old.list) for (const row of list.rows) delete row.rowId;
+  for (const p of old.combos) delete p.partIds;
+  const doc = withCombinations(old);
+  assert.deepEqual(doc, withCombinations(structuredClone(old)));
+  assert.equal(summary(plan(doc).items), "최대 21턴 · 검토 없음");
+});
+test("list and occurrence gates survive reorder, duplicate parts, selected export and import", () => {
+  const doc = initial(),
+    c = doc.combos[0],
+    p = doc.list[0];
+  c.parts[1] = p.id;
+  p.gates = [{ name: "목록", rowId: p.rows[0].rowId }];
+  c.gates = [{ name: "조합", partId: c.partIds[1], rowId: p.rows[0].rowId }];
+  assert.equal(
+    summary(plan(doc).items),
+    "최대 12턴 · 검토 1턴 후 목록, 7턴 후 목록 · 조합",
+  );
+  p.rows = move(p.rows, 0, 1);
+  c.parts = move(c.parts, 1, -1);
+  c.partIds = move(c.partIds, 1, -1);
+  const copy = prepareImport(initial(), encode(doc, c.id));
+  assert.equal(
+    summary(plan(copy.merged, copy.combos[0]).items),
+    "최대 12턴 · 검토 2턴 후 목록 · 조합, 8턴 후 목록",
+  );
+  const snapshot = plan(doc);
+  assert.equal(
+    compilePlan(snapshot, { reviews: [] }).items.some((i) => i.review),
+    false,
+  );
+  assert.ok(snapshot.items[1].review);
+  p.rows[1].enabled = false;
+  assert.throws(() => plan(doc), /다시 지정/);
+  assert.throws(() => validate(doc), /다시 지정/);
+  p.rows[1].enabled = true;
+  c.partIds[0] = "replacement";
+  assert.throws(() => plan(doc), /다시 지정/);
+});
+test("early stop preserves a named review and frozen task provenance", () => {
+  const doc = initial(),
+    deep = doc.list[3],
+    row = deep.rows[0];
+  row.earlyStop = true;
+  deep.gates = [{ name: "제목 점검", rowId: row.rowId }];
+  const { name, items } = plan(doc, deep);
+  deep.name = "changed";
+  doc.library.find((x) => x.id === row.ref).title = "changed";
+  assert.match(taskLabel(items[2]), /표현 대안 모으기.*제목 3회차/);
+  assert.match(nextReview(null, items), /제목 점검.*5회차/);
+  let s = initialState({ name, pending: items, runId: "x" });
+  for (let i = 0; i < 3; i++) {
+    s = transition(s, { type: "reserve" });
+    s = transition(s, { type: "completed", none: true });
+  }
+  assert.equal(s.autoSkipped, 2);
+  assert.equal(s.reason, "검토 대기");
+  assert.equal(s.waitingReview, "제목 점검");
+  row.repeat = 3;
+  assert.equal(plan(doc, deep).items[2].review, true);
+  deep.gates[0].iteration = 4;
+  assert.throws(() => validate(doc), /다시 지정/);
+  deep.rows.shift();
+  assert.throws(() => validate(doc), /다시 지정/);
+});
+test("part end follows appended rows but cannot jump to a replacement occurrence", () => {
+  const doc = initial(),
+    c = doc.combos[0];
+  c.gates = [{ name: "안내문 목록 끝", partId: c.partIds[0], partEnd: true }];
+  doc.list[0].rows.push({ text: "extra", repeat: 1, rowId: "extra" });
+  const copy = prepareImport(initial(), encode(doc, c.id));
+  assert.equal(
+    summary(plan(copy.merged, copy.combos[0]).items),
+    "최대 22턴 · 검토 7턴 후 안내문 목록 끝",
+  );
+  doc.list[0].rows.at(-1).enabled = false;
+  assert.equal(
+    summary(plan(doc).items),
+    "최대 21턴 · 검토 6턴 후 안내문 목록 끝",
+  );
+  c.partIds[0] = "replacement";
+  assert.throws(() => validate(doc), /다시 지정/);
+});

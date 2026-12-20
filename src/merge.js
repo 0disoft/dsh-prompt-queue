@@ -1,8 +1,7 @@
 import { validate } from "./library.js";
 import { encode, prepareImport } from "./transfer.js";
 
-// Rows have positional identity only. Resolve the whole containing list when
-// both editors changed it, instead of guessing which repeated row was moved.
+// Resolve rows and their review targets as one unit during concurrent edits.
 const kinds = ["library", "list", "combos"];
 function equal(a, b) {
   if (a === b) return true;

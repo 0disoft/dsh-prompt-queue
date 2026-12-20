@@ -88,6 +88,10 @@ function* render(plan) {
         constant ?? template.replaceAll("{{repeat_index}}", String(i)) + suffix;
       yield {
         text: body,
+        ...(row.task ? { task: row.task } : {}),
+        ...(row.reviews?.[i]
+          ? { review: true, reviewName: row.reviews[i] }
+          : {}),
         origin: Object.freeze({
           part: row.part ?? 1,
           row: row.rowNumber ?? index + 1,

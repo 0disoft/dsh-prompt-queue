@@ -1,3 +1,4 @@
+import { taskLabel, nextReview } from "./progress.js";
 import { useState } from "react";
 
 export function Restore({ record, queue, id, refresh, setSaving }) {
@@ -41,9 +42,11 @@ export function Restore({ record, queue, id, refresh, setSaving }) {
       <p>
         완료 {completed}/{total} · 건너뜀 {skipped} · 대기 {pending.length}
       </p>
+      {state.waitingReview && <p>검토 대기 · {state.waitingReview}</p>}
+      <p>{nextReview(current, pending)}</p>
       {current && (
         <details open>
-          <summary>직전 요청</summary>
+          <summary>직전 요청 · {taskLabel(current)}</summary>
           <p style={{ whiteSpace: "pre-wrap" }}>{current.text}</p>
         </details>
       )}
@@ -64,7 +67,9 @@ export function Restore({ record, queue, id, refresh, setSaving }) {
         <summary>남은 메시지 {pending.length}개</summary>
         <ol>
           {pending.map((row) => (
-            <li key={row.key}>{row.text}</li>
+            <li key={row.key}>
+              {taskLabel(row)} {row.review && row.reviewName} · {row.text}
+            </li>
           ))}
         </ol>
       </details>

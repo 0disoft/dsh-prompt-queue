@@ -1,3 +1,4 @@
+import { initial, resolvePreset, withCombinations } from "../src/library.js";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -631,4 +632,51 @@ test("hosts without patch support receive full checkpoints", async () => {
     assert.equal(msg.encoding, undefined);
     assert.deepEqual(msg.state.pending, state.pending);
   }
+});
+test("saved full cycle waits for approval before turns 2 and 7, including after restart", async (t) => {
+  const doc = initial(),
+    combo = doc.combos[0];
+  const partId = combo.partIds[0];
+  combo.gates = [
+    { name: "초안 뒤", partId, rowId: doc.list[0].rows[0].rowId },
+    { name: "안내문 목록 끝", partId, partEnd: true },
+  ];
+  const saved = withCombinations(JSON.parse(JSON.stringify(doc)));
+  const plan = resolvePreset(
+    saved.combos[0],
+    new Map(saved.library.map((x) => [x.id, x])),
+    new Map(saved.list.map((x) => [x.id, x])),
+  );
+  const db = setup(t),
+    h = host();
+  let q = createQueue(h.sessions, db.store()),
+    done = q.start("s", plan);
+  await tick();
+  for (let i = 1; i <= 6; i++) {
+    assert.equal(h.requests.length, i);
+    h.begin();
+    h.end();
+    await tick();
+    if (i !== 1 && i !== 6) continue;
+    const name = i === 1 ? "초안 뒤" : "안내문 목록 끝";
+    assert.equal(q.get("s").waitingReview, name);
+    assert.equal(h.requests.length, i);
+    q.dispose();
+    await done;
+    db.reopen();
+    q = createQueue(h.sessions, db.store());
+    const record = await q.inspect("s");
+    assert.equal(record.state.waitingReview, name);
+    done = q.recover("s", record);
+    await tick();
+    assert.equal(q.get("s").reason, "검토 대기");
+    assert.equal(q.get("s").waitingReview, name);
+    assert.equal(h.requests.length, i);
+    q.resume("s");
+    await tick();
+    assert.equal(h.requests.length, i + 1);
+  }
+  assert.equal(q.get("s").current.task.title, "제목");
+  q.stop("s");
+  await done;
 });

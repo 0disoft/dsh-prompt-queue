@@ -3,7 +3,7 @@ import { move, resolvePreset } from "./library.js";
 import { compilePlan } from "./presets.js";
 import { encode, prepareImport, limit } from "./transfer.js";
 
-export function Parts({ parts, list, change, count }) {
+export function Parts({ parts, partIds, list, change, count }) {
   return (
     <>
       <p>연결된 목록의 최신 저장 또는 편집 내용을 순서대로 실행합니다.</p>
@@ -13,7 +13,12 @@ export function Parts({ parts, list, change, count }) {
             <select
               aria-label={i + 1 + "번째 목록"}
               value={id}
-              onChange={(e) => change({ parts: parts.with(i, e.target.value) })}
+              onChange={(e) =>
+                change({
+                  partIds: partIds.with(i, crypto.randomUUID()),
+                  parts: parts.with(i, e.target.value),
+                })
+              }
             >
               {list.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -24,20 +29,35 @@ export function Parts({ parts, list, change, count }) {
             <button
               aria-label={i + 1 + "번째 목록 위로"}
               disabled={!i}
-              onClick={() => change({ parts: move(parts, i, -1) })}
+              onClick={() =>
+                change({
+                  partIds: move(partIds, i, -1),
+                  parts: move(parts, i, -1),
+                })
+              }
             >
               ↑
             </button>
             <button
               aria-label={i + 1 + "번째 목록 아래로"}
               disabled={i === parts.length - 1}
-              onClick={() => change({ parts: move(parts, i, 1) })}
+              onClick={() =>
+                change({
+                  partIds: move(partIds, i, 1),
+                  parts: move(parts, i, 1),
+                })
+              }
             >
               ↓
             </button>
             <button
               disabled={parts.length === 1}
-              onClick={() => change({ parts: parts.toSpliced(i, 1) })}
+              onClick={() =>
+                change({
+                  partIds: partIds.toSpliced(i, 1),
+                  parts: parts.toSpliced(i, 1),
+                })
+              }
             >
               제거
             </button>
@@ -46,7 +66,12 @@ export function Parts({ parts, list, change, count }) {
       ))}
       <button
         disabled={parts.length >= 100}
-        onClick={() => change({ parts: [...parts, list[0].id] })}
+        onClick={() =>
+          change({
+            partIds: [...partIds, crypto.randomUUID()],
+            parts: [...parts, list[0].id],
+          })
+        }
       >
         ＋ 목록 연결
       </button>

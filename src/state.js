@@ -3,6 +3,7 @@
 export function initialState({ name, runId, pending, record, decision }) {
   const saved = record?.state;
   const state = {
+    waitingReview: saved?.waitingReview,
     name,
     runId,
     pending,
@@ -59,6 +60,10 @@ function finishTurn(state, skip, none) {
     completed: state.completed + Number(!skip),
     skipped: state.skipped + Number(skip) + omitted,
     autoSkipped: state.autoSkipped + omitted,
+    waitingReview:
+      current.review && remaining.length && !state.cancelling
+        ? current.reviewName
+        : undefined,
     prior: stop ? null : group || null,
     reason:
       current.review && remaining.length && !state.cancelling
@@ -131,7 +136,7 @@ export function transition(state, event) {
         (state.current && state.reason !== "일시정지")
       )
         return state;
-      return { ...state, reason: "" };
+      return { ...state, waitingReview: undefined, reason: "" };
     case "reserve":
       if (state.reason || state.current || !state.pending.length)
         throw Error("전송할 수 없는 상태입니다.");
@@ -196,6 +201,7 @@ export function checkpoint(s) {
   } = s;
   return {
     version: 1,
+    waitingReview: s.waitingReview,
     prior,
     phase: current ? s.phase : reason ? "paused" : "ready",
     runId,

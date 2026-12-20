@@ -41,7 +41,7 @@ test("profile storage: owner only, validated, revision checked, survives a new c
   doc.list.push({
     id: "a",
     name: "A",
-    rows: [{ text: "one\n\ntwo", repeat: 2 }],
+    rows: [{ rowId: "test-row", text: "one\n\ntwo", repeat: 2 }],
   });
   assert.equal((await call(doc)).status, 200);
   assert.equal((await call(doc)).status, 409);

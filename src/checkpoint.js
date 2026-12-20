@@ -31,6 +31,7 @@ export function restoreDictionary(doc) {
 }
 
 const scalar = [
+  "waitingReview",
   "phase",
   "total",
   "completed",
