@@ -530,6 +530,18 @@ try {
   await page.getByText("저장된 요약이 없습니다.", { exact: true }).waitFor();
   assert.equal(await opt.isChecked(), false);
   await click("요약 닫기");
+  const plugins = await context.newPage();
+  await plugins.goto(url);
+  await plugins
+    .getByText("Plugins", { exact: true })
+    .first()
+    .click({ timeout: 20000 });
+  await plugins.getByText("Installed plugins", { exact: true }).waitFor();
+  await plugins
+    .getByText("Prompt Queue", { exact: true })
+    .filter({ visible: true })
+    .waitFor();
+  console.log("Verified Prompt Queue title in Installed plugins");
   console.log(
     "DSH web: verified concurrent draft comparison, merge, rejected admission and in-panel recovery, conditional stop after two turns, 21-turn preview, JSON transfer, composition, variables, recovery, review, insertion, ordering, edit, skip, resume, stop and current turn cancellation",
   );

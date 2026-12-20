@@ -136,7 +136,7 @@ Node.js 22.13 이상과 npm으로 저장소에서 실행합니다.
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.13.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.13.1.tgz
 ```
 
 설치한 웹 프로필을 다시 시작하세요. 제거할 때는 `dsh plugin --profile web remove @0disoft/dsh-prompt-queue`를 사용합니다. 저장한 프리셋 파일은 별도로 유지됩니다.
