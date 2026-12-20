@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { initial, removeSource } from "../src/library.js";
+import { compare, merge, copyDraft } from "../src/merge.js";
+function versions() {
+  const base = initial();
+  return [
+    base,
+    structuredClone(base),
+    { ...structuredClone(base), revision: "latest" },
+  ];
+}
+test("unrelated changes and equal edits merge at the remote revision", () => {
+  const [base, draft, latest] = versions();
+  draft.list[0].name = "mine";
+  latest.list[1].name = "remote";
+  draft.library[0].title = latest.library[0].title = "shared";
+  latest.combos.pop();
+  const diff = compare(base, draft, latest);
+  assert.equal(diff.changes.length, 3);
+  const result = merge(diff, {});
+  assert.equal(result.revision, "latest");
+  assert.deepEqual(
+    result.list.slice(0, 2).map((x) => x.name),
+    ["mine", "remote"],
+  );
+  assert.equal(result.combos.length, 1);
+  assert.equal(result.library[0].title, "shared");
+  assert.notEqual(draft.list[1].name, "remote");
+});
+test("a shared source conflict requires a deliberate selection or an independent copy", () => {
+  const [base, draft, latest] = versions();
+  draft.library[0].text = "mine";
+  latest.library[0].text = "theirs";
+  const diff = compare(base, draft, latest);
+  assert.throws(() => merge(diff, {}), /선택/);
+  for (const side of ["mine", "theirs"]) {
+    const next = merge(diff, { [diff.changes[0].key]: side });
+    assert.equal(next.library[0].text, side);
+  }
+  const copy = copyDraft(diff, "s");
+  assert.equal(copy.library[0].text, "theirs");
+  assert.equal(copy.library[13].text, "mine");
+  assert.notEqual(copy.list[0].rows[0].ref, copy.list[4].rows[0].ref);
+  assert.deepEqual(copy.combos[2].parts, [copy.list[4].id, copy.list[7].id]);
+});
+test("deletion vs edit and name collisions cannot silently drop a draft", () => {
+  const [base, draft, latest] = versions();
+  draft.library[0].text = "local";
+  const diff = compare(base, draft, removeSource(latest, latest.library[0].id));
+  assert.throws(() => merge(diff, {}));
+  assert.equal(diff.changes.find((c) => c.kind === "library").side, null);
+  assert.equal(
+    copyDraft(diff, "s").library.some((x) => x.text === "local"),
+    true,
+  );
+  const [before, a, b] = versions();
+  a.list[0].name = b.list[1].name = "same";
+  assert.throws(() => merge(compare(before, a, b), {}), /중복/);
+});
+test("a second concurrent update is compared against the version that was previewed", () => {
+  const [base, draft, latest] = versions();
+  draft.list[0].name = "mine";
+  latest.list[1].name = "theirs";
+  const candidate = merge(compare(base, draft, latest), {});
+  const newer = structuredClone(latest);
+  newer.revision = "newer";
+  newer.list[1].name = "newest";
+  const merged = merge(compare(latest, candidate, newer), {});
+  assert.equal(merged.revision, "newer");
+  assert.equal(merged.list[0].name, "mine");
+  assert.equal(merged.list[1].name, "newest");
+});

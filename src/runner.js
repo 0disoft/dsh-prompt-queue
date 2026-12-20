@@ -241,6 +241,27 @@ async function send(
   });
 }
 
+async function waitForSession(ref, signal) {
+  let timer, abort;
+  try {
+    return await Promise.race([
+      ref.ready,
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(Error("세션 연결 시간이 초과되었습니다. 다시 확인하세요.")),
+          15000,
+        );
+        abort = () => reject(signal.reason);
+        if (signal?.aborted) abort();
+        else signal?.addEventListener("abort", abort, { once: true });
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
+}
 export async function inspect(sessions, store, id) {
   const record = { ...(await store.read(id)), session: id };
   const state = record.state;
@@ -249,7 +270,7 @@ export async function inspect(sessions, store, id) {
   if (!state.current) return { ...record, result: "ready" };
   const ref = sessions.retain(id, { source: "prompt-queue" });
   try {
-    const { session, eventSource, sessionId } = await ref.ready;
+    const { session, eventSource, sessionId } = await waitForSession(ref);
     if (sessionId !== id) throw Error("세션 불일치");
     const snap = session.getSnapshot();
     if (
@@ -301,7 +322,29 @@ export function createQueue(sessions, store) {
   function cancel(id) {
     return runs.get(id)?.cancel?.();
   }
-  async function start(id, preset, reviews, record, decision) {
+  // Resolve admission separately from the long-lived run. A failed admission
+  // is reported after ownership and session references have been released.
+  function admitRecovery(id, record, decision) {
+    if (runs.get(id)?.controller)
+      return Promise.reject(Error("이 세션에서 이미 실행 중입니다."));
+    if (
+      !store ||
+      !record?.state ||
+      record.session !== id ||
+      !["ready", "completed", "unknown"].includes(record.result)
+    )
+      return Promise.reject(Error("세션 또는 실행 상태를 다시 확인하세요."));
+    return new Promise((resolve, reject) => {
+      const done = start(id, null, [], record, decision, () =>
+        resolve({ done }),
+      );
+      done.then((state) => {
+        if (state?.status === "완료") resolve({ done });
+        else reject(Error(state?.status ?? "실행을 복구할 수 없습니다."));
+      }, reject);
+    });
+  }
+  async function start(id, preset, reviews, record, decision, admitted) {
     if (runs.get(id)?.controller) return;
     if (
       record &&
@@ -339,7 +382,7 @@ export function createQueue(sessions, store) {
         },
       });
       notify(id);
-      return;
+      return runs.get(id).snapshot;
     }
     const controller = new AbortController();
     const { signal } = controller;
@@ -454,7 +497,7 @@ export function createQueue(sessions, store) {
       publish();
     }
     function resume() {
-      if (!reason || signal.aborted || cancelling) return;
+      if (admitted || !reason || signal.aborted || cancelling) return;
       if (current && reason !== "일시정지") return;
       if (!current && binding) {
         try {
@@ -579,6 +622,12 @@ export function createQueue(sessions, store) {
     signal.addEventListener("abort", () => wake?.(), { once: true });
     publish();
     try {
+      ref = sessions.retain(id, { source: "prompt-queue" });
+      binding = await waitForSession(ref, signal);
+      if (binding.sessionId !== id) throw Error("세션 불일치");
+      signal.throwIfAborted();
+      if (record)
+        check(binding.session, binding.session.projections.faceOf("inbox"));
       if (store) {
         handle = await store.acquire(
           id,
@@ -589,18 +638,8 @@ export function createQueue(sessions, store) {
         await persist();
         signal.throwIfAborted();
       }
-      ref = sessions.retain(id, { source: "prompt-queue" });
-      binding = await Promise.race([
-        ref.ready,
-        new Promise((_, reject) => {
-          if (signal.aborted) reject(signal.reason);
-          else
-            signal.addEventListener("abort", () => reject(signal.reason), {
-              once: true,
-            });
-        }),
-      ]);
-      if (binding.sessionId !== id) throw Error("세션 불일치");
+      if (record)
+        check(binding.session, binding.session.projections.faceOf("inbox"));
       for (const source of [
         binding.session,
         binding.eventSource,
@@ -623,6 +662,8 @@ export function createQueue(sessions, store) {
           await new Promise((resolve) => {
             wake = resolve;
             publish();
+            admitted?.();
+            admitted = undefined;
           });
           wake = undefined;
           continue;
@@ -710,6 +751,7 @@ export function createQueue(sessions, store) {
       runs.set(id, { snapshot: run.snapshot });
       notify(id);
     }
+    return run.snapshot;
   }
   return {
     start,
@@ -719,6 +761,7 @@ export function createQueue(sessions, store) {
     change,
     cancel,
     inspect: (id) => inspect(sessions, store, id),
+    admitRecovery,
     recover: (id, record, decision) => start(id, null, [], record, decision),
     discard: (id, record) => {
       if (record.session !== id) throw Error("세션 불일치");

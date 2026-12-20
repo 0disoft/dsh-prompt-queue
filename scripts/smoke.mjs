@@ -120,6 +120,45 @@ try {
       values[9].toFixed(1),
     );
   }
+  const second = await page.context().newPage();
+  await second.goto(page.url());
+  await second
+    .locator('[title="Prompt Queue"]')
+    .first()
+    .click({ timeout: 20000 });
+  for (const [tab, body] of [
+    [page, "keep this draft"],
+    [second, "other tab"],
+  ]) {
+    await tab
+      .locator(".pq-window")
+      .getByText("공유 원문 편집", { exact: true })
+      .first()
+      .click();
+    await tab.getByLabel("공유 원문", { exact: true }).fill(body);
+  }
+  await second.getByText("저장", { exact: true }).click();
+  await second.getByText("DSH 프로필에 저장했습니다.").waitFor();
+  await second.close();
+  await click("저장");
+  await page.getByText("저장 충돌 검토").waitFor();
+  assert.equal(
+    await page.getByText("병합 저장", { exact: true }).isDisabled(),
+    true,
+  );
+  await click("초안으로 돌아가기");
+  assert.equal(
+    await page.getByLabel("공유 원문", { exact: true }).inputValue(),
+    "keep this draft",
+  );
+  await click("저장");
+  await click("내 초안");
+  await click("병합 저장");
+  await page.getByText("DSH 프로필에 저장했습니다.").waitFor();
+  assert.equal(
+    await page.locator(".pq-window textarea").first().inputValue(),
+    "keep this draft",
+  );
   await click("표현 대안 모으기 · 15");
   await measurePreview(15);
   await click("공원 산책 안내와 대안 · 21");
@@ -239,8 +278,25 @@ try {
     .locator('[title="Prompt Queue"]')
     .first()
     .click({ timeout: 20000 });
+  await page.getByText("실행 복구", { exact: true }).waitFor();
+  await page.route(
+    "**/prompt-queue/presets",
+    async (route) => {
+      const request = route.request();
+      if (
+        request.method() === "POST" &&
+        request.postDataJSON().action === "recover"
+      ) {
+        await route.fulfill({ status: 409, body: "" });
+      } else await route.continue();
+    },
+    { times: 1 },
+  );
   await click("실행 복구");
-  await page.locator('[title="Prompt Queue"]').first().click();
+  await page.locator(".pq-restore [role=alert]").waitFor();
+  await page.getByText("선택한 작업 · 실행 복구").waitFor();
+  await click("실행 복구");
+  await page.locator(".pq-window[open] .pq-run").waitFor();
   await page
     .getByText("검토 대기", { exact: true })
     .waitFor({ timeout: 15000 });
@@ -324,7 +380,7 @@ try {
     .getByText(/DSH 기록에서 직전 요청의 정상 종료를 확인했습니다/)
     .waitFor({ timeout: 15000 });
   await click("실행 복구");
-  await page.locator('[title="Prompt Queue"]').first().click();
+  await page.locator(".pq-window[open] .pq-run").waitFor();
   await page
     .getByText("완료 1 · 건너뜀 0 · 대기 2")
     .waitFor({ timeout: 15000 });
@@ -342,7 +398,7 @@ try {
     "PQ 1/3",
   );
   console.log(
-    "DSH web: verified conditional stop after two turns, 21-turn preview, JSON transfer, composition, variables, recovery, review, insertion, ordering, edit, skip, resume, stop and current turn cancellation",
+    "DSH web: verified concurrent draft comparison, merge, rejected admission and in-panel recovery, conditional stop after two turns, 21-turn preview, JSON transfer, composition, variables, recovery, review, insertion, ordering, edit, skip, resume, stop and current turn cancellation",
   );
 } finally {
   await browser?.close();

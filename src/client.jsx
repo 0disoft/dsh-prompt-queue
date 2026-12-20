@@ -22,6 +22,11 @@ async function storage(doc) {
   });
   if (response.status === 409 && doc?.operation === "run")
     throw Error("다른 창에서 실행 기록을 변경했습니다. PQ를 다시 열어 주세요.");
+  if (response.status === 409) {
+    const error = Error("다른 창에서 저장한 변경이 있습니다.");
+    error.latest = await response.json();
+    throw error;
+  }
   if (response.status === 413)
     throw Error(
       "저장 용량을 초과했습니다. 목록은 2 MiB, 실행은 8 MiB까지 저장됩니다.",
@@ -149,7 +154,7 @@ function Composer({ sessionId, queue }) {
             record={record}
             queue={queue}
             refresh={open}
-            close={close}
+            setSaving={setSaving}
           />
         ) : data ? (
           <StableEditor
@@ -169,6 +174,9 @@ function Composer({ sessionId, queue }) {
   );
 }
 const styles = `
+.pq-window .pq-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:10px;align-items:start;margin-top:8px}
+.pq-window .pq-compare>div{display:block;min-width:0}
+.pq-window .pq-compare pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;font:inherit;padding:8px;background:color-mix(in srgb,currentColor 5%,transparent)}
 .pq-window{margin:auto;border:1px solid #8885;background:Canvas;color:CanvasText;color-scheme:light dark;border-radius:18px;width:min(680px,94vw);max-height:85vh;padding:0;font:14px/1.5 system-ui;box-shadow:0 15px 70px #0003}
 .pq-window[open]{display:flex;flex-direction:column}
 .pq-window .pq-run{max-height:48vh;overflow:auto;flex-shrink:0;background:color-mix(in srgb,#5488ee 6%,Canvas)}

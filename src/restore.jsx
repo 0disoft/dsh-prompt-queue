@@ -1,7 +1,8 @@
 import { useState } from "react";
 
-export function Restore({ record, queue, id, refresh, close }) {
+export function Restore({ record, queue, id, refresh, setSaving }) {
   const [error, setError] = useState("");
+  const [choice, select] = useState(null);
   const [busy, setBusy] = useState(false);
   const { state, result } = record;
   const { current, pending, name, completed, total, skipped } = state;
@@ -19,14 +20,19 @@ export function Restore({ record, queue, id, refresh, close }) {
       !confirm("DSH 기록을 직접 확인했나요? 이 요청은 다시 보내지 않습니다.")
     )
       return;
+    select(action);
+    setError("");
     setBusy(true);
+    setSaving(true);
     try {
       if (action === "discard") await queue.discard(id, record);
-      else queue.recover(id, record, action);
-      close();
+      else await queue.admitRecovery(id, record, action);
+      await refresh();
     } catch (e) {
       setError(e.message);
       setBusy(false);
+    } finally {
+      setSaving(false);
     }
   }
   return (
@@ -66,7 +72,24 @@ export function Restore({ record, queue, id, refresh, close }) {
         다른 창에서 실행 중이면 해당 창에서 계속하세요. 복구하면 이전 실행의
         다음 전송이 차단됩니다.
       </p>
+      {busy && (
+        <p role="status">
+          {choice === "discard" ? "기록 폐기 중" : "세션·소유권·저장 확인 중"}
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
+      {error && (
+        <p>
+          선택한 작업 ·{" "}
+          {choice === "discard"
+            ? "기록 폐기"
+            : choice === "skip"
+              ? "직전 요청 건너뛰기"
+              : result === "unknown"
+                ? "직전 요청 완료로 처리"
+                : "실행 복구"}
+        </p>
+      )}
       <fieldset disabled={busy}>
         <div>
           {result !== "busy" && result !== "owned" && (

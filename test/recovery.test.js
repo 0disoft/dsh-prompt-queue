@@ -444,3 +444,95 @@ test("journal compresses repeated text and reads old records", (t) => {
     }),
   );
 });
+async function interrupted(db, h) {
+  const queue = createQueue(h.sessions, db.store());
+  const done = queue.start("s", preset, [0]);
+  await tick();
+  h.begin();
+  h.end();
+  await tick();
+  queue.dispose();
+  await done;
+  return queue.inspect("s");
+}
+
+test("recovery admission waits for the first checkpoint but not the rest of the run", async (t) => {
+  const db = setup(t),
+    h = host();
+  const record = await interrupted(db, h);
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  const q = createQueue(
+    h.sessions,
+    db.store((msg) => (msg.action === "save" ? gate : undefined)),
+  );
+  let ready = false;
+  const admission = q.admitRecovery("s", record, "done").then((result) => {
+    ready = true;
+    return result;
+  });
+  await tick();
+  assert.equal(ready, false);
+  q.resume("s");
+  assert.equal(q.get("s").reason, "검토 대기");
+  assert.equal(h.requests.length, 1);
+  release();
+  const { done } = await admission;
+  assert.equal(q.get("s").reason, "검토 대기");
+  assert.equal(q.get("s").active, true);
+  assert.equal(h.requests.length, 1);
+  q.stop("s");
+  await done;
+});
+for (const failure of [
+  "locked",
+  "lost receipt",
+  "wrong session",
+  "stale record",
+])
+  test("admission failure: " + failure, async (t) => {
+    const db = setup(t),
+      h = host();
+    const record = await interrupted(db, h);
+    const store = db.store((msg) => {
+      if (failure === "lost receipt" && msg.action === "save")
+        throw Error("lost");
+    });
+    const other =
+      failure === "locked" ? await store.acquire("s", record, "recover") : null;
+    if (failure === "stale record") record.revision--;
+    const wrong = host("elsewhere");
+    const q = createQueue(
+      failure === "wrong session" ? wrong.sessions : h.sessions,
+      store,
+    );
+    await assert.rejects(q.admitRecovery("s", record, "done"));
+    assert.equal(q.get("s").active, false);
+    assert.equal(h.requests.length, 1);
+    assert.equal(wrong.requests.length, 0);
+    other?.release();
+    const next = await store.read("s");
+    assert.equal(next.state.pending.length, 1);
+    if (failure === "wrong session")
+      assert.equal(next.revision, record.revision);
+    const acquired = await store.acquire("s", next, "recover");
+    acquired.release();
+  });
+test("unknown admission after an interrupted final turn cannot resend it", async (t) => {
+  const db = setup(t),
+    h = host();
+  const q = createQueue(h.sessions, db.store());
+  const run = q.start("s", { name: "one", rows: [{ text: "one", repeat: 1 }] });
+  await tick();
+  q.dispose();
+  await run;
+  const next = createQueue(h.sessions, db.store());
+  const record = await next.inspect("s");
+  assert.equal(record.result, "unknown");
+  const { done } = await next.admitRecovery("s", record, "skip");
+  await done;
+  assert.equal(next.get("s").skipped, 1);
+  assert.equal(next.get("s").active, false);
+  assert.equal(h.requests.length, 1);
+  assert.equal(await next.inspect("s"), null);
+});

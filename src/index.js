@@ -1,14 +1,37 @@
+import { DatabaseSync } from "node:sqlite";
+import { setTimeout as delay } from "node:timers/promises";
 import { RUN_LIMIT } from "./wire.js";
 import { mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { initial, validate, withCombinations } from "./library.js";
+// A separate SQLite file supplies a process-scoped write lock. Do not
+// block the event loop while another handler is awaiting filesystem I/O.
+async function lockProfile(dir) {
+  await mkdir(dir, { recursive: true });
+  const db = new DatabaseSync(join(dir, "presets.lock.sqlite"));
+  try {
+    db.exec("PRAGMA busy_timeout=0");
+    for (let attempt = 0; ; attempt++) {
+      try {
+        db.exec("BEGIN IMMEDIATE");
+        return () => db.close();
+      } catch (e) {
+        if (e.errcode !== 5 || attempt >= 100) throw e;
+        await delay(20);
+      }
+    }
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
 export function apply(ctx) {
   ctx.inject(["webServer", "profileContext"], (scope) => {
     const dir = join(scope.profileContext.dir, "prompt-queue");
     const file = join(dir, "presets.json");
-    let busy = false,
-      records;
+    let records;
     scope.effect(() => () => records?.close());
     async function read() {
       try {
@@ -69,11 +92,11 @@ export function apply(ctx) {
               if (result.error) return fail(result.error);
               return res.end(JSON.stringify(result));
             }
-            if (busy) return fail(409);
-            busy = true;
+            const unlock = await lockProfile(dir);
             try {
               const current = await read();
-              if (current.doc.revision !== data.revision) return fail(409);
+              if (current.doc.revision !== data.revision)
+                return res.writeHead(409).end(JSON.stringify(current.doc));
               if (current.legacy) {
                 const backup = join(dir, "presets.v1.backup.json");
                 try {
@@ -107,7 +130,7 @@ export function apply(ctx) {
               }
               res.end(body);
             } finally {
-              busy = false;
+              unlock();
             }
           } catch {
             return fail(500);

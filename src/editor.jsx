@@ -1,3 +1,5 @@
+import { Conflicts } from "./conflicts.jsx";
+import { compare } from "./merge.js";
 import { Parts, Transfer, ImportReview } from "./workflows.jsx";
 import { useState, useRef } from "react";
 import { move, removeSource, resolvePreset, validate } from "./library.js";
@@ -224,6 +226,8 @@ export function Editor({
   busy,
 }) {
   const [doc, setDoc] = useState(initialDoc);
+  const [base, setBase] = useState(initialDoc);
+  const [diff, setDiff] = useState(null);
   const [id, setId] = useState(doc.list[0].id);
   const [sourceId, editSource] = useState(null);
   const [reviews, setReviews] = useState([]);
@@ -243,6 +247,21 @@ export function Editor({
   const group = preset.parts ? "combos" : "list";
   const listMap = new Map(doc.list.map((p) => [p.id, p]));
   const users = doc.combos.filter((x) => x.parts.includes(id));
+  if (diff)
+    return (
+      <Conflicts
+        key={diff.latest.revision}
+        diff={diff}
+        sessionId={sessionId}
+        busy={busy}
+        error={message}
+        cancel={() => {
+          setDiff(null);
+          say("내 초안이 유지됩니다.");
+        }}
+        submit={(next) => persist(next, diff.latest)}
+      />
+    );
   if (incoming)
     return (
       <ImportReview
@@ -308,14 +327,28 @@ export function Editor({
     });
     editSource(ref);
   }
-  async function persist() {
+  async function persist(next = doc, original = base) {
     try {
-      validate(doc);
-      setDoc(await save(doc));
+      validate(next);
+      const saved = await save(next);
+      setDoc(saved);
+      setBase(saved);
+      if (diff) {
+        select(
+          [...saved.list, ...saved.combos].some((x) => x.id === id)
+            ? id
+            : saved.list[0].id,
+        );
+        setDiff(null);
+      }
       dirty.current = false;
       say("DSH 프로필에 저장했습니다.");
     } catch (e) {
-      say(e.message);
+      if (e.latest) {
+        setDiff(compare(original, next, e.latest));
+        dirty.current = true;
+        say("");
+      } else say(e.message);
     }
   }
   let items = [],
@@ -525,7 +558,7 @@ export function Editor({
         </small>
         <div>
           {!preview && (
-            <button disabled={!writable || busy} onClick={persist}>
+            <button disabled={!writable || busy} onClick={() => persist()}>
               저장
             </button>
           )}
