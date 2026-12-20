@@ -125,3 +125,32 @@ test("malformed declarations and blank, missing or oversized replacements are bl
     /8 MiB/,
   );
 });
+
+test("constant input rows expand once per preview without sharing values across runs", (t) => {
+  const values = new Map([["place", "Park {{repeat_index}}"]]);
+  const reads = t.mock.method(values, "get");
+  const plan = {
+    name: "Walk",
+    rows: [
+      {
+        step: 2,
+        text: "{{step}} {{input.place}}",
+        repeat: 100,
+        inputs: true,
+        reviews: { 50: "Review" },
+      },
+    ],
+  };
+  const first = compilePlan(plan, { values });
+  assert.equal(reads.mock.callCount(), 1);
+  assert.equal(first.items.length, 100);
+  for (const item of first.items)
+    assert.equal(item.text, "2 Park {{repeat_index}}");
+  assert.equal(first.items[49].reviewName, "Review");
+  assert.equal(first.items[99].origin.iteration, 100);
+  values.set("place", "Library");
+  const second = compilePlan(plan, { values });
+  assert.equal(reads.mock.callCount(), 2);
+  assert.equal(second.items[0].text, "2 Library");
+  assert.equal(first.items[0].text, "2 Park {{repeat_index}}");
+});

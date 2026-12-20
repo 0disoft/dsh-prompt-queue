@@ -126,15 +126,18 @@ function* render(plan, values) {
     const template =
       step === undefined ? text : text.replaceAll("{{step}}", String(step));
     const suffix = earlyStop ? resultInstruction() : "";
-    const constant =
-      step === undefined || !template.includes("{{repeat_index}}")
-        ? template + suffix
-        : null;
+    const varies = step !== undefined && template.includes("{{repeat_index}}");
+    let body;
     for (let i = 1; i <= repeat; i++) {
-      const body =
-        constant ?? template.replaceAll("{{repeat_index}}", String(i)) + suffix;
+      if (i === 1 || varies) {
+        body =
+          (varies
+            ? template.replaceAll("{{repeat_index}}", String(i))
+            : template) + suffix;
+        if (row.inputs) body = substitute(body, values);
+      }
       yield {
-        text: row.inputs ? substitute(body, values) : body,
+        text: body,
         ...(row.task ? { task: row.task } : {}),
         ...(row.reviews?.[i]
           ? { review: true, reviewName: row.reviews[i] }
