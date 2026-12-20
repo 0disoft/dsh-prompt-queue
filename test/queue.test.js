@@ -70,6 +70,8 @@ function fixture() {
     inbox,
     begin,
     end,
+    remaining: () =>
+      [session, inbox, eventSource].reduce((n, s) => n + s.size(), 0),
     subscriptions: () =>
       [session, inbox, eventSource].map((x) => x.subscriptions()),
     verify() {
@@ -518,7 +520,7 @@ for (const count of [15, 21, 100])
           count,
           updates,
           subscriptions: f.subscriptions(),
-          remaining: 0,
+          remaining: f.remaining(),
         }),
       );
     },
@@ -581,4 +583,38 @@ test("execute the frozen preview exactly, including literal edits and review gat
     plan.items.map((r) => r.text),
   );
   f.verify();
+});
+test("record recent use only once after first accepted prompt", async () => {
+  const f = fixture();
+  let calls = 0;
+  const start = () =>
+    f.queue.start(
+      "s",
+      { name: "demo", rows: [{ text: "hello", repeat: 2 }] },
+      undefined,
+      () => {
+        calls++;
+      },
+    );
+  f.session.prompt = async () => ({ ok: false });
+  await start();
+  assert.equal(calls, 0);
+  const normal = fixture();
+  const run = normal.queue.start(
+    "s",
+    { name: "demo", rows: [{ text: "hello", repeat: 2 }] },
+    undefined,
+    () => {
+      calls++;
+    },
+  );
+  await tick();
+  for (let i = 0; i < 2; i++) {
+    normal.requests.at(-1).resolve({ ok: true });
+    normal.begin();
+    normal.end();
+    await tick();
+  }
+  await run;
+  assert.equal(calls, 1);
 });

@@ -1,0 +1,223 @@
+import { useState, useRef, useEffect, useId } from "react";
+import { normalize, search } from "./catalog.js";
+
+function useQuery() {
+  const [value, setValue] = useState(""),
+    [query, setQuery] = useState("");
+  const composing = useRef(false);
+  const props = {
+    value,
+    onChange: (e) => {
+      setValue(e.target.value);
+      if (!composing.current && !e.nativeEvent.isComposing)
+        setQuery(e.target.value);
+    },
+    onCompositionStart: () => {
+      composing.current = true;
+    },
+    onCompositionEnd: (e) => {
+      composing.current = false;
+      setValue(e.target.value);
+      setQuery(e.target.value);
+    },
+  };
+  return { props, query, composing };
+}
+
+export function Finder({ entries, preset, select, prefs, pin, disabled }) {
+  const { props, query } = useQuery();
+  const [limit, setLimit] = useState(32);
+  const matches = search(entries, query);
+  const results = new Set(matches);
+  const pinned = (prefs?.pinned ?? []).filter((id) => results.delete(id));
+  const recent = (prefs?.recent ?? []).filter((id) => results.delete(id));
+  const isPinned = prefs?.pinned.includes(preset.id);
+  function button(id) {
+    const { preset: p, count } = entries.get(id);
+    return (
+      <button key={id} aria-pressed={p === preset} onClick={() => select(id)}>
+        {p.name || "이름 없음"} · {count}
+      </button>
+    );
+  }
+  return (
+    <>
+      <input
+        type="search"
+        placeholder="목록 이름 또는 원문 제목 검색"
+        aria-label="목록 이름 또는 원문 제목 검색"
+        {...props}
+      />
+      <div>
+        <strong>{preset.name || "이름 없음"}</strong>
+        <button
+          disabled={disabled}
+          onClick={() => pin(isPinned ? "unpin" : "pin", preset.id)}
+        >
+          {isPinned ? "고정 해제" : "목록 고정"}
+        </button>
+      </div>
+      <nav className="pq-results" aria-label="목록 검색 결과" key={query}>
+        {!!pinned.length && (
+          <section>
+            <strong>고정 </strong>
+            {pinned.map(button)}
+          </section>
+        )}
+        {!!recent.length && (
+          <section>
+            <strong>최근 실행 </strong>
+            {recent.map(button)}
+          </section>
+        )}
+        {Array.from(results).slice(0, limit).map(button)}
+        {results.size > limit && (
+          <button onClick={() => setLimit((n) => n + 32)}>
+            더 보기 · {results.size - limit}개 남음
+          </button>
+        )}
+        {!matches.length && <p>검색 결과가 없습니다.</p>}
+      </nav>
+    </>
+  );
+}
+
+export function SourceButton({ label, children, ...props }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef(null);
+  return (
+    <>
+      <button
+        ref={trigger}
+        aria-label={label}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        {children}
+      </button>
+      {open && (
+        <Picker
+          {...props}
+          close={() => {
+            setOpen(false);
+            trigger.current?.focus();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function Picker({ sources, exclude, empty, choose, close: dismiss }) {
+  const dialog = useRef(null);
+  const id = useId();
+  const { query, props, composing } = useQuery();
+  const [cursor, setCursor] = useState(0);
+  const key = normalize(query);
+  const matches = sources.filter(
+    (x) => x.id !== exclude && (!key || normalize(x.title).includes(key)),
+  );
+  const offset = Math.floor(cursor / 20) * 20;
+  const page = matches.slice(offset, offset + 20);
+  useEffect(() => {
+    const el = dialog.current;
+    el.showModal();
+    el.querySelector("input").focus();
+    return () => el.close();
+  }, []);
+  useEffect(() => {
+    dialog.current
+      .querySelector("[aria-selected=true]")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [cursor, query]);
+  function close() {
+    dialog.current.close();
+    dismiss();
+  }
+  function pick(value) {
+    close();
+    choose(value);
+  }
+  function keys(e) {
+    if (composing.current || e.nativeEvent.isComposing || e.keyCode === 229)
+      return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (matches[cursor]) pick(matches[cursor].id);
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      setCursor((i) =>
+        Math.max(
+          0,
+          Math.min(matches.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)),
+        ),
+      );
+    }
+  }
+  return (
+    <dialog
+      ref={dialog}
+      className="pq-picker"
+      aria-label="원문 선택"
+      onCancel={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        if (!composing.current) close();
+      }}
+    >
+      <div>
+        <strong>원문 선택 · {matches.length}개</strong>
+        <button onClick={close}>선택 취소</button>
+      </div>
+      <input
+        role="combobox"
+        placeholder="원문 제목 검색"
+        aria-label="원문 제목 검색"
+        aria-controls={id}
+        aria-expanded="true"
+        aria-activedescendant={matches.length ? id + "-" + cursor : undefined}
+        {...props}
+        onChange={(e) => {
+          props.onChange(e);
+          setCursor(0);
+        }}
+        onCompositionEnd={(e) => {
+          props.onCompositionEnd(e);
+          setCursor(0);
+        }}
+        onKeyDown={keys}
+      />
+      {empty && <button onClick={() => pick("")}>{empty}</button>}
+      <div role="listbox" id={id} aria-label="원문 검색 결과">
+        {page.map((x, i) => (
+          <button
+            role="option"
+            key={x.id}
+            id={id + "-" + (offset + i)}
+            aria-selected={cursor === offset + i}
+            tabIndex={-1}
+            onClick={() => pick(x.id)}
+          >
+            {x.title} · {x.text.slice(0, 28)}
+          </button>
+        ))}
+      </div>
+      {!matches.length && <p>검색 결과가 없습니다.</p>}
+      {matches.length > 20 && (
+        <div>
+          <button disabled={!offset} onClick={() => setCursor(offset - 20)}>
+            이전
+          </button>
+          {offset + 1}–{offset + page.length}
+          <button
+            disabled={offset + 20 >= matches.length}
+            onClick={() => setCursor(offset + 20)}
+          >
+            다음
+          </button>
+        </div>
+      )}
+    </dialog>
+  );
+}

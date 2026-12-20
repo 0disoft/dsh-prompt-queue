@@ -1,25 +1,16 @@
+import { Finder, SourceButton } from "./finder.jsx";
+import { createCatalog } from "./catalog.js";
 import { Gates } from "./gates.jsx";
 import { summary } from "./progress.js";
 import { Conflicts } from "./conflicts.jsx";
 import { compare } from "./merge.js";
 import { Parts, Transfer, ImportReview } from "./workflows.jsx";
-import { useState, useRef } from "react";
+import { useState, useRef, useMemo } from "react";
 import { move, removeSource, resolvePreset, validate } from "./library.js";
-import { compilePlan, turnCount } from "./presets.js";
+import { compilePlan } from "./presets.js";
 
 const blank = () => ({ rowId: crypto.randomUUID(), text: "", repeat: 1 });
 const replace = (rows, i, row) => rows.map((old, j) => (j === i ? row : old));
-const label = (x) => x.title + " · " + x.text.slice(0, 28);
-function SourceOptions({ library, exclude }) {
-  return library
-    .filter((x) => x.id !== exclude)
-    .map((x) => (
-      <option key={x.id} value={x.id}>
-        {label(x)}
-      </option>
-    ));
-}
-
 function SourceEditor({ doc, source, update, back }) {
   const [replacement, setReplacement] = useState("");
   const direct = doc.list.filter((p) =>
@@ -71,14 +62,16 @@ function SourceEditor({ doc, source, update, back }) {
       />
       <div>
         {!!used.length && (
-          <select
-            aria-label="삭제 시 처리"
-            value={replacement}
-            onChange={(e) => setReplacement(e.target.value)}
+          <SourceButton
+            label="삭제 시 처리"
+            sources={doc.library}
+            exclude={source.id}
+            empty="독립 사본으로 유지"
+            choose={setReplacement}
           >
-            <option value="">독립 사본으로 유지</option>
-            <SourceOptions library={doc.library} exclude={source.id} />
-          </select>
+            {doc.library.find((x) => x.id === replacement)?.title ??
+              "독립 사본으로 유지"}
+          </SourceButton>
         )}
         <button
           disabled={!!used.length && !replacement && !source.text.trim()}
@@ -91,7 +84,7 @@ function SourceEditor({ doc, source, update, back }) {
   );
 }
 
-function Row({ row, i, rows, setRows, library, editSource, promote }) {
+function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
   const source = library.get(row.ref);
   function patch(value) {
     setRows(replace(rows, i, { ...row, ...value }));
@@ -190,22 +183,22 @@ function Row({ row, i, rows, setRows, library, editSource, promote }) {
         </div>
       </div>
       <div>
-        <select
-          aria-label={i + 1 + "번 원문"}
-          value={row.ref ?? ""}
-          onChange={(e) => {
+        <SourceButton
+          label={i + 1 + "번 원문"}
+          sources={sources}
+          empty={source ? "사본으로 분리" : undefined}
+          choose={(ref) => {
             if (
               !source &&
               row.text.trim() &&
               !confirm("입력한 본문을 선택한 원문으로 교체할까요?")
             )
               return;
-            link(e.target.value);
+            link(ref);
           }}
         >
-          <option value="">{source ? "사본으로 분리" : "직접 입력"}</option>
-          <SourceOptions library={[...library.values()]} />
-        </select>
+          {source?.title ?? "원문 연결"}
+        </SourceButton>
         {source ? (
           <button onClick={() => editSource(source.id)}>공유 원문 편집</button>
         ) : (
@@ -228,6 +221,8 @@ function Row({ row, i, rows, setRows, library, editSource, promote }) {
 export function Editor({
   sessionId,
   initialDoc,
+  initialPrefs,
+  preferences,
   writable,
   save,
   start,
@@ -253,10 +248,35 @@ export function Editor({
   const [incoming, setIncoming] = useState(null);
   const latest = useRef(doc);
   latest.current = doc;
+  const catalog = useMemo(createCatalog, []);
+  const {
+    entries,
+    library,
+    list: listMap,
+  } = useMemo(() => catalog(doc), [catalog, doc]);
+  const [prefs, setPrefs] = useState(initialPrefs);
+  const [pinning, setPinning] = useState(false);
+  const requests = useRef(Promise.resolve());
+  const saved = (id) =>
+    base.list.some((p) => p.id === id) || base.combos.some((p) => p.id === id);
+  function preference(action, id) {
+    if (!saved(id)) {
+      say("목록을 먼저 저장하세요.");
+      return;
+    }
+    if (action !== "recent") setPinning(true);
+    requests.current = requests.current
+      .then(() => preferences(action, id))
+      .then(setPrefs)
+      .catch(() => say("고정 및 최근 실행 정보를 저장하지 못했습니다."))
+      .finally(() => {
+        if (action !== "recent") setPinning(false);
+      });
+  }
   const all = [...doc.list, ...doc.combos];
   const preset = all.find((p) => p.id === id);
   const group = preset.parts ? "combos" : "list";
-  const listMap = new Map(doc.list.map((p) => [p.id, p]));
+
   const users = doc.combos.filter((x) => x.parts.includes(id));
   if (diff)
     return (
@@ -287,7 +307,7 @@ export function Editor({
         }}
       />
     );
-  const library = new Map(doc.library.map((x) => [x.id, x]));
+
   function update(next) {
     dirty.current = true;
     setDoc(next);
@@ -383,13 +403,7 @@ export function Editor({
   } catch (e) {
     error = e.message;
   }
-  function count(p) {
-    try {
-      return turnCount(resolvePreset(p, library, listMap));
-    } catch {
-      return "—";
-    }
-  }
+  const count = (p) => entries.get(p.id)?.count ?? "—";
   return (
     <>
       <main
@@ -457,16 +471,15 @@ export function Editor({
           </>
         ) : (
           <>
+            <Finder
+              entries={entries}
+              preset={preset}
+              select={select}
+              prefs={prefs}
+              pin={preference}
+              disabled={!writable || pinning}
+            />
             <nav>
-              {all.map((p) => (
-                <button
-                  key={p.id}
-                  aria-pressed={p === preset}
-                  onClick={() => select(p.id)}
-                >
-                  {p.name || "이름 없음"} · {count(p)}
-                </button>
-              ))}
               <button onClick={() => add(false)}>＋ 새 목록</button>
               <button onClick={() => add(false, true)}>＋ 새 조합</button>
             </nav>
@@ -482,16 +495,13 @@ export function Editor({
               }}
             />
             <div>
-              <select
-                aria-label="원문 라이브러리"
-                value=""
-                onChange={(e) => editSource(e.target.value)}
+              <SourceButton
+                label="원문 라이브러리"
+                sources={doc.library}
+                choose={editSource}
               >
-                <option disabled value="">
-                  원문 라이브러리 · {library.size}
-                </option>
-                <SourceOptions library={doc.library} />
-              </select>
+                원문 라이브러리 · {library.size}
+              </SourceButton>
               <button onClick={() => add(true)}>목록 복제</button>
               <button
                 disabled={
@@ -543,7 +553,8 @@ export function Editor({
                 </small>
                 {preset.rows.map((row, i) => (
                   <Row
-                    key={i}
+                    sources={doc.library}
+                    key={row.rowId}
                     row={row}
                     i={i}
                     rows={preset.rows}
@@ -575,6 +586,7 @@ export function Editor({
             이번 실행만 첫 턴 후 검토
           </label>
         )}
+        {!sourceId && <div className="pq-target">대상 세션 · {sessionId}</div>}
         {!sourceId && items.length > 0 && (
           <small
             style={{
@@ -617,7 +629,12 @@ export function Editor({
                 className="start"
                 disabled={busy || active || !!error}
                 onClick={() => {
-                  start(plan);
+                  start(
+                    plan,
+                    saved(id) && writable
+                      ? () => preference("recent", id)
+                      : undefined,
+                  );
                   setReviews(undefined);
                   if (preview) show(null);
                 }}

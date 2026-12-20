@@ -336,16 +336,23 @@ export function createQueue(sessions, store) {
     )
       return Promise.reject(Error("세션 또는 실행 상태를 다시 확인하세요."));
     return new Promise((resolve, reject) => {
-      const done = start(id, null, [], record, decision, () =>
-        resolve({ done }),
-      );
+      const done = start(id, null, [], {
+        record,
+        decision,
+        admitted: () => resolve({ done }),
+      });
       done.then((state) => {
         if (state?.status === "완료") resolve({ done });
         else reject(Error(state?.status ?? "실행을 복구할 수 없습니다."));
       }, reject);
     });
   }
-  async function start(id, preset, reviews, record, decision, admitted) {
+  async function start(
+    id,
+    preset,
+    reviews,
+    { record, decision, admitted, onAccepted } = {},
+  ) {
     if (runs.get(id)?.controller) return;
     if (
       record &&
@@ -531,6 +538,13 @@ export function createQueue(sessions, store) {
       if (changed) publish();
     }
     function report(status) {
+      if (onAccepted) {
+        const notifyAccepted = onAccepted;
+        onAccepted = undefined;
+        Promise.resolve()
+          .then(notifyAccepted)
+          .catch(() => {});
+      }
       const phase = state.phase;
       dispatch("accepted", { status });
       if (phase !== state.phase) persist();
@@ -677,7 +691,8 @@ export function createQueue(sessions, store) {
     return run.snapshot;
   }
   return {
-    start,
+    start: (id, preset, reviews, onAccepted) =>
+      start(id, preset, reviews, { onAccepted }),
     stop,
     pause,
     resume,
@@ -685,7 +700,8 @@ export function createQueue(sessions, store) {
     cancel,
     inspect: (id) => inspect(sessions, store, id),
     admitRecovery,
-    recover: (id, record, decision) => start(id, null, [], record, decision),
+    recover: (id, record, decision) =>
+      start(id, null, [], { record, decision }),
     discard: (id, record) => {
       if (record.session !== id) throw Error("세션 불일치");
       return store.discard(id, record);

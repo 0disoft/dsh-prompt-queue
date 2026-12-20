@@ -38,6 +38,22 @@ test("profile storage: owner only, validated, revision checked, survives a new c
     });
   assert.equal((await call(undefined, "guest")).status, 403);
   const doc = await (await call()).json();
+  const pref = (action, id) => ({ operation: "preferences", action, id });
+  assert.equal((await call(pref("pin", "minor"), "guest")).status, 403);
+  assert.equal((await call(pref("pin", "missing"))).status, 400);
+  assert.equal((await call(pref("pin", "minor"))).status, 200);
+  await call(pref("recent", "major"));
+  await call(pref("recent", "minor"));
+  await call(pref("recent", "major"));
+  assert.deepEqual(await (await call(pref("read"))).json(), {
+    pinned: ["minor"],
+    recent: ["major", "minor"],
+  });
+  assert.deepEqual(await (await call()).json(), doc);
+  assert.deepEqual(
+    (await (await call(pref("unpin", "minor"))).json()).pinned,
+    [],
+  );
   doc.list.push({
     id: "a",
     name: "A",
@@ -98,6 +114,12 @@ test("independent host instances serialize a shared profile and return the winne
   const a = host(),
     b = host();
   let base = (await a()).body;
+  await Promise.all([
+    a({ operation: "preferences", action: "pin", id: "minor" }),
+    b({ operation: "preferences", action: "pin", id: "major" }),
+  ]);
+  const pref = await b({ operation: "preferences", action: "read" });
+  assert.deepEqual(pref.body.pinned.sort(), ["major", "minor"]);
   for (let i = 0; i < 4; i++) {
     const edit = (name) => ({
       ...base,
@@ -109,4 +131,55 @@ test("independent host instances serialize a shared profile and return the winne
     assert.deepEqual(results.find((r) => r.status === 409).body, base);
     assert.deepEqual(results.find((r) => r.status === 200).body, base);
   }
+});
+
+test("recent IDs are profile-specific, deduplicated and limited to eight", async (t) => {
+  async function open() {
+    const dir = await mkdtemp(join(tmpdir(), "pq-preferences-"));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    let handler;
+    apply({
+      inject(_, mount) {
+        mount({
+          profileContext: { dir },
+          effect: (fn) => fn(),
+          webServer: { register: (route) => (handler = route.handler) },
+        });
+      },
+    });
+    return async (body) => {
+      let result;
+      await handler(
+        {
+          method: body ? "POST" : "GET",
+          headers: {
+            "content-type": "application/json",
+            "x-prompt-queue": "1",
+          },
+          async *[Symbol.asyncIterator]() {
+            yield Buffer.from(JSON.stringify(body));
+          },
+        },
+        { setHeader() {}, end: (text) => (result = JSON.parse(text)) },
+        { principal: { kind: "owner" } },
+      );
+      return result;
+    };
+  }
+  const a = await open(),
+    b = await open(),
+    doc = await a();
+  const ids = Array.from({ length: 10 }, (_, i) => "custom-" + i);
+  doc.list.push(
+    ...ids.map((id) => ({
+      id,
+      name: id,
+      rows: [{ rowId: "row", text: "x", repeat: 1 }],
+    })),
+  );
+  await a(doc);
+  const read = { operation: "preferences", action: "read" };
+  for (const id of ids) await a({ ...read, action: "recent", id });
+  assert.deepEqual((await a(read)).recent, ids.slice(2).reverse());
+  assert.deepEqual(await b(read), { pinned: [], recent: [] });
 });

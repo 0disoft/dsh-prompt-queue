@@ -38,6 +38,10 @@ async function storage(doc) {
   return response.json();
 }
 
+function preferences(action, id) {
+  return storage({ operation: "preferences", action, id });
+}
+
 function Composer({ sessionId, queue }) {
   const dialog = useRef(null);
   const run = useSyncExternalStore(
@@ -59,7 +63,7 @@ function Composer({ sessionId, queue }) {
     }
   }, []);
   const start = useCallback(
-    (plan, reviews) => queue.start(sessionId, plan, reviews),
+    (plan, onAccepted) => queue.start(sessionId, plan, undefined, onAccepted),
     [sessionId, queue],
   );
   const opening = useRef(0);
@@ -93,7 +97,11 @@ function Composer({ sessionId, queue }) {
     }
     let data;
     try {
-      data = { initialDoc: await storage(), writable: true };
+      const [initialDoc, initialPrefs] = await Promise.all([
+        storage(),
+        preferences("read").catch(() => null),
+      ]);
+      data = { initialDoc, initialPrefs, writable: true };
     } catch {
       data = { initialDoc: initial(), writable: false };
     }
@@ -162,6 +170,7 @@ function Composer({ sessionId, queue }) {
             {...data}
             dirty={dirty}
             save={save}
+            preferences={preferences}
             busy={saving}
             active={active}
             start={start}
@@ -174,6 +183,14 @@ function Composer({ sessionId, queue }) {
   );
 }
 const styles = `
+.pq-window .pq-results{max-height:22vh;overflow:auto}
+.pq-window .pq-picker{width:min(480px,78vw);border:1px solid #8886;border-radius:12px;background:Canvas;color:CanvasText;padding:16px}
+.pq-window .pq-picker::backdrop{background:#0005}
+.pq-window .pq-picker [role=listbox]{display:block;max-height:40vh;overflow:auto}
+.pq-window .pq-picker [role=option]{display:block;text-align:left;width:100%;margin:3px 0}
+.pq-window .pq-picker [aria-selected=true]{background:#5488ee40}
+.pq-window .pq-target{overflow-wrap:anywhere}
+
 .pq-window .pq-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:10px;align-items:start;margin-top:8px}
 .pq-window .pq-compare>div{display:block;min-width:0}
 .pq-window .pq-compare pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;font:inherit;padding:8px;background:color-mix(in srgb,currentColor 5%,transparent)}

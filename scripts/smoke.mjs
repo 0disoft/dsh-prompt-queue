@@ -1,3 +1,4 @@
+import { measureSearch } from "./search-benchmark.mjs";
 import { chromium } from "playwright-core";
 import { spawn, execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
@@ -111,6 +112,8 @@ try {
         }
         return values.sort((a, b) => a - b);
       }, count);
+    if (count === 21)
+      assert.ok(values[18] <= 100, "21-turn preview p95 exceeded 100 ms");
     console.log(
       "Preview",
       count,
@@ -120,6 +123,8 @@ try {
       values[9].toFixed(1),
     );
   }
+  if (process.argv.includes("--benchmark"))
+    await measureSearch(context, page.url());
   const second = await page.context().newPage();
   await second.goto(page.url());
   await second
@@ -163,6 +168,8 @@ try {
   await measurePreview(15);
   await click("공원 산책 안내와 대안 · 21");
   await measurePreview(21);
+  await click("목록 고정");
+  await page.getByText("고정 해제", { exact: true }).waitFor();
   await click("＋ 검토 지점");
   await page.getByLabel("1번 검토 이름").fill("초안 뒤");
   await click("＋ 검토 지점");
@@ -179,7 +186,11 @@ try {
     .locator('[title="Prompt Queue"]')
     .first()
     .click({ timeout: 20000 });
-  await click("공원 산책 안내와 대안 · 21");
+  await page
+    .locator(".pq-results section")
+    .getByText("공원 산책 안내와 대안 · 21", { exact: true })
+    .click();
+  await page.locator(".pq-target").waitFor();
   await page.getByText(gateSummary, { exact: true }).waitFor();
   await click("미리보기");
   await page.getByLabel("6턴 후 검토 안내문 목록 끝", { exact: true }).uncheck();
@@ -230,7 +241,7 @@ try {
   await page.getByLabel("2번 사용").uncheck();
   await page.getByText("10턴 실행", { exact: true }).waitFor();
   await click("＋ 새 목록");
-  await page.locator(".pq-window input[placeholder]").fill("Test");
+  await page.getByLabel("목록 이름", { exact: true }).fill("Test");
   await page.locator(".pq-window textarea").fill("Reply OK only.");
   if (process.argv.includes("--benchmark")) {
     await page.locator(".pq-window input[type=number]").fill("100");
@@ -352,6 +363,10 @@ try {
     .locator('[title="Prompt Queue"]')
     .first()
     .click({ timeout: 20000 });
+  await page
+    .locator(".pq-results section")
+    .getByText("Test · 3", { exact: true })
+    .waitFor();
   await page.getByText("새 조합 · 21", { exact: true }).waitFor();
   await page.getByText("공원 산책 안내와 대안 (2) · 21", { exact: true }).waitFor();
   await click("표현 대안 모으기 · 15");
@@ -368,6 +383,17 @@ try {
     await page.locator(".pq-window input[type=number]").first().inputValue(),
     "2",
   );
+  await click("목록 고정");
+  await page.getByText("고정 해제", { exact: true }).waitFor();
+  await click("닫기");
+  await page.locator('[title="Prompt Queue"]').first().click();
+  await page
+    .locator(".pq-results section")
+    .filter({ hasText: "고정" })
+    .getByText("Test · 3", { exact: true })
+    .click();
+  await page.getByText("최대 3턴 · 검토 없음", { exact: true }).waitFor();
+  assert.ok((await page.locator(".pq-target").textContent()).length > 8);
   await click("3턴 실행");
   await page
     .getByText(/턴 종료 대기/)

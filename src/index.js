@@ -27,6 +27,46 @@ async function lockProfile(dir) {
   }
 }
 
+// Independent of the exported document and its optimistic revision.
+// Each operation changes one ID so concurrent tabs do not overwrite a list.
+async function preferences(dir, { action, id }, read) {
+  if (!["read", "pin", "unpin", "recent"].includes(action)) return null;
+  if (action !== "read") {
+    if (typeof id !== "string" || !id.trim()) return null;
+    if (action !== "unpin") {
+      const { doc } = await read();
+      if (![...doc.list, ...doc.combos].some((p) => p.id === id)) return null;
+    }
+  }
+  await mkdir(dir, { recursive: true });
+  const db = new DatabaseSync(join(dir, "preferences.sqlite"));
+  try {
+    db.exec(
+      "PRAGMA busy_timeout=1500; CREATE TABLE IF NOT EXISTS entries(kind TEXT,id TEXT, UNIQUE(kind,id)); BEGIN IMMEDIATE",
+    );
+    if (action === "unpin")
+      db.prepare("DELETE FROM entries WHERE kind='pin' AND id=?").run(id);
+    if (action === "pin")
+      db.prepare("INSERT OR IGNORE INTO entries VALUES('pin',?)").run(id);
+    if (action === "recent") {
+      db.prepare("INSERT OR REPLACE INTO entries VALUES('recent',?)").run(id);
+      db.exec(
+        "DELETE FROM entries WHERE kind='recent' AND rowid NOT IN (SELECT rowid FROM entries WHERE kind='recent' ORDER BY rowid DESC LIMIT 8)",
+      );
+    }
+    const ids = (kind) =>
+      db
+        .prepare("SELECT id FROM entries WHERE kind=? ORDER BY rowid DESC")
+        .all(kind)
+        .map((x) => x.id);
+    const result = { pinned: ids("pin"), recent: ids("recent") };
+    db.exec("COMMIT");
+    return result;
+  } finally {
+    db.close();
+  }
+}
+
 export function apply(ctx) {
   ctx.inject(["webServer", "profileContext"], (scope) => {
     const dir = join(scope.profileContext.dir, "prompt-queue");
@@ -80,10 +120,14 @@ export function apply(ctx) {
               data = JSON.parse(Buffer.concat(chunks).toString());
               if (data?.operation !== "run") {
                 if (size > 2097152) return fail(413);
-                validate(data);
+                if (data?.operation !== "preferences") validate(data);
               }
             } catch {
               return fail(400);
+            }
+            if (data.operation === "preferences") {
+              const prefs = await preferences(dir, data, read);
+              return prefs ? res.end(JSON.stringify(prefs)) : fail(400);
             }
             if (data.operation === "run") {
               const { journal } = await import("./journal.js");
