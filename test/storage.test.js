@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { apply } from "../src/index.js";
 
-test("profile storage: owner only, validated, revision checked, survives a new client", async (t) => {
+async function profileServer(t) {
   const dir = await mkdtemp(join(tmpdir(), "pq-storage-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   let route;
@@ -36,6 +36,40 @@ test("profile storage: owner only, validated, revision checked, survives a new c
       method: body ? "POST" : "GET",
       body: JSON.stringify(body),
     });
+  return { call, dir };
+}
+
+test("first save limits the stored UTF-8 document including generated revision and row IDs", async (t) => {
+  const { call, dir } = await profileServer(t);
+  const original = await (await call()).json();
+  const doc = structuredClone(original);
+  const limit = 2 * 1024 * 1024;
+  const bytes = (obj) => Buffer.byteLength(JSON.stringify(obj));
+  doc.library[0].text = "한글😀";
+  doc.library[0].text += "x".repeat(
+    limit - bytes({ ...doc, revision: "0".repeat(36) }),
+  );
+  const oversized = structuredClone(doc);
+  oversized.library[0].text += "x";
+  assert.ok(bytes(oversized) < limit);
+  assert.equal((await call(oversized)).status, 413);
+  const legacy = structuredClone(oversized);
+  delete legacy.list[0].rows[0].rowId;
+  assert.equal((await call(legacy)).status, 413);
+  assert.deepEqual(await (await call()).json(), original);
+  const response = await call(doc);
+  assert.equal(response.status, 200);
+  const saved = await response.json();
+  assert.equal(bytes(saved), limit);
+  assert.equal(
+    (await readFile(join(dir, "prompt-queue", "presets.json"))).length,
+    limit,
+  );
+  assert.equal((await call(saved)).status, 200);
+});
+
+test("profile storage: owner only, validated, revision checked, survives a new client", async (t) => {
+  const { call, dir } = await profileServer(t);
   assert.equal((await call(undefined, "guest")).status, 403);
   const doc = await (await call()).json();
   const pref = (action, id) => ({ operation: "preferences", action, id });

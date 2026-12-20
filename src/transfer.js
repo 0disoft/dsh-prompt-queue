@@ -1,7 +1,8 @@
+import { profileLimit as limit, serializeProfile } from "./profile.js";
 import { compilePlan } from "./presets.js";
 import { identify, validate, resolvePreset } from "./library.js";
 
-export const limit = 2 * 1024 * 1024;
+export { limit };
 const format = "dsh-prompt-queue";
 const bytes = (text) => new TextEncoder().encode(text).length;
 function checkSize(text) {
@@ -194,6 +195,8 @@ export function prepareImport(doc, text, session) {
     combos: [...doc.combos, ...combos],
   };
   checkSize(JSON.stringify(merged));
+  if (merged.revision.length < 36 && serializeProfile(merged) === null)
+    throw Error("저장할 프로필이 2 MiB를 초과합니다.");
   validate(merged);
   checkPlans({ library, list, combos }, session);
   return { merged, conflicts, library, list, combos };

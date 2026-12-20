@@ -15,3 +15,24 @@ export function identifyRows(rows) {
     return { ...row, rowId };
   });
 }
+
+export const profileLimit = 2 * 1024 * 1024;
+
+// The first save replaces "initial" with a 36-byte UUID. Use the same
+// stored shape for import preflight and for the host's atomic write.
+/**
+ * @param {{library: readonly object[], list: readonly object[], combos: readonly object[]}} doc
+ * @param {string} [revision]
+ */
+export function serializeProfile(doc, revision = "0".repeat(36)) {
+  const body = JSON.stringify({
+    schema: 2,
+    revision,
+    library: doc.library,
+    list: doc.list,
+    combos: doc.combos,
+  });
+  return new TextEncoder().encode(body).byteLength <= profileLimit
+    ? body
+    : null;
+}

@@ -1,10 +1,11 @@
+import { profileLimit, serializeProfile } from "./profile.js";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { RUN_LIMIT } from "./wire.js";
 import { mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { initial, validate, withCombinations } from "./library.js";
+import { identify, initial, validate, withCombinations } from "./library.js";
 // A separate SQLite file supplies a process-scoped write lock. Do not
 // block the event loop while another handler is awaiting filesystem I/O.
 async function lockProfile(dir) {
@@ -119,7 +120,7 @@ export function apply(ctx) {
             try {
               data = JSON.parse(Buffer.concat(chunks).toString());
               if (!["history", "run"].includes(data?.operation)) {
-                if (size > 2097152) return fail(413);
+                if (size > profileLimit) return fail(413);
                 if (data?.operation !== "preferences") validate(data);
               }
             } catch {
@@ -141,6 +142,9 @@ export function apply(ctx) {
               const current = await read();
               if (current.doc.revision !== data.revision)
                 return res.writeHead(409).end(JSON.stringify(current.doc));
+              const revision = randomUUID();
+              const body = serializeProfile(identify(data), revision);
+              if (body === null) return fail(413);
               if (current.legacy) {
                 const backup = join(dir, "presets.v1.backup.json");
                 try {
@@ -156,14 +160,6 @@ export function apply(ctx) {
                     throw e;
                 }
               }
-              const revision = randomUUID();
-              const body = JSON.stringify({
-                schema: 2,
-                revision,
-                library: data.library,
-                list: data.list,
-                combos: data.combos,
-              });
               await mkdir(dir, { recursive: true });
               const temp = join(dir, revision + ".tmp");
               try {

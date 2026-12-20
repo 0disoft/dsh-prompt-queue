@@ -134,3 +134,16 @@ test("conditional repeats are explicit, bounded and survive transfer and combina
     assert.throws(() => validate(doc));
   }
 });
+
+test("import preflight reserves the next stored revision at the 2 MiB boundary", () => {
+  const doc = initial();
+  const data = JSON.parse(encode(doc, "minor"));
+  const incoming = () => prepareImport(doc, JSON.stringify(data));
+  const base = Buffer.byteLength(
+    JSON.stringify({ ...incoming().merged, revision: "0".repeat(36) }),
+  );
+  data.library[0].text += "x".repeat(2 * 1024 * 1024 - base);
+  assert.ok(incoming().merged);
+  data.library[0].text += "x";
+  assert.throws(incoming, /2 MiB/);
+});
