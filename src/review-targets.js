@@ -33,3 +33,20 @@ export function describeGates(preset, lists) {
     })
     .join("\n");
 }
+
+// A fixed first iteration stays distinct from the row end if repeats grow again.
+/**
+ * @param {{rowId?:string, partId?:string, repeat:number}} row
+ * @param {Gate[]} gates
+ */
+export function showIterations(row, gates) {
+  return (
+    row.repeat > 1 ||
+    gates.some(
+      (gate) =>
+        gate.iteration === 1 &&
+        gate.rowId === row.rowId &&
+        gate.partId === row.partId,
+    )
+  );
+}

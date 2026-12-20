@@ -1,3 +1,4 @@
+import { showIterations } from "./review-targets.js";
 import { resolvePreset } from "./library.js";
 
 export function Gates({ preset, library, list, change }) {
@@ -18,9 +19,10 @@ export function Gates({ preset, library, list, change }) {
       "행 · " +
       row.task.title;
     const target = { rowId: row.rowId, partId: row.partId };
+    const iterations = showIterations(row, gates);
     for (let i = 1; i <= row.repeat; i++) {
       turn++;
-      if (row.repeat > 1)
+      if (iterations)
         options.push({
           ...target,
           iteration: i,

@@ -258,6 +258,20 @@ try {
     await measurePreview(100);
   }
   await page.locator(".pq-window input[type=number]").fill("5");
+  await click("＋ 검토 지점");
+  const target = page.getByLabel("1번 검토 대상", { exact: true });
+  const repeat = page.locator(".pq-window input[type=number]");
+  await target.selectOption({ index: 0 });
+  await repeat.fill("1");
+  assert.match(await target.locator("option:checked").innerText(), /1회차$/);
+  await repeat.fill("5");
+  assert.match(await target.locator("option:checked").innerText(), /1회차$/);
+  await target.selectOption({ index: 1 });
+  await repeat.fill("1");
+  assert.match(await target.locator("option:checked").innerText(), /대상 없음/);
+  assert.ok(await page.locator(".pq-window footer button.start").isDisabled());
+  await click("검토 삭제");
+  await repeat.fill("5");
   await page.getByLabel("연속 2회 미발견 시 종료").check();
   await click("미리보기");
   assert.match(

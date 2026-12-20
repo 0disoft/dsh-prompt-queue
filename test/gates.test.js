@@ -1,3 +1,4 @@
+import { showIterations } from "../src/review-targets.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -136,4 +137,25 @@ test("mixed legacy rows reserve later IDs without redirecting review gates", () 
   );
   p.rows[0].rowId = "r0";
   assert.throws(() => validate(doc), /중복/);
+});
+
+test("fixed first iteration remains selectable only for its occurrence after reducing repeats", () => {
+  const doc = initial(),
+    combo = doc.combos[0],
+    list = doc.list[3];
+  combo.parts = [list.id, list.id];
+  list.rows[0].repeat = 1;
+  const rowId = list.rows[0].rowId,
+    partId = combo.partIds[1];
+  combo.gates = [{ name: "first", partId, rowId, iteration: 1 }];
+  validate(doc);
+  assert.equal(showIterations({ ...list.rows[0], partId }, combo.gates), true);
+  assert.equal(
+    showIterations({ ...list.rows[0], partId: combo.partIds[0] }, combo.gates),
+    false,
+  );
+  assert.equal(plan(doc, combo).items[11].review, true);
+  combo.gates[0].iteration = 2;
+  assert.equal(showIterations({ ...list.rows[0], partId }, combo.gates), false);
+  assert.throws(() => validate(doc), /다시 지정/);
 });
