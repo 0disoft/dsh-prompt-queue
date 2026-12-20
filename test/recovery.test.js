@@ -1492,3 +1492,73 @@ for (const phase of ["before", "after"])
       handle.release();
     },
   );
+
+for (const lost of [false, true]) {
+  test(
+    "completion receipt " +
+      (lost ? "lost" : "delayed") +
+      " after commit gates the next submission",
+    async (t) => {
+      const db = setup(t),
+        h = host();
+      let release = () => {};
+      const barrier = new Promise((resolve) => {
+        release = () => resolve(undefined);
+      });
+      let writes = 0;
+      /** @param {{action:string,state?:{completed?:number}}} msg */
+      async function afterCommit(msg) {
+        if (msg.action !== "save" || msg.state?.completed !== 1) return;
+        writes++;
+        await barrier;
+        if (lost) throw Error("completion receipt lost");
+      }
+      const q = createQueue(h.sessions, db.store(afterCommit));
+      const run = q.start("s", {
+        name: "ordered",
+        rows: [
+          { text: "first", repeat: 1 },
+          { text: "second", repeat: 1 },
+        ],
+      });
+      await finishMock(h);
+      assert.equal(writes, 1);
+      const committed = await db.store().read("s");
+      assert.equal(committed.state.completed, 1);
+      assert.equal(committed.state.current, undefined);
+      assert.equal(committed.state.pending.length, 1);
+      assert.equal(committed.state.pending[0].text, "second");
+      assert.equal(h.requests.length, 1);
+      assert.equal(h.requests[0].text, "first");
+      assert.equal(q.get("s").active, true);
+      release();
+      let done = run;
+      if (lost) {
+        const result = await run;
+        assert.match(result.status, /응답이 유실/);
+        assert.equal(h.requests.length, 1);
+        db.reopen();
+        assert.deepEqual(await db.store().read("s"), committed);
+        const next = createQueue(h.sessions, db.store());
+        const record = await next.inspect("s");
+        assert.equal(record.result, "ready");
+        const admission = await next.admitRecovery("s", record, "done");
+        done = admission.done;
+        assert.equal(h.requests.length, 1);
+        next.resume("s");
+      }
+      await tick();
+      assert.equal(h.requests.length, 2);
+      assert.equal(h.requests[1].text, "second");
+      assert.notEqual(h.requests[0].rpcId, h.requests[1].rpcId);
+      await finishMock(h);
+      const result = await done;
+      assert.equal(result.status, "완료");
+      assert.equal(result.completed, 2);
+      assert.equal(result.skipped, 0);
+      assert.equal(h.requests.length, 2);
+      assert.equal(writes, 1);
+      assert.equal((await db.store().read("s")).state, null);
+    },
+  );
+}
