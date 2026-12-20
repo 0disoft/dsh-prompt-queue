@@ -1,3 +1,4 @@
+import { compare, merge } from "../src/merge.js";
 import { showIterations } from "../src/review-targets.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -158,4 +159,39 @@ test("fixed first iteration remains selectable only for its occurrence after red
   combo.gates[0].iteration = 2;
   assert.equal(showIterations({ ...list.rows[0], partId }, combo.gates), false);
   assert.throws(() => validate(doc), /다시 지정/);
+});
+
+test("combined repeats preserve review identities and reject a missing fixed iteration", () => {
+  const base = initial();
+  const p = base.list[3];
+  p.gates = [{ name: "end", rowId: p.rows[0].rowId }];
+  const combo = base.combos[0];
+  combo.gates = [
+    {
+      name: "fixed",
+      rowId: p.rows[1].rowId,
+      iteration: 2,
+      partId: combo.partIds[1],
+    },
+  ];
+  const left = structuredClone(base),
+    right = structuredClone(base);
+  left.list[3].rows[0].repeat = 4;
+  right.list[3].rows[2].repeat = 3;
+  for (const [a, b] of [
+    [left, right],
+    [right, left],
+  ]) {
+    const result = merge(compare(base, a, b), {});
+    const reviews = plan(result).items.filter((x) => x.review);
+    assert.deepEqual(
+      reviews.map((x) => [x.reviewName, x.origin.row, x.origin.iteration]),
+      [
+        ["end", 1, 4],
+        ["fixed", 2, 2],
+      ],
+    );
+  }
+  right.list[3].rows[1].repeat = 1;
+  assert.throws(() => merge(compare(base, left, right), {}), /다시 지정/);
 });

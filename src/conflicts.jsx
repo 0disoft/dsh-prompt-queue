@@ -25,6 +25,7 @@ function describe(value, doc) {
         const options = [
           row.enabled === false ? t("사용 안 함") : "",
           row.variables ? t("변수") : "",
+          row.inputs ? t("실행 입력") : "",
           row.earlyStop ? t("조건부 종료") : "",
         ].filter(Boolean);
         return (
@@ -44,10 +45,10 @@ function describe(value, doc) {
 export function Conflicts({ diff, sessionId, cancel, submit, busy, error }) {
   const [choices, choose] = useState({});
   const { changes, draft, latest } = diff;
-  const count = changes.filter((c) => !c.side).length;
+  const count = changes.filter((c) => !(choices[c.key] ?? c.side)).length;
   let merged, invalid;
   try {
-    merged = merge(diff, choices);
+    merged = merge(diff, choices, sessionId);
   } catch (e) {
     invalid = e.message;
   }
@@ -78,28 +79,51 @@ export function Conflicts({ diff, sessionId, cancel, submit, busy, error }) {
         </p>
         <p>
           {t(
-            "한쪽만 바뀐 항목은 변경된 쪽을 미리 선택합니다. 같은 항목을 양쪽에서 수정했다면 유지할 내용을 선택하세요.",
+            "한쪽만 바뀌면 해당 내용을, 서로 다른 행의 독립적인 수정은 합친 결과를 미리 선택합니다. 내용을 확인하고 병합 저장을 누르세요.",
           )}
         </p>
         {changes.map((c) => {
           const choice = choices[c.key] ?? c.side;
           const value = c.mine ?? c.theirs;
+          function pick(side) {
+            report("");
+            choose({ ...choices, [c.key]: side });
+          }
           return (
             <section key={c.key}>
               <b>
                 {t(labels[c.kind])} · {value.title ?? value.name}{" "}
                 {c.side ? "" : t(" · 충돌")}
               </b>
+              {c.combined && (
+                <article className="pq-combined">
+                  <button
+                    disabled={busy}
+                    aria-pressed={choice === "combined"}
+                    onClick={() => pick("combined")}
+                  >
+                    {t("두 창의 행 합치기")}
+                  </button>
+                  <p>
+                    {t(
+                      "내 초안 {}행 · 최신 저장본 {}행",
+                      c.mineRows.join(", "),
+                      c.theirRows.join(", "),
+                    )}
+                  </p>
+                  <details>
+                    <summary>{t("병합 결과 미리보기")}</summary>
+                    <pre>{describe(c.combined, latest)}</pre>
+                  </details>
+                </article>
+              )}
               <div className="pq-compare">
                 {["mine", "theirs"].map((side) => (
                   <div key={side}>
                     <button
                       disabled={busy}
                       aria-pressed={choice === side}
-                      onClick={() => {
-                        report("");
-                        choose({ ...choices, [c.key]: side });
-                      }}
+                      onClick={() => pick(side)}
                     >
                       {choice === side ? "✓ " : ""}
                       {side === "mine" ? t("내 초안") : t("최신 저장본")}

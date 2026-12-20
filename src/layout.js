@@ -128,6 +128,11 @@ export const layout = `
 .pq-window .pq-caption em:has(bdi){display:block;white-space:nowrap;text-overflow:ellipsis}
 .pq-window .pq-caption bdi{display:flex;justify-content:flex-end;overflow:hidden}
 .pq-window .pq-actions{flex-wrap:wrap}
+.pq-window .pq-combined{background:var(--pq-faint);border-radius:10px;margin-top:10px;padding:12px;overflow-wrap:anywhere}
+.pq-window .pq-combined p{font-size:13px;margin:6px 0}
+.pq-window .pq-combined summary{font-size:13px;color:var(--pq-blue)}
+.pq-window .pq-combined button[aria-pressed=true]{background:var(--pq-leaf);color:var(--pq-green)}
+.pq-window .pq-combined pre{white-space:pre-wrap;font:inherit;font-size:13px;max-height:220px;overflow:auto}
 .pq-window .pq-restore{overflow-wrap:anywhere}
 .pq-window .pq-restore fieldset{min-width:0;border:0;padding:0}
 .pq-window .pq-recovery-target{padding:14px;background:var(--pq-faint);border:1px solid var(--pq-line);border-radius:12px}

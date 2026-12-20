@@ -77,7 +77,7 @@ function shape(data) {
   validate(doc);
   return identify(doc);
 }
-function checkPlans(doc, session) {
+export function checkPlans(doc, session) {
   // Bound repeated references before rendering an import preview.
   const sources = new Map(doc.library.map((x) => [x.id, x]));
   const presets = new Map(doc.list.map((x) => [x.id, x]));

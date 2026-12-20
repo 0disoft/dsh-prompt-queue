@@ -4,7 +4,9 @@
 
 Queue reusable prompts in one DeepSeek Harness 0.3.0-rc.4 web session. Each message starts a separate turn after the previous turn finishes. Use a regular idle session. TUI and subagents are unsupported.
 
-## v0.21 · Prompt Queue
+## v0.22 · Prompt Queue
+
+When two windows edit different rows of one list, review the proposed combined list and row numbers before saving. You can still choose either version. Overlapping edits or changes to order, review points, variable declarations, linked sources or combinations require a manual choice. A newer save triggers another comparison.
 
 After interruption, open **PQ** in the same session. Check the evidence for the previous request, projected counts, automatic skips, review holds and next message. If completion is uncertain, check your work before marking it complete or skipped. Neither choice resends the previous request. Resume or approve separately to send the next message.
 
@@ -44,5 +46,5 @@ Use Node.js 22.13+ and npm. Restart the web profile after installing. Remove wit
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.21.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.22.0.tgz
 ```

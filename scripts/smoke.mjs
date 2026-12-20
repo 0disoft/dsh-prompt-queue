@@ -726,19 +726,8 @@ try {
   await page.getByText("저장된 요약이 없습니다.", { exact: true }).waitFor();
   assert.equal(await opt.isChecked(), false);
   await click("요약 닫기");
-  const settings = await context.newPage();
-  await settings.goto(url);
-  await settings.getByLabel("Account menu", { exact: true }).first().click();
-  await settings
-    .getByText("Settings", { exact: true })
-    .filter({ visible: true })
-    .first()
-    .click();
-  await settings
-    .getByText("Prompt Queue", { exact: true })
-    .filter({ visible: true })
-    .first()
-    .click();
+  const settings = await openSettings(context, url);
+  await checkRowMerge(settings, context, url);
   const manager = settings.locator(".pq-settings");
   await manager.locator(".pq-step").first().click();
   assert.equal(await manager.locator(".pq-inspect textarea").count(), 1);
@@ -993,4 +982,77 @@ async function checkNavigation(context, url) {
   console.log(
     "Verified step focus and quick summary in six languages at 360/560/870px",
   );
+}
+
+async function openSettings(context, url) {
+  const tab = await context.newPage();
+  await tab.goto(url);
+  await tab.getByLabel("Account menu", { exact: true }).first().click();
+  for (const label of ["Settings", "Prompt Queue"])
+    await tab
+      .getByText(label, { exact: true })
+      .filter({ visible: true })
+      .first()
+      .click();
+  await tab.locator(".pq-settings .pq-step").first().waitFor();
+  return tab;
+}
+
+async function checkRowMerge(settings, context, url) {
+  const other = await openSettings(context, url);
+  const a = settings.locator(".pq-settings"),
+    b = other.locator(".pq-settings");
+  const click = (root, text) => root.getByText(text, { exact: true }).click();
+  async function edit(root, index, value) {
+    await root.locator(".pq-step").nth(index).click();
+    await root.locator(".pq-inspect input[type=number]").fill(value);
+  }
+  async function saveOther() {
+    await click(b, "저장");
+    await b.getByText("DSH 프로필에 저장했습니다.", { exact: true }).waitFor();
+  }
+  for (const root of [a, b]) await click(root, "독서 모임 안내");
+  await edit(a, 0, "2");
+  await edit(b, 1, "3");
+  await saveOther();
+  await click(a, "저장");
+  const combined = a.locator(".pq-combined");
+  await combined
+    .getByText("내 초안 1행 · 최신 저장본 2행", { exact: true })
+    .waitFor();
+  await click(combined, "병합 결과 미리보기");
+  assert.match(
+    await combined.locator("pre").innerText(),
+    /1번 × 2[\s\S]*2번 × 3/,
+  );
+  await click(a, "내 초안");
+  assert.equal(
+    await combined.locator("button").getAttribute("aria-pressed"),
+    "false",
+  );
+  await click(combined, "두 창의 행 합치기");
+  // Another write between reviewing the candidate and saving it.
+  await edit(b, 2, "4");
+  await saveOther();
+  await click(a, "병합 저장");
+  await combined
+    .getByText("내 초안 1행 · 최신 저장본 3행", { exact: true })
+    .waitFor();
+  await click(combined, "병합 결과 미리보기");
+  assert.match(
+    await combined.locator("pre").innerText(),
+    /1번 × 2[\s\S]*2번 × 3[\s\S]*3번 × 4/,
+  );
+  await click(a, "병합 저장");
+  await a.getByText("DSH 프로필에 저장했습니다.", { exact: true }).waitFor();
+  assert.deepEqual(await a.locator(".pq-step small").allTextContents(), [
+    "× 2",
+    "× 3",
+    "× 4",
+    "× 1",
+    "× 1",
+    "× 1",
+  ]);
+  await other.close();
+  console.log("Verified independent row merge and third-writer recheck");
 }

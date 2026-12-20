@@ -142,3 +142,131 @@ test("an absent optional field still differs from false and zero", () => {
   latest.list[0].rows[0].repeat = 0;
   assert.throws(() => merge(compare(base, draft, latest), {}), /반복/);
 });
+
+function paired() {
+  const [base, mine, theirs] = versions();
+  for (const doc of [base, mine, theirs]) {
+    doc.list[0].rows[0] = {
+      rowId: "a",
+      text: "Meet {{input.place}} {{step}}",
+      inputs: true,
+      variables: true,
+      repeat: 1,
+    };
+  }
+  mine.list[0].rows[0].text = "Walk at {{input.place}} {{step}}";
+  theirs.list[0].rows[1].repeat = 3;
+  return [base, mine, theirs];
+}
+test("row merge is symmetric, preserves independent edits and allows either side instead", () => {
+  const [base, a, b] = paired();
+  const previous = structuredClone([base, a, b]);
+  for (const [draft, latest] of [
+    [a, b],
+    [b, a],
+  ]) {
+    const diff = compare(base, draft, latest);
+    const [change] = diff.changes;
+    assert.equal(change.side, "combined");
+    assert.deepEqual(change.mineRows, draft === a ? [1] : [2]);
+    assert.deepEqual(change.theirRows, draft === a ? [2] : [1]);
+    const result = merge(diff, {});
+    assert.equal(result.revision, latest.revision);
+    assert.equal(result.list[0].rows[0].text, a.list[0].rows[0].text);
+    assert.equal(result.list[0].rows[1].repeat, 3);
+    assert.deepEqual(merge(diff, { [change.key]: "mine" }).list, draft.list);
+    assert.deepEqual(merge(diff, { [change.key]: "theirs" }).list, latest.list);
+  }
+  assert.deepEqual([base, a, b], previous);
+});
+
+test("unsafe row pairs require a manual choice in both directions", () => {
+  for (const mutate of [
+    (p) => p.rows.reverse(),
+    (p) => p.rows.pop(),
+    (p) => p.rows.push({ ...p.rows[1], rowId: "new" }),
+    (p) => (p.rows[0].rowId = "different"),
+    (p) => (p.rows[0].rowId = p.rows[2].rowId),
+    (p) => (p.rows[0].inputs = false),
+    (p) => (p.rows[0].variables = false),
+    (p) => (p.rows[0].text = "Meet {{input.time}} {{step}}"),
+    (p) => (p.rows[0].text = "Meet {{input.place}}"),
+    (p) => (p.rows[2].ref = p.rows[3].ref),
+    (p) => (p.rows[1].enabled = false),
+    (p) => (p.gates = [{ name: "review", rowId: "a" }]),
+    (p) => (p.name = "renamed"),
+    (p, d) =>
+      (d.library.find((x) => x.id === p.rows[2].ref).text = "new source"),
+    (p, d) => d.combos[0].parts.reverse(),
+    (p, d) => d.combos.shift(),
+    (p, d) =>
+      (d.combos[0].gates = [
+        { partId: d.combos[0].partIds[0], partEnd: true, name: "new" },
+      ]),
+  ]) {
+    const [base, a, b] = paired();
+    mutate(a.list[0], a);
+    for (const [draft, latest] of [
+      [a, b],
+      [b, a],
+    ]) {
+      const diff = compare(base, draft, latest);
+      const change = diff.changes.find((c) => c.kind === "list");
+      assert.equal(change.side, null, String(mutate));
+      assert.equal(change.combined, undefined);
+      assert.throws(() => merge(diff, { [change.key]: "combined" }), /선택/);
+    }
+  }
+});
+test("unchanged related sources are required even when both writers edited them identically", () => {
+  const [base, a, b] = paired();
+  a.library[1].title = b.library[1].title = "new shared title";
+  assert.equal(compare(base, a, b).changes[0].side, null);
+  const [before, local, remote] = paired();
+  local.combos[1].name = "unrelated";
+  remote.library[0].text = "not referenced by this list";
+  assert.equal(
+    compare(before, local, remote).changes.find((c) => c.kind === "list").side,
+    "combined",
+  );
+});
+
+test("third writer rechecks against the reviewed revision and rejects stale combined choices", () => {
+  const [base, a, b] = paired();
+  const combined = merge(compare(base, a, b), {});
+  const third = structuredClone(b);
+  third.revision = "third";
+  third.list[0].rows[2].repeat = 4;
+  const result = merge(compare(b, combined, third), {});
+  assert.equal(result.revision, "third");
+  assert.deepEqual(
+    result.list[0].rows.slice(0, 3).map((x) => x.repeat),
+    [1, 3, 4],
+  );
+  third.list[0].rows[0].text = "Changed {{input.place}} {{step}}";
+  const retry = compare(b, combined, third);
+  assert.equal(retry.changes[0].side, null);
+  assert.throws(
+    () => merge(retry, { [retry.changes[0].key]: "combined" }),
+    /선택/,
+  );
+});
+
+test("final plan checks reject individually valid edits exceeding wire or turn limits together", () => {
+  const [base, a, b] = versions();
+  for (const d of [base, a, b]) {
+    d.list[0].rows = [
+      { text: "a", repeat: 5, rowId: "a" },
+      { text: "b", repeat: 5, rowId: "b" },
+    ];
+  }
+  a.list[0].rows[0].text = "a".repeat(900000);
+  b.list[0].rows[1].text = "b".repeat(900000);
+  const diff = compare(base, a, b);
+  assert.throws(() => merge(diff, {}), /8 MiB/);
+  assert.doesNotThrow(() => merge(diff, { [diff.changes[0].key]: "mine" }));
+  const [origin, left, right] = versions();
+  left.list[0].rows[0].repeat = 45;
+  right.list[0].rows[1].repeat = 45;
+  assert.throws(() => merge(compare(origin, left, right), {}), /100/);
+});

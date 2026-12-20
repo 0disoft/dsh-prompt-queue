@@ -595,13 +595,35 @@ export const messages = {
     fr: " éléments",
     hi: " आइटम",
   },
-  "한쪽만 바뀐 항목은 변경된 쪽을 미리 선택합니다. 같은 항목을 양쪽에서 수정했다면 유지할 내용을 선택하세요.":
+  "두 창의 행 합치기": {
+    en: "Combine rows from both windows",
+    "zh-Hans": "合并两个窗口的行",
+    es: "Combinar filas de ambas ventanas",
+    fr: "Combiner les lignes des deux fenêtres",
+    hi: "दोनों विंडो की पंक्तियाँ मिलाएँ",
+  },
+  "내 초안 {}행 · 최신 저장본 {}행": {
+    en: "Draft rows {} · Latest saved rows {}",
+    "zh-Hans": "我的草稿第 {} 行 · 最新保存的第 {} 行",
+    es: "Filas del borrador {} · Última versión {}",
+    fr: "Lignes du brouillon {} · Dernière version {}",
+    hi: "मेरे ड्राफ़्ट की पंक्तियाँ {} · नवीनतम सहेजी गई पंक्तियाँ {}",
+  },
+  "병합 결과 미리보기": {
+    en: "Preview combined list",
+    "zh-Hans": "预览合并列表",
+    es: "Vista previa de la lista combinada",
+    fr: "Aperçu de la liste combinée",
+    hi: "मिली हुई सूची का पूर्वावलोकन",
+  },
+  "한쪽만 바뀌면 해당 내용을, 서로 다른 행의 독립적인 수정은 합친 결과를 미리 선택합니다. 내용을 확인하고 병합 저장을 누르세요.":
     {
-      en: "One-sided edits are selected automatically. For edits on both sides, choose which version to keep.",
-      "zh-Hans": "单方修改会自动选中。双方都改过的项目请选择保留版本。",
-      es: "Los cambios de un solo lado se seleccionan solos. Si ambos cambiaron, elige qué versión conservar.",
-      fr: "Les modifications unilatérales sont présélectionnées. Si les deux versions ont changé, choisissez celle à garder.",
-      hi: "एक तरफ के बदलाव खुद चुन लिए जाते हैं। दोनों तरफ बदलाव हों तो रखने वाला संस्करण चुनें।",
+      en: "One-sided edits and compatible changes to different rows are preselected. Review the result before saving the merge.",
+      "zh-Hans":
+        "单方修改和不同行的独立修改会预先选中。请检查结果后再保存合并。",
+      es: "Se preseleccionan los cambios unilaterales y los compatibles en filas distintas. Revisa la combinación antes de guardarla.",
+      fr: "Les changements d’un seul côté et les modifications compatibles de lignes distinctes sont présélectionnés. Vérifiez la fusion avant de l’enregistrer.",
+      hi: "एक तरफ़ के बदलाव और अलग पंक्तियों के संगत बदलाव पहले से चुने जाते हैं। सहेजने से पहले परिणाम जाँचें।",
     },
   "· 충돌": {
     en: "· Conflict",
