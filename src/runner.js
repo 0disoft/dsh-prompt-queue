@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 import { asError, cleanupReport, waitForCancellation } from "./failures.js";
 import { initialState, transition, checkpoint } from "./state.js";
 import { HOLD, measureRun } from "./wire.js";
@@ -10,7 +11,7 @@ function lastSeq(source) {
     if (entries[i].type === "event") {
       const seq = entries[i].event?.seq;
       if (!Number.isSafeInteger(seq))
-        throw Error("DSH 이벤트 순서를 확인할 수 없습니다.");
+        throw Error(t("DSH 이벤트 순서를 확인할 수 없습니다."));
       return seq;
     }
   return -1;
@@ -59,7 +60,7 @@ function requireHost(binding) {
     ) ||
     !Array.isArray(eventSource.getSnapshot()?.entries)
   )
-    throw Error("DSH 세션·이벤트·취소 계약을 확인할 수 없습니다.");
+    throw Error(t("DSH 세션·이벤트·취소 계약을 확인할 수 없습니다."));
 }
 
 function outcome(source, after, id) {
@@ -69,7 +70,7 @@ function outcome(source, after, id) {
     const { type, event } = entries[i];
     if (type !== "event") continue;
     if (!Number.isSafeInteger(event?.seq))
-      throw Error("DSH 이벤트 순서를 확인할 수 없습니다.");
+      throw Error(t("DSH 이벤트 순서를 확인할 수 없습니다."));
     if (event.seq <= after) break;
     if (
       [
@@ -96,8 +97,8 @@ function outcome(source, after, id) {
       break;
     }
     if (type === "turn/start") {
-      if (turn !== undefined) throw Error("다른 턴이 시작되었습니다.");
-      if (data.turn == null) throw Error("DSH 턴 번호가 없습니다.");
+      if (turn !== undefined) throw Error(t("다른 턴이 시작되었습니다."));
+      if (data.turn == null) throw Error(t("DSH 턴 번호가 없습니다."));
       turn = data.turn;
     } else if (type === "assistant/message") {
       final = matched && !completed ? data : undefined;
@@ -115,13 +116,13 @@ function outcome(source, after, id) {
       )
         continue;
       if (turn === undefined || matched || data.source?.rpcId !== id)
-        throw Error("다른 입력 또는 불완전한 기록을 감지했습니다.");
+        throw Error(t("다른 입력 또는 불완전한 기록을 감지했습니다."));
       matched = true;
     } else {
       if (data.reason?.kind !== "completed")
-        throw Error("턴 종료 · " + (data.reason?.kind ?? "unknown"));
+        throw Error(t("턴 종료 · ") + (data.reason?.kind ?? "unknown"));
       if (!matched || turn !== data.turn)
-        throw Error("턴과 요청을 확인할 수 없습니다.");
+        throw Error(t("턴과 요청을 확인할 수 없습니다."));
       completed = true;
     }
   }
@@ -142,7 +143,7 @@ function outcome(source, after, id) {
 function check(session, inbox, id, hold) {
   const s = session.getSnapshot();
   if (s.openState !== "open" || s.removed || s.subagent)
-    throw Error("열려 있는 기본 세션에서 실행하세요.");
+    throw Error(t("열려 있는 기본 세션에서 실행하세요."));
   const q = inbox.getSnapshot();
   if (
     !Array.isArray(s.pendingSubmissions) ||
@@ -150,20 +151,20 @@ function check(session, inbox, id, hold) {
     !q ||
     ["next-turn", "next-step"].some((k) => q[k] != null && !Array.isArray(q[k]))
   )
-    throw Error("DSH 대기열 상태를 확인할 수 없습니다.");
+    throw Error(t("DSH 대기열 상태를 확인할 수 없습니다."));
   if (
     s.pendingSubmissions.some((x) => x.requestId !== id) ||
     ["next-turn", "next-step"].some((k) =>
       q?.[k]?.some((m) => !id || m.source?.rpcId !== id),
     )
   ) {
-    if (!hold) throw Error("다른 대기 메시지가 있습니다.");
+    if (!hold) throw Error(t("다른 대기 메시지가 있습니다."));
     hold();
   }
   if (!id && (s.running || s.awaitingFirstTurn))
-    throw Error("현재 턴이 끝난 뒤 실행하세요.");
+    throw Error(t("현재 턴이 끝난 뒤 실행하세요."));
   if (id && (s.promptError || s.lastAgentError))
-    throw Error("DSH 오류를 확인하세요.");
+    throw Error(t("DSH 오류를 확인하세요."));
   return (
     !s.running &&
     !s.awaitingFirstTurn &&
@@ -203,7 +204,7 @@ async function send(
       !id.trim() ||
       typeof submission.abandon !== "function"
     )
-      throw Error("DSH 요청 ID 또는 철회 계약을 확인할 수 없습니다.");
+      throw Error(t("DSH 요청 ID 또는 철회 계약을 확인할 수 없습니다."));
     if (prepare) {
       const allowed = await prepare(id, after);
       signal.throwIfAborted();
@@ -242,7 +243,7 @@ async function send(
     }
     /** @param {unknown} reason */
     function fail(reason) {
-      if (settle()) reject(asError(reason, "메시지 전송 실패"));
+      if (settle()) reject(asError(reason, t("메시지 전송 실패")));
     }
     function observe() {
       if (done || !id) return;
@@ -271,21 +272,21 @@ async function send(
                   now.completed ||
                   !session.getSnapshot().running
                 )
-                  throw Error("실행 중인 턴이 변경되었습니다.");
+                  throw Error(t("실행 중인 턴이 변경되었습니다."));
                 return session.cancel();
               }
             : null,
         );
         if (completed && accepted && (idle || foreign)) {
           if (conditional && !foreign && !hasFinal)
-            fail(Error("DSH 최종 메시지 계약을 확인할 수 없습니다."));
+            fail(Error(t("DSH 최종 메시지 계약을 확인할 수 없습니다.")));
           else if (settle()) resolve({ none: !foreign && none, verdict });
         }
       } catch (error) {
         fail(error);
       }
     }
-    const stop = () => fail(Error("남은 전송을 중단했습니다."));
+    const stop = () => fail(Error(t("남은 전송을 중단했습니다.")));
     if (signal.aborted) return stop();
     signal.addEventListener("abort", stop);
     cleanups.push(() => signal.removeEventListener("abort", stop));
@@ -294,14 +295,14 @@ async function send(
       cleanups.push(() => {
         watch.current = null;
       });
-      retire = () => fail(Error("요청이 거부되었습니다."));
+      retire = () => fail(Error(t("요청이 거부되었습니다.")));
       session
         .prompt([{ type: "text", text }], "queue", undefined, id)
         .then((result) => {
           if (done) return;
-          if (result?.ok !== true) return fail(Error("메시지 전송 실패"));
+          if (result?.ok !== true) return fail(Error(t("메시지 전송 실패")));
           accepted = true;
-          report("턴 종료 대기");
+          report(t("턴 종료 대기"));
           observe();
         })
         .catch(fail);
@@ -319,7 +320,9 @@ async function waitForSession(ref, signal) {
       new Promise((_, reject) => {
         timer = setTimeout(
           () =>
-            reject(Error("세션 연결 시간이 초과되었습니다. 다시 확인하세요.")),
+            reject(
+              Error(t("세션 연결 시간이 초과되었습니다. 다시 확인하세요.")),
+            ),
           15000,
         );
         abort = () => reject(signal.reason);
@@ -341,7 +344,7 @@ export async function inspect(sessions, store, id) {
   const ref = sessions.retain(id, { source: "prompt-queue" });
   try {
     const { session, eventSource, sessionId } = await waitForSession(ref);
-    if (sessionId !== id) throw Error("세션 불일치");
+    if (sessionId !== id) throw Error(t("세션 불일치"));
     const snap = session.getSnapshot();
     if (
       snap.running ||
@@ -405,14 +408,14 @@ export function createQueue(sessions, store) {
   // is reported after ownership and session references have been released.
   function admitRecovery(id, record, decision) {
     if (runs.get(id)?.controller)
-      return Promise.reject(Error("이 세션에서 이미 실행 중입니다."));
+      return Promise.reject(Error(t("이 세션에서 이미 실행 중입니다.")));
     if (
       !store ||
       !record?.state ||
       record.session !== id ||
       !["ready", "completed", "unknown"].includes(record.result)
     )
-      return Promise.reject(Error("세션 또는 실행 상태를 다시 확인하세요."));
+      return Promise.reject(Error(t("세션 또는 실행 상태를 다시 확인하세요.")));
     return new Promise((resolve, reject) => {
       const done = start(id, null, [], {
         record,
@@ -421,7 +424,7 @@ export function createQueue(sessions, store) {
       });
       done.then((state) => {
         if (state?.status === "완료") resolve({ done });
-        else reject(Error(state?.status ?? "실행을 복구할 수 없습니다."));
+        else reject(Error(state?.status ?? t("실행을 복구할 수 없습니다.")));
       }, reject);
     });
   }
@@ -463,7 +466,7 @@ export function createQueue(sessions, store) {
           total: 0,
           skipped: 0,
           pending: [],
-          status: "시작 불가 · " + error.message,
+          status: t("시작 불가 · ") + error.message,
           active: false,
         },
       });
@@ -499,7 +502,7 @@ export function createQueue(sessions, store) {
       const value = checkpoint(state);
       tail = tail.then(() => handle.write("save", value, verdict));
       tail.catch((e) => {
-        failure = asError(e, "실행 기록 저장 요청 실패");
+        failure = asError(e, t("실행 기록 저장 요청 실패"));
         controller.abort();
       });
       return tail;
@@ -579,7 +582,9 @@ export function createQueue(sessions, store) {
             next.current ? [next.current, ...next.pending] : next.pending,
             id,
             undefined,
-            action === "insert" ? "새 지시" : "대기 " + (index + 1) + "번",
+            action === "insert"
+              ? t("새 지시")
+              : t("대기 ") + (index + 1) + t("번"),
             next.waitingReview,
           );
         } catch (e) {
@@ -616,8 +621,10 @@ export function createQueue(sessions, store) {
         dispatch("cancelFailed");
         cancelNotice =
           error instanceof DOMException && error.name === "TimeoutError"
-            ? "취소 응답 시간 초과 · DSH에서 현재 턴을 확인하세요."
-            : "취소 요청을 확인하지 못했습니다. DSH에서 현재 턴을 확인하세요.";
+            ? t("취소 응답 시간 초과 · DSH에서 현재 턴을 확인하세요.")
+            : t(
+                "취소 요청을 확인하지 못했습니다. DSH에서 현재 턴을 확인하세요.",
+              );
         notice = cancelNotice;
         persist();
         wake?.();
@@ -664,7 +671,7 @@ export function createQueue(sessions, store) {
       ref = sessions.retain(id, { source: "prompt-queue" });
       binding = await waitForSession(ref, signal);
       requireHost(binding);
-      if (binding.sessionId !== id) throw Error("세션 불일치");
+      if (binding.sessionId !== id) throw Error(t("세션 불일치"));
       signal.throwIfAborted();
       if (record)
         check(binding.session, binding.session.projections.faceOf("inbox"));
@@ -692,7 +699,7 @@ export function createQueue(sessions, store) {
       ]) {
         const unsubscribe = source.subscribe(() => watch.current?.());
         if (typeof unsubscribe !== "function")
-          throw Error("DSH 구독 해제 계약을 확인할 수 없습니다.");
+          throw Error(t("DSH 구독 해제 계약을 확인할 수 없습니다."));
         subscriptions.push(unsubscribe);
       }
       while (state.pending.length) {
@@ -762,18 +769,19 @@ export function createQueue(sessions, store) {
       dispatch("end", {
         status: signal.aborted
           ? cancelSucceeded
-            ? "현재 턴 취소 요청 · 남은 전송 중단"
-            : "중단됨 · 현재 턴은 DSH에서 관리합니다."
-          : "중지 · " + asError(e, "DSH 요청 실패").message,
+            ? t("현재 턴 취소 요청 · 남은 전송 중단")
+            : t("중단됨 · 현재 턴은 DSH에서 관리합니다.")
+          : t("중지 · ") + asError(e, t("DSH 요청 실패")).message,
       });
     } finally {
       run.change = run.hold = run.resume = run.cancel = undefined;
       const cleanup = cleanupReport();
       let summaryWarning = "";
       for (const unsubscribe of subscriptions)
-        cleanup.attempt("구독 해제", unsubscribe);
+        cleanup.attempt(t("구독 해제"), unsubscribe);
       const sessionRef = ref;
-      if (sessionRef) cleanup.attempt("세션 반환", () => sessionRef.release());
+      if (sessionRef)
+        cleanup.attempt(t("세션 반환"), () => sessionRef.release());
       if (handle) {
         try {
           await tail;
@@ -795,23 +803,23 @@ export function createQueue(sessions, store) {
                 await handle.failed();
               } catch (error) {
                 summaryWarning =
-                  " · 실패 요약 저장 확인 불가 · " +
-                  asError(error, "응답 없음").message;
+                  t(" · 실패 요약 저장 확인 불가 · ") +
+                  asError(error, t("응답 없음")).message;
               }
             }
           }
         } catch (e) {
-          failure = asError(e, "실행 기록 저장 요청 실패");
+          failure = asError(e, t("실행 기록 저장 요청 실패"));
         } finally {
           const lock = handle;
-          cleanup.attempt("잠금 해제", () => lock.release());
+          cleanup.attempt(t("잠금 해제"), () => lock.release());
         }
       }
       const { completed, total, skipped, autoSkipped } = state;
       let { status } = state;
-      if (failure) status = "저장 실패 · " + failure.message;
+      if (failure) status = t("저장 실패 · ") + failure.message;
       else if (handle && !discard)
-        status += summaryWarning + " · PQ를 다시 열어 기록을 확인하세요.";
+        status += summaryWarning + t(" · PQ를 다시 열어 기록을 확인하세요.");
 
       // Do not retain prompt bodies or session bindings in finished runs.
       run.snapshot = {
@@ -844,7 +852,7 @@ export function createQueue(sessions, store) {
     recover: (id, record, decision) =>
       start(id, null, [], { record, decision }),
     discard: (id, record) => {
-      if (record.session !== id) throw Error("세션 불일치");
+      if (record.session !== id) throw Error(t("세션 불일치"));
       return store.discard(id, record);
     },
     get: (id) => runs.get(id)?.snapshot,

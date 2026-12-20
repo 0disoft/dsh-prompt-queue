@@ -1,3 +1,4 @@
+import { t, currentLanguage } from "./i18n.js";
 import { MAX_TURNS, measureRun } from "./wire.js";
 export const koreanExamples = {
   names: [
@@ -51,13 +52,15 @@ export function turnCount({ name, rows }) {
     !Array.isArray(rows) ||
     !rows.length
   )
-    throw Error("이름과 프롬프트를 입력하세요.");
+    throw Error(t("이름과 프롬프트를 입력하세요."));
   let total = 0;
   for (const { text, repeat } of rows) {
     if (typeof text !== "string" || !text.trim())
-      throw Error("빈 프롬프트가 있습니다.");
+      throw Error(t("빈 프롬프트가 있습니다."));
     if (!Number.isInteger(repeat) || repeat < 1 || total + repeat > MAX_TURNS)
-      throw Error(`반복 횟수는 양의 정수, 전체는 최대 ${MAX_TURNS}턴입니다.`);
+      throw Error(
+        t("반복 횟수는 양의 정수, 전체는 최대 {}턴입니다.", MAX_TURNS),
+      );
     total += repeat;
   }
   return total;
@@ -78,7 +81,7 @@ function* render(plan) {
     const { text, step, repeat, earlyStop } = row;
     const template =
       step === undefined ? text : text.replaceAll("{{step}}", String(step));
-    const suffix = earlyStop ? marker : "";
+    const suffix = earlyStop ? resultInstruction() : "";
     const constant =
       step === undefined || !template.includes("{{repeat_index}}")
         ? template + suffix
@@ -105,6 +108,19 @@ function* render(plan) {
 
 // Reuse a verified immutable preview only for the same session.
 const checked = new WeakMap();
+function resultInstruction() {
+  const none = '{"pq_result":"none"}';
+  const found = '{"pq_result":"found"}';
+  const instruction = {
+    en: `End your summary with a separate JSON line. Use ${none} only after a complete review with no findings. For any finding, including fixed issues, or any uncertainty use ${found}.`,
+    "zh-Hans": `总结后最后一行单独输出 JSON。只有检查完毕且无发现时写 ${none}，有发现（含已修复）或不确定时写 ${found}。`,
+    es: `Termina el resumen con una línea JSON aparte. Usa ${none} solo tras una revisión completa sin hallazgos. Si hay dudas o problemas, incluso corregidos, usa ${found}.`,
+    fr: `Termine le résumé par une ligne JSON séparée. Utilise ${none} uniquement après vérification complète sans anomalie. En cas de doute ou de problème, même corrigé, utilise ${found}.`,
+    hi: `सारांश की आखिरी अलग पंक्ति में JSON दें। पूरी जाँच में कुछ न मिले तभी ${none} लिखें। कोई भी समस्या (सुधारी हुई भी) या शंका हो तो ${found} लिखें।`,
+  }[currentLanguage()];
+  return instruction ? "\n\n" + instruction : marker;
+}
+
 export function compilePlan(plan, { session, reviews, sizes } = {}) {
   if (
     reviews === undefined &&
@@ -114,14 +130,14 @@ export function compilePlan(plan, { session, reviews, sizes } = {}) {
     return plan;
   const { name } = plan;
   if (typeof name !== "string" || !name.trim())
-    throw Error("목록 이름을 입력하세요.");
+    throw Error(t("목록 이름을 입력하세요."));
   const items = [];
   function* collect() {
     for (const item of render(plan)) {
       if (items.length >= MAX_TURNS)
-        throw Error(`전체는 최대 ${MAX_TURNS}턴입니다.`);
+        throw Error(t("전체는 최대 {}턴입니다.", MAX_TURNS));
       if (typeof item.text !== "string" || !item.text.trim())
-        throw Error(items.length + 1 + "턴 · 빈 프롬프트가 있습니다.");
+        throw Error(items.length + 1 + t("턴 · 빈 프롬프트가 있습니다."));
       const entry = Object.freeze({
         ...item,
         review: reviews ? reviews.includes(items.length) : !!item.review,
@@ -131,7 +147,7 @@ export function compilePlan(plan, { session, reviews, sizes } = {}) {
     }
   }
   const bytes = measureRun(name, collect(), session, sizes);
-  if (!items.length) throw Error("프롬프트를 추가하세요.");
+  if (!items.length) throw Error(t("프롬프트를 추가하세요."));
   const result = Object.freeze({ name, items: Object.freeze(items), bytes });
   checked.set(result, session);
   return result;

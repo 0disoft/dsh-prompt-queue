@@ -1,24 +1,28 @@
+import { t } from "./i18n.js";
 import { MAX_TURNS } from "./wire.js";
 import { identifyRows } from "./profile.js";
-import { defaults, turnCount } from "./presets.js";
+import { examplePresets, koreanExamples, turnCount } from "./presets.js";
 
 function required(value) {
   if (typeof value !== "string" || !value.trim())
-    throw Error("이름과 본문을 입력하세요.");
+    throw Error(t("이름과 본문을 입력하세요."));
 }
 function unique(values) {
   const seen = new Set();
   for (const value of values) {
     required(value);
     if (seen.has(value))
-      throw Error("이름이 중복됩니다. 다른 이름을 입력하세요.");
+      throw Error(t("이름이 중복됩니다. 다른 이름을 입력하세요."));
     seen.add(value);
   }
 }
 
 // Only the built-in workflows intentionally share sources. A legacy row is
 // independent even when its text happens to match a built-in prompt.
-export function initial(legacy = { revision: "initial", list: [] }) {
+export function initial(
+  legacy = { revision: "initial", list: [] },
+  examples = koreanExamples,
+) {
   if (
     legacy.schema !== undefined ||
     typeof legacy.revision !== "string" ||
@@ -26,7 +30,7 @@ export function initial(legacy = { revision: "initial", list: [] }) {
   )
     throw Error("Invalid legacy file");
   const sources = new Map();
-  const list = [...defaults, ...legacy.list].map((p, i) => {
+  const list = [...examplePresets(examples), ...legacy.list].map((p, i) => {
     turnCount(p);
     const id = i < 4 ? ["minor", "major", "audit", "deep"][i] : "legacy-" + i;
     return {
@@ -41,7 +45,7 @@ export function initial(legacy = { revision: "initial", list: [] }) {
         }
         if (i === 2 || i === 3) {
           ref = "review-" + j;
-          title = ["제목", "첫 문장", "핵심 정보", "쉬운 표현", "마무리", "한 줄 요약"][j];
+          title = examples.topics[j];
         }
         if (!sources.has(ref)) sources.set(ref, { id: ref, title, text });
         return { ref, repeat };
@@ -54,7 +58,7 @@ export function initial(legacy = { revision: "initial", list: [] }) {
     library: [...sources.values()],
     list,
   };
-  return withCombinations(doc);
+  return withCombinations(doc, examples.names);
 }
 
 // Missing means an older profile. An empty array means the user removed them.
@@ -74,7 +78,7 @@ export function identify(doc) {
     })),
   };
 }
-export function withCombinations(doc) {
+export function withCombinations(doc, names = koreanExamples.names) {
   if (doc.combos !== undefined) {
     validate(doc);
     return identify(doc);
@@ -83,12 +87,12 @@ export function withCombinations(doc) {
   const list = new Map(doc.list.map((p) => [p.id, p]));
   const library = new Map(doc.library.map((x) => [x.id, x]));
   for (const [base, label] of [
-    ["minor", "공원 산책 안내"],
-    ["major", "독서 모임 안내"],
+    ["minor", names[4]],
+    ["major", names[5]],
   ]) {
     const combo = {
       id: base + "-full",
-      name: label + "와 대안",
+      name: label,
       parts: [base, "deep"],
     };
     if (doc.list.some((p) => p.name === combo.name || p.id === combo.id))
@@ -109,10 +113,11 @@ export function withCombinations(doc) {
 function reviewed(preset, rows) {
   const gates = preset.gates === undefined ? [] : preset.gates;
   if (!Array.isArray(gates) || gates.length > 100)
-    throw Error("검토 지점은 최대 100개입니다.");
+    throw Error(t("검토 지점은 최대 100개입니다."));
   for (const gate of gates) {
     required(gate.name);
-    if (gate.name.length > 80) throw Error("검토 이름은 80자까지 입력하세요.");
+    if (gate.name.length > 80)
+      throw Error(t("검토 이름은 80자까지 입력하세요."));
     if (preset.parts) required(gate.partId);
     let row;
     if (gate.partEnd === true) {
@@ -121,10 +126,10 @@ function reviewed(preset, rows) {
         gate.rowId !== undefined ||
         gate.iteration !== undefined
       )
-        throw Error("목록 끝 검토 대상을 확인하세요.");
+        throw Error(t("목록 끝 검토 대상을 확인하세요."));
       row = rows.findLast((r) => r.partId === gate.partId);
     } else {
-      if (gate.partEnd !== undefined) throw Error("검토 위치를 확인하세요.");
+      if (gate.partEnd !== undefined) throw Error(t("검토 위치를 확인하세요."));
       required(gate.rowId);
       row = rows.find(
         (r) => r.rowId === gate.rowId && r.partId === gate.partId,
@@ -138,7 +143,9 @@ function reviewed(preset, rows) {
       iteration < 1 ||
       iteration > row.repeat
     )
-      throw Error("검토 지점 «" + gate.name + "»의 대상을 다시 지정하세요.");
+      throw Error(
+        t("검토 지점 «") + gate.name + t("»의 대상을 다시 지정하세요."),
+      );
     row.reviews = {
       ...row.reviews,
       [iteration]: [row.reviews?.[iteration], gate.name]
@@ -157,20 +164,20 @@ export function resolvePreset(preset, library, list) {
       !preset.parts.length ||
       preset.parts.length > 100
     )
-      throw Error("조합에는 1~100개 목록이 필요합니다.");
+      throw Error(t("조합에는 1~100개 목록이 필요합니다."));
     if (preset.partIds !== undefined) {
       if (
         !Array.isArray(preset.partIds) ||
         preset.partIds.length !== preset.parts.length
       )
-        throw Error("조합 연결 ID를 확인하세요.");
+        throw Error(t("조합 연결 ID를 확인하세요."));
       unique(preset.partIds);
     }
     const rows = [];
     for (const [part, id] of preset.parts.entries()) {
       const child = list?.get(id);
       if (!child || "parts" in child)
-        throw Error("조합에는 일반 목록만 연결할 수 있습니다.");
+        throw Error(t("조합에는 일반 목록만 연결할 수 있습니다."));
       rows.push(
         ...resolvePreset(child, library).rows.map((row) => ({
           ...row,
@@ -179,12 +186,12 @@ export function resolvePreset(preset, library, list) {
         })),
       );
       if (rows.length > MAX_TURNS)
-        throw Error(`최대 ${MAX_TURNS}턴까지 실행할 수 있습니다.`);
+        throw Error(t("최대 {}턴까지 실행할 수 있습니다.", MAX_TURNS));
     }
     return reviewed(preset, rows);
   }
   if (!Array.isArray(preset.rows) || preset.rows.length > 100)
-    throw Error("최대 100행까지 추가할 수 있습니다.");
+    throw Error(t("최대 100행까지 추가할 수 있습니다."));
   const rows = [];
   unique(preset.rows.filter((r) => r.rowId !== undefined).map((r) => r.rowId));
   for (const [index, row] of preset.rows.entries()) {
@@ -195,25 +202,26 @@ export function resolvePreset(preset, library, list) {
       repeat < 1 ||
       repeat > MAX_TURNS
     )
-      throw Error(`반복 횟수는 1~${MAX_TURNS} 사이 정수여야 합니다.`);
-    if ("text" in row === "ref" in row) throw Error("원문 연결을 확인하세요.");
+      throw Error(t("반복 횟수는 1~{} 사이 정수여야 합니다.", MAX_TURNS));
+    if ("text" in row === "ref" in row)
+      throw Error(t("원문 연결을 확인하세요."));
     const text = "ref" in row ? library.get(row.ref)?.text : row.text;
     required(text);
     if (row.variables !== undefined && typeof row.variables !== "boolean")
-      throw Error("변수 설정을 확인하세요.");
+      throw Error(t("변수 설정을 확인하세요."));
     if (
       row.earlyStop !== undefined &&
       (typeof row.earlyStop !== "boolean" ||
         (row.earlyStop && (repeat < 3 || repeat > 5)))
     )
-      throw Error("조건부 종료는 3~5회 반복에서만 사용할 수 있습니다.");
+      throw Error(t("조건부 종료는 3~5회 반복에서만 사용할 수 있습니다."));
     if (enabled)
       rows.push({
         rowNumber: index + 1,
         rowId: row.rowId,
         task: Object.freeze({
           list: preset.name,
-          title: library.get(row.ref)?.title ?? index + 1 + "행",
+          title: library.get(row.ref)?.title ?? index + 1 + t("행"),
         }),
         text,
         repeat,
@@ -221,7 +229,7 @@ export function resolvePreset(preset, library, list) {
         ...(row.earlyStop ? { earlyStop: true } : {}),
       });
   }
-  if (!rows.length) throw Error("한 행 이상 사용하세요.");
+  if (!rows.length) throw Error(t("한 행 이상 사용하세요."));
   return reviewed(preset, rows);
 }
 
@@ -233,14 +241,14 @@ export function validate(doc) {
     !Array.isArray(doc.list) ||
     !doc.list.length
   )
-    throw Error("지원하지 않는 저장 형식입니다.");
+    throw Error(t("지원하지 않는 저장 형식입니다."));
   unique(doc.library.map((x) => x.id));
   if (
     !Array.isArray(doc.combos) ||
     doc.list.some((p) => "parts" in p) ||
     doc.combos.some((p) => !("parts" in p))
   )
-    throw Error("목록과 조합 형식을 확인하세요.");
+    throw Error(t("목록과 조합 형식을 확인하세요."));
   const all = [...doc.list, ...doc.combos];
   unique(all.map((x) => x.id));
   unique(all.map((x) => x.name));
@@ -266,7 +274,7 @@ export function removeSource(doc, id, replacement) {
     replacement === id ||
     (replacement && !doc.library.some((x) => x.id === replacement))
   )
-    throw Error("대체할 원문을 확인하세요.");
+    throw Error(t("대체할 원문을 확인하세요."));
   return {
     ...doc,
     library: doc.library.filter((x) => x.id !== id),

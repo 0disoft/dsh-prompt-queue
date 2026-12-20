@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 import { dictionary, delta } from "./checkpoint.js";
 import { runRequest } from "./wire.js";
 // Persisted field order can change when applying a patch.
@@ -18,7 +19,7 @@ export function recoveryStore(post, locks = navigator.locks) {
   const read = (session) => post({ operation: "run", action: "read", session });
   async function acquire(session, record, action, state) {
     if (!locks)
-      throw Error("Web Locks가 없어 실행 소유권을 확인할 수 없습니다.");
+      throw Error(t("Web Locks가 없어 실행 소유권을 확인할 수 없습니다."));
     const owner = crypto.randomUUID();
     let release;
     const lock = new Promise((resolve, reject) => {
@@ -27,7 +28,7 @@ export function recoveryStore(post, locks = navigator.locks) {
           "dsh-prompt-queue:" + session,
           { ifAvailable: true },
           (handle) => {
-            if (!handle) return reject(Error("다른 창에서 실행 중입니다."));
+            if (!handle) return reject(Error(t("다른 창에서 실행 중입니다.")));
             return new Promise((unlock) => {
               release = unlock;
               resolve();
@@ -40,7 +41,7 @@ export function recoveryStore(post, locks = navigator.locks) {
     try {
       const expected = record ?? (await read(session));
       if (!record && expected.state)
-        throw Error("기존 실행이 있습니다. PQ를 다시 열고 복구하세요.");
+        throw Error(t("기존 실행이 있습니다. PQ를 다시 열고 복구하세요."));
       let { generation, revision } = expected;
       let acknowledged = record?.state;
       async function write(action, state, resultCode) {
@@ -82,7 +83,7 @@ export function recoveryStore(post, locks = navigator.locks) {
             result.revision !== nextRevision ||
             result.generation !== nextGeneration
           )
-            throw Error("저장 응답 불일치");
+            throw Error(t("저장 응답 불일치"));
         } catch (error) {
           // Read-only reconciliation. Even a matching record cannot authorise
           // sending a prompt when its checkpoint acknowledgement was lost.
@@ -107,7 +108,9 @@ export function recoveryStore(post, locks = navigator.locks) {
             canonical(actual.state) === canonical(state)
           ) {
             throw Error(
-              "저장 응답이 유실되었습니다. 저장본을 확인했으며 자동 전송은 중단했습니다.",
+              t(
+                "저장 응답이 유실되었습니다. 저장본을 확인했으며 자동 전송은 중단했습니다.",
+              ),
               { cause: error },
             );
           } else throw error;

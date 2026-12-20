@@ -1,0 +1,30 @@
+# DSH Prompt Queue 0.13
+
+[English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
+
+Queue reusable prompts in one DeepSeek Harness 0.3.0-rc.4 web session. Each message starts a separate turn after the previous turn finishes. Use a regular idle session. TUI and subagents are unsupported.
+
+## Start a run
+
+1. Click **PQ** beside the composer. **Automatic · DSH** follows the host language when you open the panel, then the browser if unavailable. Unsupported languages fall back to English. A manual selection is remembered locally.
+2. Pick a list or choose **＋ New list**. Draft a park walk or book club invitation in six turns. Try **Polish the wording** for six edits or **Explore alternatives** for 15 variations. A combined example runs 21 turns.
+3. Use **Preview** to check every message before running. The examples ask for text in chat. Your saved prompts stay local to the profile until you send or export them.
+4. Start the run in the target session. Closing the panel keeps the queue running. **Stop remaining prompts** prevents the next send. **Cancel current turn** also asks DSH to interrupt the active turn.
+
+## Lists and recovery
+
+- A linked source updates every row using it. Detach a copy to edit independently. Enable variables for `{{step}}` and `{{repeat_index}}`, the original row and repeat numbers starting at 1.
+- A review point pauses until approval. For 3–5 repeats, early stop skips remaining repeats after two consecutive clean reports from the model. Check the findings yourself.
+- **Save** writes all lists as plain text in the DSH profile. Avoid secrets. Changing language never rewrites saved text. Use **Import and export JSON → Add default lists**, inspect the copies, then add and save them. Exports include linked text and paths.
+- Limits are 100 turns, 2 MiB of lists and 8 MiB per run. After a reload, open PQ and check the last request before recovering. PQ does not resend uncertain requests. Optional summaries retain up to 20 runs without prompts or replies.
+
+## Install
+
+Use Node.js 22.13+ and npm. Restart the web profile after installing. Remove with `dsh plugin --profile web remove @0disoft/dsh-prompt-queue`. Saved lists remain.
+
+```sh
+npm ci
+npm test
+npm pack
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.13.0.tgz
+```

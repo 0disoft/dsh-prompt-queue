@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 import { HOLD, MAX_TURNS } from "./wire.js";
 // No host, timer, storage or random ID access. Events are replayable and
 // previous values remain safe to use as queued checkpoint writes.
@@ -18,12 +19,12 @@ export function initialState({ name, runId, pending, record, decision }) {
         ? HOLD.review
         : HOLD.recovery
       : "",
-    status: "연결 중",
+    status: t("연결 중"),
     cancelling: false,
   };
   if (!saved?.current) return state;
   if (!["done", "skip"].includes(decision))
-    throw Error("이전 요청을 확인하세요.");
+    throw Error(t("이전 요청을 확인하세요."));
   return finishTurn(
     { ...state, current: saved.current },
     decision === "skip",
@@ -129,22 +130,22 @@ export function transition(state, event) {
         return state;
       return { ...state, reason: event.reason };
     case "wait":
-      return { ...state, status: "다음 전송 보류" };
+      return { ...state, status: t("다음 전송 보류") };
     case "resume":
       if (!canResume(state)) return state;
       return { ...state, waitingReview: undefined, reason: "" };
     case "reserve":
       if (state.reason || state.current || !state.pending.length)
-        throw Error("전송할 수 없는 상태입니다.");
+        throw Error(t("전송할 수 없는 상태입니다."));
       return {
         ...state,
         current: state.pending[0],
         pending: state.pending.slice(1),
-        status: "전송 중",
+        status: t("전송 중"),
       };
     case "prepare":
       if (!state.current || state.requestId)
-        throw Error("요청 준비 상태가 아닙니다.");
+        throw Error(t("요청 준비 상태가 아닙니다."));
       return {
         ...state,
         requestId: event.requestId,

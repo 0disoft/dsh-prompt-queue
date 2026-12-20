@@ -1,6 +1,6 @@
 {
   "name": "@0disoft/dsh-prompt-queue",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Reusable prompt workflows for DeepSeek Harness",
   "type": "module",
   "license": "UNLICENSED",
@@ -17,7 +17,10 @@
   "files": [
     "icon.svg",
     "locale/en.json",
+    "README.*.md",
     "src/index.js",
+    "src/i18n.js",
+    "src/messages.js",
     "src/presets.js",
     "src/library.js",
     "src/profile.js",

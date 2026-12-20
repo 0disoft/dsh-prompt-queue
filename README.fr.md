@@ -1,0 +1,30 @@
+# DSH Prompt Queue 0.13
+
+[English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
+
+Envoyez des consignes en série dans une même session web de DeepSeek Harness 0.3.0-rc.4. Chaque message attend la fin du tour précédent. Utilisez une session normale au repos. Le mode TUI et les sous-agents ne sont pas pris en charge.
+
+## Lancer une exécution
+
+1. Cliquez sur **PQ** près du champ de saisie. À l’ouverture, **Automatique · DSH** suit la langue de DSH puis celle du navigateur si nécessaire. L’anglais sert de repli. Le choix manuel est mémorisé localement.
+2. Choisissez une liste ou **＋ Nouvelle liste**. Rédigez une invitation à une balade ou au club de lecture en six tours. Essayez six retouches ou 15 variantes. Un exemple combiné comprend 21 tours.
+3. Vérifiez chaque message dans **Aperçu**. Les exemples demandent du texte dans la conversation. Vos consignes restent dans le profil local jusqu’à leur envoi ou exportation.
+4. Lancez la file dans la session cible. Fermer le panneau ne l’arrête pas. **Arrêter les envois restants** empêche le prochain envoi. **Annuler le tour en cours** demande aussi à DSH d’interrompre ce tour.
+
+## Listes et reprise
+
+- Une source partagée modifie toutes les lignes liées. Détachez une copie pour la modifier séparément. Activez les variables `{{step}}` et `{{repeat_index}}` pour insérer les numéros de ligne initiale et de répétition, à partir de 1.
+- Un point de contrôle attend votre validation. Pour 3 à 5 répétitions, l’arrêt anticipé ignore les suivantes après deux réponses consécutives sans anomalie signalée. Vérifiez les conclusions du modèle.
+- **Enregistrer** écrit les listes en clair dans le profil DSH. Évitez les secrets. Changer de langue préserve les textes enregistrés. Ouvrez **Importer et exporter en JSON → Ajouter les listes par défaut**, vérifiez les copies, ajoutez-les et enregistrez. Les exports incluent les sources et les chemins.
+- Limites de 100 tours, 2 MiB pour les listes et 8 MiB par exécution. Après actualisation, ouvrez PQ et vérifiez la dernière demande avant la reprise. Les demandes incertaines ne sont pas renvoyées. Les résumés facultatifs conservent jusqu’à 20 exécutions sans consignes ni réponses.
+
+## Installation
+
+Utilisez Node.js 22.13+ et npm. Redémarrez le profil web après installation. La commande `dsh plugin --profile web remove @0disoft/dsh-prompt-queue` désinstalle le module et conserve les listes.
+
+```sh
+npm ci
+npm test
+npm pack
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.13.0.tgz
+```

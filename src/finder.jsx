@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 import { useState, useRef, useEffect, useId } from "react";
 import { normalize, search } from "./catalog.js";
 
@@ -36,7 +37,7 @@ export function Finder({ entries, preset, select, prefs, pin, disabled }) {
     const { preset: p, count } = entries.get(id);
     return (
       <button key={id} aria-pressed={p === preset} onClick={() => select(id)}>
-        {p.name || "이름 없음"} · {count}
+        {p.name || t("이름 없음")} · {count}
       </button>
     );
   }
@@ -44,39 +45,40 @@ export function Finder({ entries, preset, select, prefs, pin, disabled }) {
     <>
       <input
         type="search"
-        placeholder="목록 이름 또는 원문 제목 검색"
-        aria-label="목록 이름 또는 원문 제목 검색"
+        placeholder={t("목록 이름 또는 원문 제목 검색")}
+        aria-label={t("목록 이름 또는 원문 제목 검색")}
         {...props}
       />
       <div>
-        <strong>{preset.name || "이름 없음"}</strong>
+        <strong>{preset.name || t("이름 없음")}</strong>
         <button
           disabled={disabled}
           onClick={() => pin(isPinned ? "unpin" : "pin", preset.id)}
         >
-          {isPinned ? "고정 해제" : "목록 고정"}
+          {isPinned ? t("고정 해제") : t("목록 고정")}
         </button>
       </div>
-      <nav className="pq-results" aria-label="목록 검색 결과" key={query}>
+      <nav className="pq-results" aria-label={t("목록 검색 결과")} key={query}>
         {!!pinned.length && (
           <section>
-            <strong>고정 </strong>
+            <strong>{t("고정")} </strong>
             {pinned.map(button)}
           </section>
         )}
         {!!recent.length && (
           <section>
-            <strong>최근 실행 </strong>
+            <strong>{t("최근 실행")} </strong>
             {recent.map(button)}
           </section>
         )}
         {Array.from(results).slice(0, limit).map(button)}
         {results.size > limit && (
           <button onClick={() => setLimit((n) => n + 32)}>
-            더 보기 · {results.size - limit}개 남음
+            {t("더 보기 ·")} {results.size - limit}
+            {t("개 남음")}
           </button>
         )}
-        {!matches.length && <p>검색 결과가 없습니다.</p>}
+        {!matches.length && <p>{t("검색 결과가 없습니다.")}</p>}
       </nav>
     </>
   );
@@ -159,7 +161,7 @@ function Picker({ sources, exclude, empty, choose, close: dismiss }) {
     <dialog
       ref={dialog}
       className="pq-picker"
-      aria-label="원문 선택"
+      aria-label={t("원문 선택")}
       onCancel={(e) => {
         e.stopPropagation();
         e.preventDefault();
@@ -167,13 +169,16 @@ function Picker({ sources, exclude, empty, choose, close: dismiss }) {
       }}
     >
       <div>
-        <strong>원문 선택 · {matches.length}개</strong>
-        <button onClick={close}>선택 취소</button>
+        <strong>
+          {t("원문 선택 ·")} {matches.length}
+          {t("개")}
+        </strong>
+        <button onClick={close}>{t("선택 취소")}</button>
       </div>
       <input
         role="combobox"
-        placeholder="원문 제목 검색"
-        aria-label="원문 제목 검색"
+        placeholder={t("원문 제목 검색")}
+        aria-label={t("원문 제목 검색")}
         aria-controls={id}
         aria-expanded="true"
         aria-activedescendant={matches.length ? id + "-" + cursor : undefined}
@@ -189,7 +194,7 @@ function Picker({ sources, exclude, empty, choose, close: dismiss }) {
         onKeyDown={keys}
       />
       {empty && <button onClick={() => pick("")}>{empty}</button>}
-      <div role="listbox" id={id} aria-label="원문 검색 결과">
+      <div role="listbox" id={id} aria-label={t("원문 검색 결과")}>
         {page.map((x, i) => (
           <button
             role="option"
@@ -203,18 +208,18 @@ function Picker({ sources, exclude, empty, choose, close: dismiss }) {
           </button>
         ))}
       </div>
-      {!matches.length && <p>검색 결과가 없습니다.</p>}
+      {!matches.length && <p>{t("검색 결과가 없습니다.")}</p>}
       {matches.length > 20 && (
         <div>
           <button disabled={!offset} onClick={() => setCursor(offset - 20)}>
-            이전
+            {t("이전")}
           </button>
           {offset + 1}–{offset + page.length}
           <button
             disabled={offset + 20 >= matches.length}
             onClick={() => setCursor(offset + 20)}
           >
-            다음
+            {t("다음")}
           </button>
         </div>
       )}

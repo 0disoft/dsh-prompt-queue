@@ -1,6 +1,14 @@
 # DSH Prompt Queue
 
+[English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
+
 DeepSeek Harness 0.3.0-rc.4용 웹 클라이언트 플러그인입니다. 같은 세션에 여러 프롬프트를 순서대로 보내며, 각 메시지가 독립된 턴으로 끝날 때까지 기다립니다.
+
+## v0.13 언어 설정
+
+PQ 상단에서 **자동 · DSH** 또는 지원 언어를 선택합니다. 자동 모드는 패널을 열 때 DSH 언어를 확인하고, 설정을 읽지 못하면 브라우저 언어를 사용합니다. 지원하지 않는 언어는 영어로 표시합니다. 직접 선택한 언어는 이 브라우저에 저장됩니다.
+
+새 프로필은 선택한 언어로 기본 목록을 제공합니다. 저장한 목록, 직접 작성한 원문, 복구 대기 중인 메시지는 번역하거나 덮어쓰지 않습니다. 다른 언어의 기본 목록이 필요하면 언어를 바꾼 다음 **JSON 가져오기 · 내보내기 → 기본 목록 추가**에서 미리 보고 **목록에 추가 → 저장**을 누르세요. 이름이 같으면 사본이 만들어집니다. 실행·복구 도중에는 언어 선택이 잠깁니다.
 
 ## 사용법
 
@@ -128,7 +136,7 @@ Node.js 22.13 이상과 npm으로 저장소에서 실행합니다.
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.12.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.13.0.tgz
 ```
 
 설치한 웹 프로필을 다시 시작하세요. 제거할 때는 `dsh plugin --profile web remove @0disoft/dsh-prompt-queue`를 사용합니다. 저장한 프리셋 파일은 별도로 유지됩니다.

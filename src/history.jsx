@@ -1,3 +1,4 @@
+import { currentLanguage, t } from "./i18n.js";
 import { useState, useRef } from "react";
 const labels = {
   finished: "정상 종료",
@@ -40,24 +41,26 @@ export function History({ storage }) {
           load("list");
         }}
       >
-        실행 요약
+        {t("실행 요약")}
       </button>
       <dialog
         ref={dialog}
         className="pq-picker"
-        aria-label="실행 요약"
+        aria-label={t("실행 요약")}
         onCancel={(e) => e.stopPropagation()}
       >
         <div>
-          <strong>실행 요약</strong>
-          <button onClick={() => dialog.current.close()}>요약 닫기</button>
+          <strong>{t("실행 요약")}</strong>
+          <button onClick={() => dialog.current.close()}>
+            {t("요약 닫기")}
+          </button>
         </div>
         <p>
-          이 프로필에서 설정 후 시작한 최근 20회만 보관합니다. 대기 시간을
-          포함하며 본문, 응답, 경로, 토큰은 기록하지 않습니다. 미발견은 모델의
-          보고입니다.
+          {t(
+            "이 프로필에서 설정 후 시작한 최근 20회만 보관합니다. 대기 시간을 포함하며 본문, 응답, 경로, 토큰은 기록하지 않습니다. 미발견은 모델의 보고입니다.",
+          )}
         </p>
-        <small>최신순 · 단계 번호는 처음 등록된 순서입니다.</small>
+        <small>{t("최신순 · 단계 번호는 처음 등록된 순서입니다.")}</small>
         {error && <p role="alert">{error}</p>}
         {data && (
           <>
@@ -70,31 +73,36 @@ export function History({ storage }) {
                   if (
                     !e.target.checked &&
                     !confirm(
-                      "보관을 끄고 저장된 요약과 진행 중인 요약을 모두 삭제할까요?",
+                      t(
+                        "보관을 끄고 저장된 요약과 진행 중인 요약을 모두 삭제할까요?",
+                      ),
                     )
                   )
                     return;
                   load(e.target.checked ? "enable" : "disable");
                 }}
               />
-              실행 요약 보관
+              {t("실행 요약 보관")}
             </label>
             <button disabled={busy} onClick={() => load("list")}>
-              요약 새로고침
+              {t("요약 새로고침")}
             </button>
-            {!data.items.length && <p>저장된 요약이 없습니다.</p>}
+            {!data.items.length && <p>{t("저장된 요약이 없습니다.")}</p>}
             {data.items.map((item, i) => (
               <details key={i}>
                 <summary>
-                  {item.recovered ? "복구 · " : ""}
-                  {labels[item.end]} · 완료 {item.completed}/{item.total} ·
-                  사용자 생략 {item.manual} · 자동 생략 {item.auto} · 미완료{" "}
-                  {item.unfinished} · {item.ms.toLocaleString()}ms
+                  {item.recovered ? t("복구 · ") : ""}
+                  {t(labels[item.end])} {t("· 완료")} {item.completed}/
+                  {item.total} {t("· 사용자 생략")} {item.manual}{" "}
+                  {t("· 자동 생략")} {item.auto} {t("· 미완료")}{" "}
+                  {item.unfinished} ·{" "}
+                  {item.ms.toLocaleString(currentLanguage())}ms
                 </summary>
                 <ol>
                   {item.steps.map(({ kind, ms }, j) => (
                     <li key={j}>
-                      {labels[kind]} · {ms.toLocaleString()}ms
+                      {t(labels[kind])} · {ms.toLocaleString(currentLanguage())}
+                      ms
                     </li>
                   ))}
                 </ol>

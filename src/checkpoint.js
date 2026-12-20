@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 import { MAX_TURNS } from "./wire.js";
 // The persisted document stays compatible with v0.6. Only the wire protocol
 // uses patches, and only against the last acknowledged session revision.
@@ -51,7 +52,7 @@ function byKey(state) {
 
 export function delta(base, next) {
   if (base.runId !== next.runId || base.name !== next.name)
-    throw Error("실행 정보가 변경되었습니다.");
+    throw Error(t("실행 정보가 변경되었습니다."));
   const patch = { runId: next.runId, current: next.current?.key ?? null };
   for (const field of scalar) {
     if (next[field] !== base[field]) patch[field] = next[field] ?? null;

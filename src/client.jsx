@@ -1,3 +1,5 @@
+import { t, languages, setLanguage, currentLanguage } from "./i18n.js";
+import { starterLists } from "./starter.js";
 import { History } from "./history.jsx";
 import { Restore } from "./restore.jsx";
 import { recoveryStore } from "./recovery.js";
@@ -22,19 +24,21 @@ async function storage(doc) {
     body: doc ? JSON.stringify(doc) : undefined,
   });
   if (response.status === 409 && doc?.operation === "run")
-    throw Error("다른 창에서 실행 기록을 변경했습니다. PQ를 다시 열어 주세요.");
+    throw Error(
+      t("다른 창에서 실행 기록을 변경했습니다. PQ를 다시 열어 주세요."),
+    );
   if (response.status === 409) {
-    const error = Error("다른 창에서 저장한 변경이 있습니다.");
+    const error = Error(t("다른 창에서 저장한 변경이 있습니다."));
     error.latest = await response.json();
     throw error;
   }
   if (response.status === 413)
     throw Error(
-      "저장 용량을 초과했습니다. 목록은 2 MiB, 실행은 8 MiB까지 저장됩니다.",
+      t("저장 용량을 초과했습니다. 목록은 2 MiB, 실행은 8 MiB까지 저장됩니다."),
     );
   if (!response.ok)
     throw Error(
-      "저장소를 확인하세요. 다른 창에서 변경했다면 다시 열어 주세요.",
+      t("저장소를 확인하세요. 다른 창에서 변경했다면 다시 열어 주세요."),
     );
   return response.json();
 }
@@ -43,7 +47,18 @@ function preferences(action, id) {
   return storage({ operation: "preferences", action, id });
 }
 
-function Composer({ sessionId, queue }) {
+const preferenceKey = "prompt-queue.language";
+function readPreference() {
+  try {
+    const value = localStorage.getItem(preferenceKey);
+    if (value && Object.hasOwn(languages, value)) return value;
+  } catch {}
+  return "";
+}
+
+/** @param {{ sessionId: string, queue: ReturnType<typeof createQueue>, hostLanguage: () => string }} props */
+function Composer({ sessionId, queue, hostLanguage }) {
+  const [preference, setPreference] = useState(readPreference);
   const dialog = useRef(null);
   const run = useSyncExternalStore(
     useCallback((fn) => queue.subscribe(sessionId, fn), [sessionId, queue]),
@@ -70,14 +85,19 @@ function Composer({ sessionId, queue }) {
   const opening = useRef(0);
   function close() {
     if (saving) return;
-    if (dirty.current && !confirm("저장하지 않은 목록과 원문 변경을 버릴까요?"))
+    if (
+      dirty.current &&
+      !confirm(t("저장하지 않은 목록과 원문 변경을 버릴까요?"))
+    )
       return;
     opening.current++;
     dirty.current = false;
     setData(null);
     dialog.current.close();
   }
-  async function open() {
+  async function open(language = readPreference()) {
+    setPreference(language);
+    setLanguage(language || hostLanguage());
     const ticket = ++opening.current;
     if (!dialog.current.open) dialog.current.showModal();
     setRecord(null);
@@ -102,9 +122,13 @@ function Composer({ sessionId, queue }) {
         storage(),
         preferences("read").catch(() => null),
       ]);
-      data = { initialDoc, initialPrefs, writable: true };
+      data = {
+        initialDoc: starterLists(initialDoc),
+        initialPrefs,
+        writable: true,
+      };
     } catch {
-      data = { initialDoc: initial(), writable: false };
+      data = { initialDoc: starterLists(initial()), writable: false };
     }
     if (ticket === opening.current) setData(data);
   }
@@ -113,7 +137,7 @@ function Composer({ sessionId, queue }) {
       <button
         type="button"
         title="Prompt Queue"
-        onClick={open}
+        onClick={() => open()}
         style={{
           borderRadius: 10,
           padding: "4px 9px",
@@ -131,6 +155,7 @@ function Composer({ sessionId, queue }) {
       <dialog
         ref={dialog}
         className="pq-window"
+        lang={currentLanguage()}
         onCancel={(e) => {
           e.preventDefault();
           close();
@@ -140,9 +165,35 @@ function Composer({ sessionId, queue }) {
         <style>{styles}</style>
         <header>
           <strong>Prompt Queue</strong>
+          <select
+            className="pq-language"
+            aria-label={t("언어")}
+            value={preference}
+            disabled={saving || active || !!record}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (
+                dirty.current &&
+                !confirm(t("저장하지 않은 목록과 원문 변경을 버릴까요?"))
+              )
+                return;
+              dirty.current = false;
+              try {
+                localStorage.setItem(preferenceKey, value);
+              } catch {}
+              open(value);
+            }}
+          >
+            <option value="">{t("자동")} · DSH</option>
+            {Object.entries(languages).map(([code, label]) => (
+              <option key={code} value={code}>
+                {label}
+              </option>
+            ))}
+          </select>
           <History storage={storage} />
           <button disabled={saving} onClick={close}>
-            닫기
+            {t("닫기")}
           </button>
         </header>
         {run && !record && !problem && (
@@ -155,7 +206,7 @@ function Composer({ sessionId, queue }) {
         )}
         {problem ? (
           <main role="alert">
-            {problem} <button onClick={open}>다시 확인</button>
+            {problem} <button onClick={() => open()}>{t("다시 확인")}</button>
           </main>
         ) : record ? (
           <Restore
@@ -163,7 +214,7 @@ function Composer({ sessionId, queue }) {
             id={sessionId}
             record={record}
             queue={queue}
-            refresh={open}
+            refresh={() => open()}
             setSaving={setSaving}
           />
         ) : data ? (
@@ -178,7 +229,7 @@ function Composer({ sessionId, queue }) {
             start={start}
           />
         ) : (
-          <main>불러오는 중…</main>
+          <main>{t("불러오는 중…")}</main>
         )}
       </dialog>
     </>
@@ -221,27 +272,36 @@ const styles = `
 .pq-window :is(input,textarea,progress){display:block;width:100%;box-sizing:border-box}
 .pq-window input[type=number]{display:inline;width:78px}
 .pq-window select{min-width:0;max-width:100%;flex:1;margin:6px 0}
+.pq-window select.pq-language{flex:0 1 auto;max-width:14em}
 .pq-window input[type=checkbox]{display:inline;width:auto;accent-color:#275bd8}
 .pq-window textarea:read-only{background:color-mix(in srgb,currentColor 5%,transparent)}
 .pq-window button{overflow-wrap:anywhere}
 .pq-window textarea{resize:vertical;margin:8px 0}
 .pq-window li{white-space:pre-wrap;overflow-wrap:anywhere;list-style:decimal;margin:0 0 14px 25px}
 `;
-export const inject = ["slots", "sessions"];
+export const inject = ["slots", "sessions", "locale"];
 export function apply(ctx) {
+  const hostLanguage = () =>
+    ctx.locale?.getLocale?.()?.active || navigator.language || "en";
+  setLanguage(readPreference() || hostLanguage());
   if (
     typeof ctx.slots?.inject !== "function" ||
     typeof ctx.slots?.register !== "function" ||
     typeof ctx.sessions?.retain !== "function"
   )
-    throw Error("DSH 입력 슬롯과 세션 계약이 필요합니다.");
+    throw Error(t("DSH 입력 슬롯과 세션 계약이 필요합니다."));
   const queue = createQueue(ctx.sessions, recoveryStore(storage));
   ctx.effect(() => () => queue.dispose());
   ctx.slots.inject("conversation.input.right", () =>
     ctx.slots.register(
       { name: "conversation.input.right", id: "prompt-queue" },
       ({ sessionId }) => (
-        <Composer key={sessionId} queue={queue} sessionId={sessionId} />
+        <Composer
+          key={sessionId}
+          queue={queue}
+          sessionId={sessionId}
+          hostLanguage={hostLanguage}
+        />
       ),
     ),
   );

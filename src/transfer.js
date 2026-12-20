@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 import { profileLimit as limit, serializeProfile } from "./profile.js";
 import { compilePlan } from "./presets.js";
 import { identify, validate, resolvePreset } from "./library.js";
@@ -7,7 +8,7 @@ const format = "dsh-prompt-queue";
 const bytes = (text) => new TextEncoder().encode(text).length;
 function checkSize(text) {
   if (bytes(text) > limit)
-    throw Error("JSON 또는 병합 후 목록이 2 MiB를 초과합니다.");
+    throw Error(t("JSON 또는 병합 후 목록이 2 MiB를 초과합니다."));
 }
 function fields(value, keys) {
   if (
@@ -16,7 +17,7 @@ function fields(value, keys) {
     Array.isArray(value) ||
     Object.keys(value).some((k) => !keys.includes(k))
   )
-    throw Error("지원하지 않는 JSON 필드가 있습니다.");
+    throw Error(t("지원하지 않는 JSON 필드가 있습니다."));
 }
 function shape(data) {
   fields(data, ["format", "version", "library", "list", "combos"]);
@@ -25,15 +26,15 @@ function shape(data) {
     data.version !== 1 ||
     ![data.library, data.list, data.combos].every(Array.isArray)
   )
-    throw Error("Prompt Queue JSON v1 파일을 선택하세요.");
+    throw Error(t("Prompt Queue JSON v1 파일을 선택하세요."));
   if (data.library.length > 2000 || data.list.length + data.combos.length > 500)
     throw Error(
-      "파일당 원문 2,000개, 목록과 조합은 합계 500개까지 가능합니다.",
+      t("파일당 원문 2,000개, 목록과 조합은 합계 500개까지 가능합니다."),
     );
   for (const x of data.library) fields(x, ["id", "title", "text"]);
   for (const p of data.list) {
     fields(p, ["id", "name", "rows", "gates"]);
-    if (!Array.isArray(p.rows)) throw Error("목록의 행을 확인하세요.");
+    if (!Array.isArray(p.rows)) throw Error(t("목록의 행을 확인하세요."));
     for (const r of p.rows)
       fields(r, [
         "rowId",
@@ -49,7 +50,7 @@ function shape(data) {
     fields(p, ["id", "name", "parts", "partIds", "gates"]);
   for (const p of [...data.list, ...data.combos]) {
     if (p.gates !== undefined) {
-      if (!Array.isArray(p.gates)) throw Error("검토 지점을 확인하세요.");
+      if (!Array.isArray(p.gates)) throw Error(t("검토 지점을 확인하세요."));
       for (const gate of p.gates)
         fields(gate, ["name", "rowId", "partId", "iteration", "partEnd"]);
     }
@@ -83,7 +84,7 @@ function checkPlans(doc, session) {
 export function encode(doc, selected, session) {
   const all = [...doc.list, ...doc.combos];
   if (selected !== undefined && !all.some((p) => p.id === selected))
-    throw Error("목록이 없습니다.");
+    throw Error(t("목록이 없습니다."));
   const combos = doc.combos.filter(
     (p) => selected === undefined || p.id === selected,
   );
@@ -148,7 +149,7 @@ export function prepareImport(doc, text, session) {
   try {
     input = JSON.parse(text);
   } catch {
-    throw Error("JSON 문법을 확인하세요.");
+    throw Error(t("JSON 문법을 확인하세요."));
   }
   const incoming = shape(input);
   const names = new Set([...doc.list, ...doc.combos].map((x) => x.name));
@@ -196,7 +197,7 @@ export function prepareImport(doc, text, session) {
   };
   checkSize(JSON.stringify(merged));
   if (merged.revision.length < 36 && serializeProfile(merged) === null)
-    throw Error("저장할 프로필이 2 MiB를 초과합니다.");
+    throw Error(t("저장할 프로필이 2 MiB를 초과합니다."));
   validate(merged);
   checkPlans({ library, list, combos }, session);
   return { merged, conflicts, library, list, combos };

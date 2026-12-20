@@ -1,0 +1,30 @@
+# DSH Prompt Queue 0.13
+
+[English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
+
+Envía instrucciones en orden en una sesión web de DeepSeek Harness 0.3.0-rc.4. Cada mensaje espera a que termine el turno anterior. Usa una sesión normal sin actividad. No admite TUI ni subagentes.
+
+## Iniciar una ejecución
+
+1. Pulsa **PQ** junto al cuadro de entrada. **Automático · DSH** consulta el idioma de DSH al abrir el panel y, si no está disponible, el del navegador. Los idiomas no admitidos usan inglés. La selección manual se recuerda localmente.
+2. Elige una lista o **＋ Nueva lista**. Crea una invitación a un paseo o al club de lectura en seis turnos. Prueba seis mejoras o 15 variantes. Cada ejemplo combinado tiene 21 turnos.
+3. Comprueba cada mensaje en **Vista previa**. Los ejemplos piden texto en el chat. Tus instrucciones se guardan en el perfil local hasta que las envíes o exportes.
+4. Inicia la ejecución en la sesión de destino. Cerrar el panel no la detiene. **Detener envíos pendientes** impide el siguiente envío. **Cancelar turno actual** también solicita a DSH que interrumpa el turno activo.
+
+## Listas y recuperación
+
+- Editar una fuente compartida afecta a todas las filas vinculadas. Separa una copia para editarla por su cuenta. Activa las variables `{{step}}` y `{{repeat_index}}` para usar los números de fila original y repetición, desde 1.
+- Un punto de revisión pausa la cola hasta tu aprobación. Con 3–5 repeticiones, la parada anticipada omite las restantes tras dos respuestas consecutivas sin hallazgos. Verifica los resultados del modelo.
+- **Guardar** escribe las listas en texto plano en el perfil DSH. Evita secretos. Cambiar el idioma conserva los textos guardados. En **Importar y exportar JSON → Añadir listas predeterminadas**, revisa las copias, añádelas y guarda. Las exportaciones incluyen fuentes y rutas.
+- Límites de 100 turnos, 2 MiB para listas y 8 MiB por ejecución. Al recargar, abre PQ y comprueba la última solicitud antes de recuperar. No se reenvían solicitudes dudosas. Los resúmenes opcionales conservan hasta 20 ejecuciones sin instrucciones ni respuestas.
+
+## Instalación
+
+Usa Node.js 22.13+ y npm. Reinicia el perfil web después de instalar. Desinstala con `dsh plugin --profile web remove @0disoft/dsh-prompt-queue`. Se conservan las listas.
+
+```sh
+npm ci
+npm test
+npm pack
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.13.0.tgz
+```

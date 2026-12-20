@@ -1,3 +1,4 @@
+import { currentLanguage, t } from "./i18n.js";
 // These values are also persisted in version 1 checkpoints.
 export const HOLD = Object.freeze({
   manual: "일시정지",
@@ -49,9 +50,9 @@ function enforce(size, where) {
   if (size > RUN_LIMIT)
     throw Error(
       where +
-        " · 실행 저장 요청이 8 MiB 한도를 최소 " +
-        (size - RUN_LIMIT).toLocaleString("ko-KR") +
-        "바이트 초과합니다.",
+        t(" · 실행 저장 요청이 8 MiB 한도를 최소 ") +
+        (size - RUN_LIMIT).toLocaleString(currentLanguage()) +
+        t("바이트 초과합니다."),
     );
   return size;
 }
@@ -62,7 +63,7 @@ function enforce(size, where) {
  */
 export function runRequest(fields) {
   const payload = { operation: "run", ...fields };
-  enforce(jsonBytes(payload), "전송 직전");
+  enforce(jsonBytes(payload), t("전송 직전"));
   return payload;
 }
 
@@ -151,12 +152,12 @@ export function measureRun(
         target ??
           (item.origin
             ? item.origin.part +
-              "번째 목록 " +
+              t("번째 목록 ") +
               item.origin.row +
-              "행 · " +
+              t("행 · ") +
               index +
-              "턴"
-            : index + "턴"),
+              t("턴")
+            : index + t("턴")),
       );
   }
   return size;

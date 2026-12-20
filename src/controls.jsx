@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 import { canResume } from "./state.js";
 import { HOLD, MAX_TURNS } from "./wire.js";
 import { taskLabel, nextReview } from "./progress.js";
@@ -30,7 +31,10 @@ export function Controls({ run, queue, sessionId: id }) {
     if (!queue.change(id, draft.key, draft.key ? "edit" : "insert", draft.text))
       return say(
         queue.get(id)?.notice ||
-          `빈 메시지, 이미 제출한 항목 또는 ${MAX_TURNS}턴 초과 여부를 확인하세요.`,
+          t(
+            "빈 메시지, 이미 제출한 항목 또는 {}턴 초과 여부를 확인하세요.",
+            MAX_TURNS,
+          ),
       );
     setDraft(null);
     say("");
@@ -39,37 +43,42 @@ export function Controls({ run, queue, sessionId: id }) {
   return (
     <section className="pq-run">
       <div role="status">
-        <b>{run.name}</b> {completed}/{total} · {status}
+        <b>{run.name}</b> {completed}/{total} ·{" "}
+        {status === "완료" ? t(status) : status}
       </div>
       <progress value={completed + skipped} max={total} />
       <div>
         <span>
-          완료 {completed} · 건너뜀 {skipped} · 대기 {pending.length}
+          {t("완료")} {completed} {t("· 건너뜀")} {skipped} {t("· 대기")}{" "}
+          {pending.length}
           {run.autoSkipped > 0
-            ? " · 자동 종료로 " + run.autoSkipped + "턴 절약"
+            ? t(" · 자동 종료로 ") + run.autoSkipped + t("턴 절약")
             : ""}
-          {run.cancelled ? " · 미완료 " + run.cancelled : ""}
+          {run.cancelled ? t(" · 미완료 ") + run.cancelled : ""}
         </span>
-        {reason && <b>{reason}</b>}
+        {reason && <b>{t(reason)}</b>}
       </div>
       {notice && <p role="alert">{notice}</p>}
       {active && (
         <>
           <small>
             {current && taskLabel(current)}{" "}
-            {run.waitingReview && "검토 중 · " + run.waitingReview}
+            {run.waitingReview && t("검토 중 · ") + run.waitingReview}
           </small>
           <small>{nextReview(current, pending)}</small>
           {current && (
             <details>
-              <summary>현재 턴 · {current.text.slice(0, 48)}</summary>
+              <summary>
+                {t("현재 턴 ·")} {current.text.slice(0, 48)}
+              </summary>
               <p>{current.text}</p>
             </details>
           )}
           {review && (
             <p>
-              답변을 확인한 뒤 승인하세요. 이 창을 닫아도 검토 대기가
-              유지됩니다.
+              {t(
+                "답변을 확인한 뒤 승인하세요. 이 창을 닫아도 검토 대기가 유지됩니다.",
+              )}
             </p>
           )}
           <div>
@@ -79,58 +88,66 @@ export function Controls({ run, queue, sessionId: id }) {
                 disabled={!!draft || !canResume(run)}
                 onClick={() => queue.resume(id)}
               >
-                {review ? "승인 후 계속" : "재개"}
+                {review ? t("승인 후 계속") : t("재개")}
               </button>
             ) : (
               <button
                 disabled={!pending.length}
                 onClick={() => queue.pause(id)}
               >
-                일시정지
+                {t("일시정지")}
               </button>
             )}
             <button
               disabled={cancelling || !!draft || total >= MAX_TURNS}
               onClick={() => edit()}
             >
-              다음 지시 삽입
+              {t("다음 지시 삽입")}
             </button>
             <button
               disabled={!run.canCancel}
               onClick={() => {
-                if (confirm("현재 DSH 턴을 취소하고 남은 전송도 중단할까요?"))
+                if (
+                  confirm(t("현재 DSH 턴을 취소하고 남은 전송도 중단할까요?"))
+                )
                   queue.cancel(id);
               }}
             >
-              현재 턴 취소
+              {t("현재 턴 취소")}
             </button>
-            <button onClick={() => queue.stop(id)}>남은 전송 중단</button>
+            <button onClick={() => queue.stop(id)}>
+              {t("남은 전송 중단")}
+            </button>
           </div>
           {draft ? (
             <section>
-              <b>{draft.key ? "대기 메시지 편집" : "다음 순서에 삽입"}</b>
+              <b>{draft.key ? t("대기 메시지 편집") : t("다음 순서에 삽입")}</b>
               <textarea
                 autoFocus
                 rows={4}
-                aria-label="실행 메시지"
+                aria-label={t("실행 메시지")}
                 value={draft.text}
                 onChange={(e) => setDraft({ ...draft, text: e.target.value })}
               />
               {error && <p role="alert">{error}</p>}
               <div>
-                <button onClick={() => setDraft(null)}>편집 취소</button>
+                <button onClick={() => setDraft(null)}>{t("편집 취소")}</button>
                 <button disabled={!draft.text.trim()} onClick={apply}>
-                  적용
+                  {t("적용")}
                 </button>
               </div>
               <small>
-                편집 후 재개를 눌러야 전송됩니다. 저장된 목록은 유지됩니다.
+                {t(
+                  "편집 후 재개를 눌러야 전송됩니다. 저장된 목록은 유지됩니다.",
+                )}
               </small>
             </section>
           ) : (
             !!pending.length && (
               <details className="pq-pending" open={!!reason}>
-                <summary>남은 메시지 관리 · {pending.length}</summary>
+                <summary>
+                  {t("남은 메시지 관리 ·")} {pending.length}
+                </summary>
                 {pending.map((item, i) => (
                   <Pending
                     key={item.key}
@@ -156,7 +173,7 @@ const Pending = memo(function Pending({ item, i, lastIndex, id, queue, edit }) {
     <section>
       <details>
         <summary>
-          {i + 1}. {item.detached ? "[조건부 반복 제외] " : ""}
+          {i + 1}. {item.detached ? t("[조건부 반복 제외] ") : ""}
           {taskLabel(item)} {item.review && item.reviewName} ·{" "}
           {item.text.slice(0, 60)}
         </summary>
@@ -169,24 +186,24 @@ const Pending = memo(function Pending({ item, i, lastIndex, id, queue, edit }) {
             checked={item.review}
             onChange={() => act("review")}
           />{" "}
-          완료 후 검토
+          {t("완료 후 검토")}
         </label>
         <button
-          aria-label={"대기 " + (i + 1) + "번 위로"}
+          aria-label={t("대기 ") + (i + 1) + t("번 위로")}
           disabled={!i}
           onClick={() => act("up")}
         >
           ↑
         </button>
         <button
-          aria-label={"대기 " + (i + 1) + "번 아래로"}
+          aria-label={t("대기 ") + (i + 1) + t("번 아래로")}
           disabled={i === lastIndex}
           onClick={() => act("down")}
         >
           ↓
         </button>
-        <button onClick={() => edit(item)}>수정</button>
-        <button onClick={() => act("skip")}>건너뛰기</button>
+        <button onClick={() => edit(item)}>{t("수정")}</button>
+        <button onClick={() => act("skip")}>{t("건너뛰기")}</button>
       </div>
     </section>
   );

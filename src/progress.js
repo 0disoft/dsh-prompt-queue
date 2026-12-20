@@ -1,27 +1,31 @@
+import { t } from "./i18n.js";
 export function taskLabel(item) {
   const { task, origin } = item;
   if (!origin) return "";
   return [
-    task?.list ?? "목록 " + origin.part,
-    origin.row + "행",
-    (task?.title ?? "") + " " + origin.iteration + "회차",
+    task?.list ?? t("목록 ") + origin.part,
+    origin.row + t("행"),
+    (task?.title ?? "") + " " + origin.iteration + t("회차"),
   ].join(" / ");
 }
 export function nextReview(current, pending) {
   const item = current?.review ? current : pending.find((x) => x.review);
-  if (!item) return "다음 검토 없음";
-  return (
-    "다음 검토 · " +
+  if (!item) return t("다음 검토 없음");
+  const target =
     (item.reviewName ? item.reviewName + " · " : "") +
-    (taskLabel(item) || "추가 지시") +
-    " 후"
-  );
+    (taskLabel(item) || t("추가 지시"));
+  return t("다음 검토 · {} 후", target);
 }
 export function summary(items) {
   const labels = items.flatMap((item, i) =>
     item.review
-      ? [i + 1 + "턴 후" + (item.reviewName ? " " + item.reviewName : "")]
+      ? [i + 1 + t("턴 후") + (item.reviewName ? " " + item.reviewName : "")]
       : [],
   );
-  return "최대 " + items.length + "턴 · 검토 " + (labels.join(", ") || "없음");
+  return (
+    t("최대 ") +
+    items.length +
+    t("턴 · 검토 ") +
+    (labels.join(", ") || t("없음"))
+  );
 }

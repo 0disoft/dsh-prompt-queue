@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 /** @param {unknown} reason @param {string} fallback */
 export function asError(reason, fallback) {
   if (reason instanceof Error && reason.message) return reason;
@@ -18,11 +19,13 @@ export function cleanupReport() {
       try {
         release();
       } catch (reason) {
-        failures.push(label + " · " + asError(reason, "원인 미상").message);
+        failures.push(label + " · " + asError(reason, t("원인 미상")).message);
       }
     },
     get notice() {
-      return failures.length ? "실행 정리 실패 · " + failures.join(" / ") : "";
+      return failures.length
+        ? t("실행 정리 실패 · ") + failures.join(" / ")
+        : "";
     },
   };
 }
@@ -40,7 +43,7 @@ export async function waitForCancellation(reply, signal) {
   const interrupted = new Promise((_, reject) => {
     const abort = () => reject(signal.reason);
     const timer = setTimeout(
-      () => reject(new DOMException("취소 응답 시간 초과", "TimeoutError")),
+      () => reject(new DOMException(t("취소 응답 시간 초과"), "TimeoutError")),
       15000,
     );
     if (signal.aborted) abort();

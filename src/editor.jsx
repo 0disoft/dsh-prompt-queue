@@ -1,3 +1,4 @@
+import { currentLanguage, t } from "./i18n.js";
 import { MAX_TURNS } from "./wire.js";
 import { Finder, SourceButton } from "./finder.jsx";
 import { createCatalog } from "./catalog.js";
@@ -34,9 +35,9 @@ function SourceEditor({ doc, source, update, back }) {
   function remove() {
     if (
       !confirm(
-        "원문을 삭제하고 연결된 행을 " +
-          (replacement ? "다른 원문으로 교체" : "독립 사본으로 분리") +
-          "할까요?",
+        t("원문을 삭제하고 연결된 행을 ") +
+          (replacement ? t("다른 원문으로 교체") : t("독립 사본으로 분리")) +
+          t("할까요?"),
       )
     )
       return;
@@ -46,17 +47,19 @@ function SourceEditor({ doc, source, update, back }) {
   return (
     <>
       <div>
-        <strong>공유 원문 편집</strong>
-        <button onClick={back}>목록으로</button>
+        <strong>{t("공유 원문 편집")}</strong>
+        <button onClick={back}>{t("목록으로")}</button>
       </div>
-      <p>사용 목록 · {used.map((p) => p.name).join(" / ") || "없음"}</p>
+      <p>
+        {t("사용 목록 ·")} {used.map((p) => p.name).join(" / ") || t("없음")}
+      </p>
       <input
-        aria-label="원문 이름"
+        aria-label={t("원문 이름")}
         value={source.title}
         onChange={(e) => change({ title: e.target.value })}
       />
       <textarea
-        aria-label="공유 원문"
+        aria-label={t("공유 원문")}
         rows={9}
         value={source.text}
         onChange={(e) => change({ text: e.target.value })}
@@ -64,21 +67,21 @@ function SourceEditor({ doc, source, update, back }) {
       <div>
         {!!used.length && (
           <SourceButton
-            label="삭제 시 처리"
+            label={t("삭제 시 처리")}
             sources={doc.library}
             exclude={source.id}
-            empty="독립 사본으로 유지"
+            empty={t("독립 사본으로 유지")}
             choose={setReplacement}
           >
             {doc.library.find((x) => x.id === replacement)?.title ??
-              "독립 사본으로 유지"}
+              t("독립 사본으로 유지")}
           </SourceButton>
         )}
         <button
           disabled={!!used.length && !replacement && !source.text.trim()}
           onClick={remove}
         >
-          원문 삭제
+          {t("원문 삭제")}
         </button>
       </div>
     </>
@@ -115,7 +118,8 @@ function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
             checked={row.enabled !== false}
             onChange={(e) => patch({ enabled: e.target.checked })}
           />{" "}
-          {i + 1}번 사용
+          {i + 1}
+          {t("번 사용")}
         </label>
         <label>
           <input
@@ -123,10 +127,10 @@ function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
             checked={!!row.variables}
             onChange={(e) => patch({ variables: e.target.checked })}
           />{" "}
-          변수 사용
+          {t("변수 사용")}
         </label>
         <label>
-          반복{" "}
+          {t("반복")}{" "}
           <input
             type="number"
             min="1"
@@ -142,20 +146,26 @@ function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
           />
         </label>
         {row.repeat >= 3 && row.repeat <= 5 && (
-          <label title="최종 응답에서 연속 두 번 미발견이면 이 행의 남은 반복을 건너뜁니다.">
+          <label
+            title={t(
+              "최종 응답에서 연속 두 번 미발견이면 이 행의 남은 반복을 건너뜁니다.",
+            )}
+          >
             <input
               type="checkbox"
               checked={!!row.earlyStop}
               onChange={(e) => patch({ earlyStop: e.target.checked })}
             />{" "}
-            연속 2회 미발견 시 종료
+            {t("연속 2회 미발견 시 종료")}
           </label>
         )}
         <div>
           {[-1, 1].map((delta) => (
             <button
               key={delta}
-              aria-label={i + 1 + "번 " + (delta < 0 ? "위로" : "아래로")}
+              aria-label={
+                i + 1 + t("번 ") + (delta < 0 ? t("위로") : t("아래로"))
+              }
               disabled={!rows[i + delta]}
               onClick={() => setRows(move(rows, i, delta))}
             >
@@ -173,43 +183,45 @@ function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
               )
             }
           >
-            행 복제
+            {t("행 복제")}
           </button>
           <button
             disabled={rows.length === 1}
             onClick={() => setRows(rows.toSpliced(i, 1))}
           >
-            삭제
+            {t("삭제")}
           </button>
         </div>
       </div>
       <div>
         <SourceButton
-          label={i + 1 + "번 원문"}
+          label={i + 1 + t("번 원문")}
           sources={sources}
-          empty={source ? "사본으로 분리" : undefined}
+          empty={source ? t("사본으로 분리") : undefined}
           choose={(ref) => {
             if (
               !source &&
               row.text.trim() &&
-              !confirm("입력한 본문을 선택한 원문으로 교체할까요?")
+              !confirm(t("입력한 본문을 선택한 원문으로 교체할까요?"))
             )
               return;
             link(ref);
           }}
         >
-          {source?.title ?? "원문 연결"}
+          {source?.title ?? t("원문 연결")}
         </SourceButton>
         {source ? (
-          <button onClick={() => editSource(source.id)}>공유 원문 편집</button>
+          <button onClick={() => editSource(source.id)}>
+            {t("공유 원문 편집")}
+          </button>
         ) : (
           <button disabled={!row.text.trim()} onClick={promote}>
-            원문 등록
+            {t("원문 등록")}
           </button>
         )}
       </div>
       <textarea
-        aria-label={i + 1 + "번 프롬프트"}
+        aria-label={i + 1 + t("번 프롬프트")}
         readOnly={!!source}
         value={source?.text ?? row.text}
         rows={(source?.text ?? row.text).length > 100 ? 4 : 2}
@@ -262,14 +274,14 @@ export function Editor({
     base.list.some((p) => p.id === id) || base.combos.some((p) => p.id === id);
   function preference(action, id) {
     if (!saved(id)) {
-      say("목록을 먼저 저장하세요.");
+      say(t("목록을 먼저 저장하세요."));
       return;
     }
     if (action !== "recent") setPinning(true);
     requests.current = requests.current
       .then(() => preferences(action, id))
       .then(setPrefs)
-      .catch(() => say("고정 및 최근 실행 정보를 저장하지 못했습니다."))
+      .catch(() => say(t("고정 및 최근 실행 정보를 저장하지 못했습니다.")))
       .finally(() => {
         if (action !== "recent") setPinning(false);
       });
@@ -289,7 +301,7 @@ export function Editor({
         error={message}
         cancel={() => {
           setDiff(null);
-          say("내 초안이 유지됩니다.");
+          say(t("내 초안이 유지됩니다."));
         }}
         submit={(next) => persist(next, diff.latest)}
       />
@@ -304,7 +316,7 @@ export function Editor({
           update(incoming.merged);
           select(next);
           setIncoming(null);
-          say("목록을 추가했습니다. 저장하면 프로필에 반영됩니다.");
+          say(t("목록을 추가했습니다. 저장하면 프로필에 반영됩니다."));
         }}
       />
     );
@@ -333,8 +345,12 @@ export function Editor({
     const id = crypto.randomUUID();
     const useParts = copy ? !!preset.parts : combo;
     const field = useParts ? "combos" : "list";
-    let name = copy ? preset.name + " 사본" : combo ? "새 조합" : "새 목록";
-    while (all.some((p) => p.name === name)) name += " 사본";
+    let name = copy
+      ? preset.name + t(" 사본")
+      : combo
+        ? t("새 조합")
+        : t("새 목록");
+    while (all.some((p) => p.name === name)) name += t(" 사본");
     const content = useParts
       ? {
           partIds: copy ? preset.partIds : [crypto.randomUUID()],
@@ -381,7 +397,7 @@ export function Editor({
         setDiff(null);
       }
       dirty.current = false;
-      say("DSH 프로필에 저장했습니다.");
+      say(t("DSH 프로필에 저장했습니다."));
     } catch (e) {
       if (e.latest) {
         setDiff(compare(original, next, e.latest));
@@ -421,25 +437,32 @@ export function Editor({
           />
         ) : preview ? (
           <>
-            <strong>이번 실행만 편집 · {preview.length}턴</strong>
+            <strong>
+              {t("이번 실행만 편집 ·")} {preview.length}
+              {t("턴")}
+            </strong>
             {plan && (
               <small>
-                실행 저장 예상 상한 · {plan.bytes.toLocaleString("ko-KR")}바이트
-                / 8 MiB
+                {t("실행 저장 예상 상한 ·")}{" "}
+                {plan.bytes.toLocaleString(currentLanguage())}
+                {t("바이트 / 8 MiB")}
               </small>
             )}
             <p>
-              저장된 원문은 유지됩니다. 편집 화면으로 돌아가면 임시 변경이
-              사라집니다.
+              {t(
+                "저장된 원문은 유지됩니다. 편집 화면으로 돌아가면 임시 변경이 사라집니다.",
+              )}
             </p>
             {preview.map(({ text, group, origin, detached }, i) => (
               <section key={i}>
-                {i + 1}번 · 목록 {origin.part} / {origin.row}행 /{" "}
-                {origin.iteration}회차{" "}
+                {i + 1}
+                {t("번 · 목록")} {origin.part} / {origin.row}
+                {t("행 /")} {origin.iteration}
+                {t("회차")}{" "}
                 {group
-                  ? "· 조건부 반복"
+                  ? t("· 조건부 반복")
                   : detached
-                    ? "· 수정으로 조건부 반복 제외"
+                    ? t("· 수정으로 조건부 반복 제외")
                     : ""}
                 <textarea
                   rows={3}
@@ -464,7 +487,8 @@ export function Editor({
                       disabled={!!error}
                       onChange={() => toggleReview(i)}
                     />{" "}
-                    {i + 1}턴 후 검토 {preview[i].reviewName}
+                    {i + 1}
+                    {t("턴 후 검토")} {preview[i].reviewName}
                   </label>
                 )}
               </section>
@@ -481,8 +505,10 @@ export function Editor({
               disabled={!writable || pinning}
             />
             <nav>
-              <button onClick={() => add(false)}>＋ 새 목록</button>
-              <button onClick={() => add(false, true)}>＋ 새 조합</button>
+              <button onClick={() => add(false)}>{t("＋ 새 목록")}</button>
+              <button onClick={() => add(false, true)}>
+                {t("＋ 새 조합")}
+              </button>
             </nav>
             <Transfer
               sessionId={sessionId}
@@ -491,37 +517,41 @@ export function Editor({
               say={say}
               stage={(result, base) => {
                 if (latest.current !== base)
-                  return say("목록이 변경되었습니다. 파일을 다시 선택하세요.");
+                  return say(
+                    t("목록이 변경되었습니다. 파일을 다시 선택하세요."),
+                  );
                 setIncoming(result);
               }}
             />
             <div>
               <SourceButton
-                label="원문 라이브러리"
+                label={t("원문 라이브러리")}
                 sources={doc.library}
                 choose={editSource}
               >
-                원문 라이브러리 · {library.size}
+                {t("원문 라이브러리 ·")} {library.size}
               </SourceButton>
-              <button onClick={() => add(true)}>목록 복제</button>
+              <button onClick={() => add(true)}>{t("목록 복제")}</button>
               <button
                 disabled={
                   !!users.length || (!preset.parts && doc.list.length === 1)
                 }
                 onClick={() => {
-                  if (!confirm("이 목록을 삭제할까요? 공유 원문은 남습니다."))
+                  if (
+                    !confirm(t("이 목록을 삭제할까요? 공유 원문은 남습니다."))
+                  )
                     return;
                   const next = doc[group].filter((p) => p !== preset);
                   update({ ...doc, [group]: next });
                   select(next[0]?.id ?? doc.list[0].id);
                 }}
               >
-                목록 삭제
+                {t("목록 삭제")}
               </button>
             </div>
             <input
-              aria-label="목록 이름"
-              placeholder="목록 이름"
+              aria-label={t("목록 이름")}
+              placeholder={t("목록 이름")}
               value={preset.name}
               onChange={(e) => change({ name: e.target.value })}
             />
@@ -543,14 +573,15 @@ export function Editor({
               <>
                 {users.length > 0 && (
                   <p>
-                    사용 중인 조합 · {users.map((x) => x.name).join(", ")} ·
-                    연결을 해제하면 삭제할 수 있습니다.
+                    {t("사용 중인 조합 ·")}{" "}
+                    {users.map((x) => x.name).join(", ")}{" "}
+                    {t("· 연결을 해제하면 삭제할 수 있습니다.")}
                   </p>
                 )}
                 <small>
-                  {
-                    "변수 사용 시 {{step}}은 원래 목록의 행 번호, {{repeat_index}}는 행 안의 반복 번호입니다. 둘 다 1부터 시작합니다."
-                  }
+                  {t(
+                    "변수 사용 시 {{step}}은 원래 목록의 행 번호, {{repeat_index}}는 행 안의 반복 번호입니다. 둘 다 1부터 시작합니다.",
+                  )}
                 </small>
                 {preset.rows.map((row, i) => (
                   <Row
@@ -569,7 +600,7 @@ export function Editor({
                   disabled={preset.rows.length >= 100}
                   onClick={() => change({ rows: [...preset.rows, blank()] })}
                 >
-                  ＋ 프롬프트
+                  {t("＋ 프롬프트")}
                 </button>
               </>
             )}
@@ -584,10 +615,14 @@ export function Editor({
               checked={items[0].review}
               onChange={() => toggleReview(0)}
             />{" "}
-            이번 실행만 첫 턴 후 검토
+            {t("이번 실행만 첫 턴 후 검토")}
           </label>
         )}
-        {!sourceId && <div className="pq-target">대상 세션 · {sessionId}</div>}
+        {!sourceId && (
+          <div className="pq-target">
+            {t("대상 세션 ·")} {sessionId}
+          </div>
+        )}
         {!sourceId && items.length > 0 && (
           <small
             style={{
@@ -603,15 +638,19 @@ export function Editor({
           {error ||
             message ||
             (!writable
-              ? "저장소를 열 수 없어 기본 목록만 불러왔습니다."
+              ? t("저장소를 열 수 없어 기본 목록만 불러왔습니다.")
               : dirty.current
-                ? "저장하지 않은 변경이 있습니다. 저장하면 모든 목록에 반영됩니다."
-                : "현재 세션에서 순서대로 실행합니다. 새로고침 후에는 PQ에서 복구하세요.")}
+                ? t(
+                    "저장하지 않은 변경이 있습니다. 저장하면 모든 목록에 반영됩니다.",
+                  )
+                : t(
+                    "현재 세션에서 순서대로 실행합니다. 새로고침 후에는 PQ에서 복구하세요.",
+                  ))}
         </small>
         <div>
           {!preview && (
             <button disabled={!writable || busy} onClick={() => persist()}>
-              저장
+              {t("저장")}
             </button>
           )}
           {!sourceId && (
@@ -624,7 +663,7 @@ export function Editor({
                   show(preview ? null : plan.items);
                 }}
               >
-                {preview ? "편집" : "미리보기"}
+                {preview ? t("편집") : t("미리보기")}
               </button>
               <button
                 className="start"
@@ -640,7 +679,8 @@ export function Editor({
                   if (preview) show(null);
                 }}
               >
-                {items.length}턴 실행
+                {items.length}
+                {t("턴 실행")}
               </button>
             </>
           )}

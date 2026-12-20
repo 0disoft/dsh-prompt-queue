@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 import { storedKeys } from "./profile.js";
 import { validate } from "./library.js";
 import { encode, prepareImport } from "./transfer.js";
@@ -62,7 +63,7 @@ export function merge({ latest, changes }, choices) {
       if (change.kind !== kind) continue;
       const side = choices[change.key] ?? change.side;
       if (side !== "mine" && side !== "theirs")
-        throw Error("충돌한 항목에서 유지할 내용을 선택하세요.");
+        throw Error(t("충돌한 항목에서 유지할 내용을 선택하세요."));
       const value = change[side];
       if (value) entries.set(change.id, value);
       else entries.delete(change.id);

@@ -96,6 +96,41 @@ try {
   await sleep(1500);
 
   await page.locator('[title="Prompt Queue"]').first().click();
+  const language = page.locator(".pq-language");
+  await page.getByText("＋ New list", { exact: true }).waitFor();
+  assert.equal(
+    await page
+      .locator(".pq-window main input[placeholder]:visible")
+      .last()
+      .inputValue(),
+    "Park walk invitation",
+  );
+  await page.getByText("Import and export JSON", { exact: true }).click();
+  await page.getByText("Add default lists", { exact: true }).click();
+  await page.getByText("Import preview", { exact: true }).waitFor();
+  await page.getByText("Cancel import", { exact: true }).click();
+  for (const [code, label, title] of [
+    ["zh-Hans", "＋ 新建列表", "公园散步邀请"],
+    ["hi", "＋ नई सूची", "पार्क में सैर का निमंत्रण"],
+    ["es", "＋ Nueva lista", "Invitación a un paseo"],
+    ["fr", "＋ Nouvelle liste", "Invitation à une balade"],
+    ["ko", "＋ 새 목록", "공원 산책 안내"],
+  ]) {
+    await language.selectOption(code);
+    await page.getByText(label, { exact: true }).waitFor();
+    assert.equal(
+      await page
+        .locator(".pq-window main input[placeholder]:visible")
+        .last()
+        .inputValue(),
+      title,
+    );
+    if (code !== "ko")
+      assert.deepEqual(
+        (await page.locator(".pq-window").innerText()).match(/[가-힣]+/g),
+        ["한국어"], // Language options always display their native names.
+      );
+  }
   const click = (t) => page.getByText(t, { exact: true }).first().click();
   async function measurePreview(count) {
     if (!process.argv.includes("--benchmark")) return;
