@@ -42,3 +42,25 @@ test("journal closes its connection when preparing the run query fails", async (
     reopened.close();
   }
 });
+
+test("SQLite automatic rollback preserves the original failure and allows a later write", async (t) => {
+  const dir = await directory(t);
+  const records = journal(dir);
+  const db = new DatabaseSync(join(dir, "runs.sqlite"));
+  const enable = { operation: "history", action: "enable" };
+  try {
+    db.exec(
+      "CREATE TRIGGER reject_settings BEFORE INSERT ON history_settings BEGIN SELECT RAISE(ROLLBACK,'settings write failed'); END",
+    );
+    assert.throws(() => records.handle(enable), /settings write failed/);
+    assert.deepEqual(records.handle({ operation: "history", action: "list" }), {
+      enabled: false,
+      items: [],
+    });
+    db.exec("DROP TRIGGER reject_settings");
+    assert.deepEqual(records.handle(enable), { enabled: true, items: [] });
+  } finally {
+    db.close();
+    records.close();
+  }
+});

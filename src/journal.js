@@ -230,7 +230,8 @@ function initialize(db) {
         db.exec(response.error ? "ROLLBACK" : "COMMIT");
         return response;
       } catch (error) {
-        db.exec("ROLLBACK");
+        // SQLite may already have rolled back the transaction on failure.
+        if (db.isTransaction) db.exec("ROLLBACK");
         throw error;
       }
     },
