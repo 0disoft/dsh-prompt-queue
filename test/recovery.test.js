@@ -1993,3 +1993,70 @@ test("a reviewed turn completed before cancel rejection keeps its approval acros
   h.end();
   await restored;
 });
+
+for (const mode of ["timeout", "stop"]) {
+  test(
+    "recovery connection " +
+      mode +
+      " releases once and ignores late readiness before retry",
+    async (t) => {
+      const db = setup(t),
+        h = host(),
+        store = db.store();
+      const record = await interrupted(db, h);
+      const before = await store.read("s");
+      const ready = Promise.withResolvers();
+      const retained = h.sessions.retain();
+      let releases = 0,
+        attempts = 0;
+      const q = createQueue(
+        {
+          retain() {
+            if (attempts++ === 0)
+              return {
+                ready: ready.promise,
+                release() {
+                  releases++;
+                },
+              };
+            return h.sessions.retain();
+          },
+        },
+        store,
+      );
+      t.mock.timers.enable({ apis: ["setTimeout"] });
+      const rejected = assert.rejects(
+        q.admitRecovery("s", record, "done"),
+        mode === "timeout" ? /세션 연결 시간이 초과/ : /중단됨/,
+      );
+      t.mock.timers.tick(14999);
+      await tick();
+      assert.equal(q.get("s").active, true);
+      assert.equal(releases, 0);
+      if (mode === "timeout") t.mock.timers.tick(1);
+      else q.stop("s");
+      await tick();
+      assert.equal(q.get("s").active, false);
+      await rejected;
+      assert.equal(releases, 1);
+      assert.deepEqual(await store.read("s"), before);
+      ready.resolve(await retained.ready);
+      t.mock.timers.tick(15000);
+      await tick();
+      assert.equal(releases, 1);
+      assert.equal(h.requests.length, 1);
+      assert.deepEqual(await store.read("s"), before);
+      const { done } = await q.admitRecovery("s", record, "done");
+      assert.equal(q.get("s").reason, "검토 대기");
+      assert.equal(h.requests.length, 1);
+      q.resume("s");
+      await tick();
+      assert.equal(h.requests.length, 2);
+      h.begin();
+      h.end();
+      await done;
+      assert.equal(q.get("s").completed, 2);
+      assert.equal((await store.read("s")).state, null);
+    },
+  );
+}
