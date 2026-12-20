@@ -1,0 +1,175 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { setImmediate as tick } from "node:timers/promises";
+import { defaults, expand } from "../src/presets.js";
+import { createQueue } from "../src/runner.js";
+
+function observable(value) {
+  const set = new Set();
+  return {
+    value,
+    getSnapshot: () => value,
+    subscribe(fn) {
+      set.add(fn);
+      return () => set.delete(fn);
+    },
+    notify() {
+      for (const f of set) f();
+    },
+    size: () => set.size,
+  };
+}
+function fixture() {
+  const eventSource = observable({ entries: [] });
+  const inbox = observable({ "next-turn": [], "next-step": [] });
+  const session = observable({
+    openState: "open",
+    running: false,
+    pendingSubmissions: [],
+  });
+  const requests = [];
+  let released = 0;
+  session.projections = { faceOf: () => inbox };
+  session.beginSubmission = () => ({ requestId: "r" + requests.length });
+  session.prompt = ([part], mode, signal, id) =>
+    new Promise((resolve) => requests.push({ part, mode, id, resolve }));
+  const queue = createQueue({
+    retain: () => ({
+      ready: Promise.resolve({ sessionId: "s", session, eventSource }),
+      release() {
+        released++;
+      },
+    }),
+  });
+  function push(type, data) {
+    const entries = eventSource.value.entries;
+    entries.push({ type: "event", event: { type, data, seq: entries.length } });
+    eventSource.notify();
+  }
+  function begin(id = requests.at(-1).id) {
+    session.value.running = true;
+    push("turn/start", { turn: requests.length });
+    push("user/message", { source: { kind: "user", rpcId: id } });
+    for (const kind of ["runtime-context", "skill-catalog", "time-context"])
+      push("user/message", { source: { kind } });
+  }
+  function end(kind = "completed") {
+    push("turn/end", { turn: requests.length, reason: { kind } });
+    session.value.running = false;
+    session.notify();
+  }
+  return {
+    queue,
+    requests,
+    session,
+    inbox,
+    begin,
+    end,
+    verify() {
+      assert.equal(released, 1);
+      for (const store of [session, inbox, eventSource])
+        assert.equal(store.size(), 0);
+    },
+  };
+}
+
+test("presets preserve order, text and constraints", () => {
+  const [minor, major, audit, deep] = defaults.map(expand);
+  assert.deepEqual(minor.slice(1), major.slice(1));
+  assert.deepEqual(
+    deep,
+    audit.flatMap((text, i) => Array(i ? 2 : 5).fill(text)),
+  );
+  assert.match(audit[3], /어려운 표현 한 곳/);
+  const text = "  **a**\n\n'git status' \\ ";
+  assert.deepEqual(expand({ name: "x", rows: [{ text, repeat: 2 }] }), [
+    text,
+    text,
+  ]);
+  for (const repeat of [0, -1, 1.5, 101, Infinity])
+    assert.throws(() => expand({ name: "x", rows: [{ text, repeat }] }));
+});
+for (const [i, count] of [6, 6, 6, 15].entries())
+  test(defaults[i].name, async () => {
+    const f = fixture();
+    const copy = structuredClone(defaults[i]);
+    const run = f.queue.start("s", copy);
+    copy.rows[0].text = "edited";
+    await f.queue.start("s", copy);
+    for (let j = 0; j < count; j++) {
+      await tick();
+      assert.equal(f.requests.length, j + 1);
+      const r = f.requests[j];
+      assert.deepEqual(r.part, { type: "text", text: expand(defaults[i])[j] });
+      assert.equal(r.mode, "queue");
+      f.begin();
+      if (j % 2 === 0) f.end();
+      await tick();
+      assert.equal(f.requests.length, j + 1);
+      r.resolve({ ok: true });
+      await tick();
+      if (j % 2) {
+        assert.equal(f.requests.length, j + 1);
+        f.end();
+      }
+    }
+    await run;
+    assert.equal(f.queue.get("s").completed, count);
+    f.verify();
+  });
+for (const reason of [
+  "aborted",
+  "blocked",
+  "error",
+  "interrupted",
+  "max-tokens",
+  "forked",
+  "unknown",
+  "foreign",
+  "stop",
+  "rejected",
+  "external queue",
+])
+  test(reason, async () => {
+    const f = fixture();
+    const run = f.queue.start("s", defaults[0]);
+    await tick();
+    f.requests[0].resolve({ ok: reason !== "rejected" });
+    await tick();
+    if (reason === "stop") f.queue.stop("s");
+    else if (reason === "external queue") {
+      f.inbox.value["next-turn"].push({ source: { rpcId: "x" } });
+      f.inbox.notify();
+    } else if (reason !== "rejected") {
+      f.begin(reason === "foreign" ? "other" : undefined);
+      f.end(reason);
+    }
+    await run;
+    assert.equal(f.requests.length, 1);
+    assert.equal(f.queue.get("s").completed, 0);
+    f.verify();
+  });
+
+test("approval delay, duplicate notifications and stop do not submit a second prompt", async () => {
+  const f = fixture();
+  const run = f.queue.start("s", defaults[3]);
+  await tick();
+  f.begin();
+  f.requests[0].resolve({ ok: true });
+  f.session.notify();
+  f.session.notify();
+  await tick();
+  assert.equal(f.requests.length, 1);
+  f.queue.stop("s");
+  f.end();
+  await run;
+  assert.equal(f.requests.length, 1);
+  f.verify();
+});
+test("a busy session is never interrupted", async () => {
+  const f = fixture();
+  f.session.value.running = true;
+  await f.queue.start("s", defaults[0]);
+  assert.equal(f.requests.length, 0);
+  f.verify();
+});

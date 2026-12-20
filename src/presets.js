@@ -1,0 +1,63 @@
+export const koreanExamples = {
+  names: [
+    "공원 산책 안내",
+    "독서 모임 안내",
+    "표현 다듬기",
+    "표현 대안 모으기",
+    "공원 산책 안내와 대안",
+    "독서 모임 안내와 대안",
+  ],
+  openers: [
+    "토요일 오전 10시에 공원 입구에서 출발하는 무료 산책 모임 안내문을 세 문장으로 써 줘. 대화 안에서만 답해 줘.",
+    "수요일 오후 7시에 도서관에서 열리는 무료 독서 모임 안내문을 세 문장으로 써 줘. 대화 안에서만 답해 줘.",
+  ],
+  steps: [
+    "첫 문장에서 모임의 목적이 드러나게 고쳐 줘.",
+    "처음 오는 사람이 궁금해할 질문을 두 개 골라 줘.",
+    "안내문에서 확인할 수 있는 내용만으로 두 질문에 답해 줘.",
+    "앞의 답변을 반영해 안내문을 더 쉽게 다듬어 줘.",
+    "제목과 본문을 합친 최종 안내문만 보여 줘.",
+  ],
+  topics: ["제목", "첫 문장", "핵심 정보", "쉬운 표현", "마무리", "한 줄 요약"],
+  tasks: [
+    "안내문에 어울리는 짧은 제목을 앞서 나온 것과 다르게 하나 제안해 줘. 안내문이 없다면 동네 소풍을 주제로 해 줘.",
+    "처음 오는 사람을 환영하는 새로운 첫 문장 하나를 써 줘.",
+    "확인된 정보만 사용해 핵심 내용을 다른 순서로 정리해 줘.",
+    "어려운 표현 한 곳을 골라 새로운 쉬운 문장으로 바꿔 줘.",
+    "참여를 권하는 새로운 마무리 문장 하나를 써 줘.",
+    "전체 내용을 이전과 다른 한 문장으로 요약해 줘.",
+  ],
+};
+function preset(name, texts, counts = []) {
+  return {
+    name,
+    rows: texts.map((text, i) => ({ text, repeat: counts[i] ?? 1 })),
+  };
+}
+export function examplePresets({ names, openers, steps, tasks }) {
+  return [
+    preset(names[0], [openers[0], ...steps]),
+    preset(names[1], [openers[1], ...steps]),
+    preset(names[2], tasks),
+    preset(names[3], tasks, [5, 2, 2, 2, 2, 2]),
+  ];
+}
+export const defaults = examplePresets(koreanExamples);
+export function expand({ name, rows }) {
+  if (
+    typeof name !== "string" ||
+    !name.trim() ||
+    !Array.isArray(rows) ||
+    !rows.length
+  )
+    throw Error("이름과 프롬프트를 입력하세요.");
+  const items = [];
+  for (const { text, repeat } of rows) {
+    if (typeof text !== "string" || !text.trim())
+      throw Error("빈 프롬프트가 있습니다.");
+    if (!Number.isInteger(repeat) || repeat < 1 || items.length + repeat > 100)
+      throw Error("반복 횟수는 양의 정수, 전체는 최대 100턴입니다.");
+    for (let i = 0; i < repeat; i++) items.push(text);
+  }
+  return items;
+}

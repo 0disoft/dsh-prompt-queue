@@ -1,5 +1,41 @@
 # DSH Prompt Queue
 
-A planned DeepSeek Harness plugin for saving reusable prompt workflows and running them one turn at a time.
+DeepSeek Harness 0.3.0-rc.4용 웹 클라이언트 플러그인입니다. 같은 세션에 여러 프롬프트를 순서대로 보내며, 각 메시지가 독립된 턴으로 끝날 때까지 기다립니다.
 
-The first milestone focuses on named presets, repeat counts, a preview of the full queue, and stopping on cancellation or failure. The plugin is not yet available for installation.
+## 사용법
+
+1. 대기 중인 메시지가 없는 일반 세션에서 입력창의 **PQ**를 누릅니다.
+2. 기본 목록을 선택하거나 **새 목록**으로 이름, 본문, 반복 횟수를 입력합니다. **저장**하면 해당 DSH 프로필의 `prompt-queue/presets.json`에 평문으로 남습니다. 비밀 정보는 저장하지 마세요. 기본 목록을 바꿔 저장하려면 새 이름을 사용하세요.
+3. **미리보기**에서 순서와 원문을 확인하고 **N턴 실행**을 누릅니다. 저장하지 않은 편집도 실행 시점에 반영됩니다. 최대 100턴입니다.
+4. 패널을 닫아도 실행은 계속됩니다. **남은 전송 중단**은 다음 제출을 막습니다. 이미 전달한 턴을 취소하려면 DSH의 중지 버튼을 사용하세요.
+
+| 기본 목록 | 턴 | 순서 |
+|---|---:|---|
+| 공원 산책 안내 | 6 | 산책 모임 초안 → 질문과 답변 → 최종 안내문 |
+| 독서 모임 안내 | 6 | 독서 모임 초안 → 질문과 답변 → 최종 안내문 |
+| 표현 다듬기 | 6 | 제목, 첫 문장, 핵심 정보, 쉬운 표현, 마무리, 한 줄 요약 |
+| 표현 대안 모으기 | 15 | 제목 5개와 나머지 항목별 대안 2개씩 |
+
+예제는 대화 안에서 글을 작성하는 연습용입니다. 직접 저장한 목록은 해당 DSH 프로필에 보관됩니다. 실행하면 메시지가 모델에 보내지고, JSON 내보내기에는 원문이 포함됩니다.
+
+## v0.1의 경계
+
+- DSH의 전송 접수와 같은 요청 ID의 사용자 메시지, 해당 턴의 정상 종료 및 유휴 상태를 모두 기다립니다. 정상 종료는 모델이 수행한 작업의 성공까지 보증하지 않습니다.
+- 오류, 취소, 알 수 없는 입력, 다른 대기 메시지를 감지하면 남은 전송을 멈춥니다. 기록이 불확실하면 대기할 수 있습니다. 자동 재시도하지 않습니다.
+- 실행은 현재 클라이언트 메모리에만 있습니다. 새로고침이나 앱 종료 후 이어서 실행하지 않습니다. 같은 세션을 여러 창에서 동시에 실행하지 마세요.
+- 입력창 슬롯과 이벤트 계약은 DSH 버전에 따라 달라질 수 있습니다. 서브에이전트와 TUI는 지원하지 않습니다.
+
+## 로컬 빌드와 설치
+
+Node.js 22 이상과 npm으로 저장소에서 실행합니다.
+
+```sh
+npm ci
+npm test
+npm pack
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.1.0.tgz
+```
+
+설치한 웹 프로필을 다시 시작하세요. 제거할 때는 `dsh plugin --profile web remove @0disoft/dsh-prompt-queue`를 사용합니다. 저장한 프리셋 파일은 별도로 유지됩니다.
+
+Windows 기본 경로에 설치한 DSH와 Chrome 환경에서는 `npm run smoke`로 임시 웹 프로필에 패키지를 설치하고 로컬 모의 모델 응답으로 저장·순차 실행·중단을 검증할 수 있습니다. 테스트용 fixture는 배포 패키지에 포함되지 않습니다.

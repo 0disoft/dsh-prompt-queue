@@ -1,0 +1,45 @@
+{
+  "name": "@0disoft/dsh-prompt-queue",
+  "version": "0.1.0",
+  "description": "Reusable prompt workflows for DeepSeek Harness",
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "dsh": "0.3.0-rc.4"
+  },
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./client": "./dist/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src/index.js",
+    "src/presets.js",
+    "dist/client.js",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-api-session-controller"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "npm run build && node --test test/*.test.js",
+    "smoke": "npm pack --silent && node scripts/smoke.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.0",
+    "prettier": "3.10.2"
+  }
+}

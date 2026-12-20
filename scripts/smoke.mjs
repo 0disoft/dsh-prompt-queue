@@ -1,0 +1,147 @@
+import { chromium } from "playwright-core";
+import { spawn, execFileSync } from "node:child_process";
+import { join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { tmpdir } from "node:os";
+import {
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  copyFileSync,
+  readFileSync,
+} from "node:fs";
+import assert from "node:assert/strict";
+
+const dir = join(process.env.LOCALAPPDATA, "Programs", "DeepSeek Harness");
+const runner = join(dir, "DeepSeek Harness.exe");
+const args = [
+  "--expose-internals",
+  join(
+    dir,
+    "resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js",
+  ),
+];
+const root = mkdtempSync(join(tmpdir(), "pq-smoke-"));
+const env = {
+  ...process.env,
+  ELECTRON_RUN_AS_NODE: "1",
+  DSH_HOME: join(root, "dsh"),
+  HOME: root,
+  USERPROFILE: root,
+  DEEPSEEK_API_KEY: "test-only",
+};
+const options = { cwd: root, env, windowsHide: true };
+let server,
+  browser,
+  output = "";
+try {
+  const tar = resolve(
+    "0disoft-dsh-prompt-queue-" +
+      JSON.parse(readFileSync("package.json")).version +
+      ".tgz",
+  );
+  execFileSync(runner, [...args, "plugin", "--profile", "web", "add", tar], {
+    ...options,
+    timeout: 90000,
+  });
+  const profile = join(env.DSH_HOME, "profiles/web");
+  copyFileSync("scripts/fixture.mjs", join(profile, "fixture.mjs"));
+  writeFileSync(
+    join(profile, "cordis.patch.yml"),
+    "- insert:\n    - id: pq-fixture\n      name: ./fixture.mjs\n",
+  );
+  server = spawn(
+    runner,
+    [...args, "web", "--no-open", "--host", "127.0.0.1", "--port", "0"],
+    options,
+  );
+  for (const stream of [server.stdout, server.stderr])
+    stream.on("data", (buf) => (output += buf));
+  for (
+    let i = 0;
+    i < 900 && !output.includes("dsh web: ") && server.exitCode === null;
+    i++
+  )
+    await sleep(100);
+  const url = output.match(/dsh web: (http:\/\/127\.0\.0\.1:\d+\/\S+)/)?.[1];
+  if (!url) throw Error("boot");
+  browser = await chromium.launch({ channel: "chrome" });
+  const page = await browser.newPage({ locale: "en-US" });
+  page.on("pageerror", (e) => console.log(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error" || m.text().includes("prompt-queue"))
+      console.log(m.text().slice(0, 180));
+  });
+  await page.goto(url);
+  page.setDefaultTimeout(6000);
+  await sleep(2200);
+
+  await page
+    .getByText("Continue", { exact: true })
+    .first()
+    .click({ timeout: 2500 })
+    .catch(() => {});
+  await sleep(1500);
+
+  await page.locator('[title="Prompt Queue"]').first().click();
+  const click = (t) => page.getByText(t, { exact: true }).first().click();
+  await click("＋ 새 목록");
+  await page.locator(".pq-window input[placeholder]").fill("Test");
+  await page.locator(".pq-window textarea").fill("Reply OK only.");
+  await page.locator(".pq-window input[type=number]").fill("2");
+  await click("＋ 프롬프트");
+  await page.locator(".pq-window textarea").last().fill("Reply OK again.");
+  await click("저장");
+  await page.getByText("DSH 프로필에 저장했습니다.").waitFor({ timeout: 5000 });
+  await click("미리보기");
+  await click("3턴 실행");
+
+  await page.locator(".pq-window [role=status]").getByText("Test").waitFor();
+  await page
+    .getByText(/3\/3 · 완료/)
+    .first()
+    .waitFor({ timeout: 45000 });
+  await page.reload();
+  await page
+    .locator('[title="Prompt Queue"]')
+    .first()
+    .click({ timeout: 20000 });
+  await click("Test · 3");
+  assert.equal(
+    await page.locator(".pq-window input[type=number]").first().inputValue(),
+    "2",
+  );
+  await click("3턴 실행");
+  await page
+    .getByText(/턴 종료 대기/)
+    .first()
+    .waitFor();
+  await click("남은 전송 중단");
+  await page
+    .getByText(/0\/3 · 중단됨/)
+    .first()
+    .waitFor();
+  await sleep(3000);
+  assert.equal(
+    await page.locator('[title="Prompt Queue"]').first().innerText(),
+    "PQ 0/3",
+  );
+  console.log(
+    "DSH web: saved, completed three turns, reloaded and stopped the next run",
+  );
+} finally {
+  await browser?.close();
+  if (server) {
+    server.kill();
+    server.stdout.destroy();
+    server.stderr.destroy();
+    if (server.exitCode === null && server.signalCode === null)
+      await new Promise((resolve) => server.once("exit", resolve));
+  }
+  rmSync(root, {
+    recursive: true,
+    force: true,
+    maxRetries: 5,
+    retryDelay: 500,
+  });
+}

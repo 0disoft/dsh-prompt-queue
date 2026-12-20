@@ -1,0 +1,3 @@
+- insert:
+    - id: prompt-queue
+      name: '@0disoft/dsh-prompt-queue'
