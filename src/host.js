@@ -1,0 +1,207 @@
+import { t } from "./i18n.js";
+
+// DSH 0.3.0-rc.4. A receipt and a completed turn are independent signals.
+export function lastSeq(source) {
+  const entries = source.getSnapshot().entries;
+  for (let i = entries.length - 1; i >= 0; i--)
+    if (entries[i].type === "event") {
+      const seq = entries[i].event?.seq;
+      if (!Number.isSafeInteger(seq))
+        throw Error(t("DSH 이벤트 순서를 확인할 수 없습니다."));
+      return seq;
+    }
+  return -1;
+}
+// Only the last durable assistant message in the matched turn can qualify.
+function finding(data, turn) {
+  const message = data?.message;
+  if (
+    !data ||
+    data.turn !== turn ||
+    data.interrupted ||
+    message?.role !== "assistant" ||
+    !Array.isArray(message.content)
+  )
+    return false;
+  let text = "";
+  for (const block of message.content) {
+    if (block?.type === "reasoning") continue;
+    if (block?.type !== "text" || typeof block.text !== "string") return false;
+    text += block.text;
+  }
+  const lines = text.trimEnd().split(/\r?\n/);
+  const last = lines.pop()?.trim();
+  if (
+    lines.some(
+      (line) =>
+        line.includes('"pq_result"') || line.trimStart().startsWith("```"),
+    )
+  )
+    return "invalid";
+  if (last === '{"pq_result":"none"}') return "none";
+  return last === '{"pq_result":"found"}' ? "found" : "invalid";
+}
+
+export function requireHost(binding) {
+  const { session, eventSource } = binding;
+  const inbox = session?.projections?.faceOf?.("inbox");
+  if (
+    ![session, eventSource, inbox].every(
+      (x) =>
+        typeof x?.getSnapshot === "function" &&
+        typeof x.subscribe === "function",
+    ) ||
+    !["beginSubmission", "prompt", "cancel"].every(
+      (key) => typeof session[key] === "function",
+    ) ||
+    !Array.isArray(eventSource.getSnapshot()?.entries)
+  )
+    throw Error(t("DSH 세션·이벤트·취소 계약을 확인할 수 없습니다."));
+  return inbox;
+}
+
+// Keep live errors descriptive, but expose only bounded evidence to recovery.
+export class OutcomeError extends Error {
+  constructor(evidence, message) {
+    super(message);
+    this.evidence = evidence;
+  }
+}
+
+export function outcome(source, after, id) {
+  const entries = source.getSnapshot().entries;
+  const events = [];
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const { type, event } = entries[i];
+    if (type !== "event") continue;
+    if (!Number.isSafeInteger(event?.seq))
+      throw new OutcomeError(
+        "sequence",
+        t("DSH 이벤트 순서를 확인할 수 없습니다."),
+      );
+    if (event.seq <= after) break;
+    if (
+      [
+        "turn/start",
+        "user/message",
+        "turn/end",
+        "assistant/message",
+        "assistant/attempt",
+        "step/start",
+        "tool/result",
+      ].includes(event.type)
+    )
+      events.push(event);
+  }
+  let turn,
+    final,
+    matched = false,
+    followed = false,
+    completed = false;
+  for (const { type, data } of events.reverse()) {
+    // A manual turn may start before the previous receipt/idle update arrives.
+    if (completed && type === "turn/start") {
+      followed = true;
+      break;
+    }
+    if (type === "turn/start") {
+      if (turn !== undefined)
+        throw new OutcomeError("conflict", t("다른 턴이 시작되었습니다."));
+      if (data.turn == null)
+        throw new OutcomeError("conflict", t("DSH 턴 번호가 없습니다."));
+      turn = data.turn;
+    } else if (type === "assistant/message") {
+      final = matched && !completed ? data : undefined;
+    } else if (
+      type === "assistant/attempt" ||
+      type === "step/start" ||
+      type === "tool/result"
+    ) {
+      final = undefined;
+    } else if (type === "user/message") {
+      if (
+        ["runtime-context", "skill-catalog", "time-context"].includes(
+          data.source?.kind,
+        )
+      )
+        continue;
+      if (turn === undefined || matched || data.source?.rpcId !== id)
+        throw new OutcomeError(
+          "conflict",
+          t("다른 입력 또는 불완전한 기록을 감지했습니다."),
+        );
+      matched = true;
+    } else {
+      if (data.reason?.kind !== "completed")
+        throw new OutcomeError(
+          matched && turn === data.turn && data.reason?.kind
+            ? "interrupted"
+            : "conflict",
+          t("턴 종료 · ") + (data.reason?.kind ?? "unknown"),
+        );
+      if (!matched || turn !== data.turn)
+        throw new OutcomeError(
+          "conflict",
+          t("턴과 요청을 확인할 수 없습니다."),
+        );
+      completed = true;
+    }
+  }
+  const verdict = completed ? finding(final, turn) || "invalid" : undefined;
+  return {
+    matched,
+    completed,
+    followed,
+    // Keep the matched result for history, but never skip across manual input.
+    none: !followed && verdict === "none",
+    verdict,
+    hasFinal:
+      final?.message?.role === "assistant" &&
+      Array.isArray(final.message.content),
+  };
+}
+
+export function check(session, inbox, id, hold) {
+  const s = session.getSnapshot();
+  if (s.openState !== "open" || s.removed || s.subagent)
+    throw Error(t("열려 있는 기본 세션에서 실행하세요."));
+  const q = inbox.getSnapshot();
+  if (
+    !Array.isArray(s.pendingSubmissions) ||
+    typeof s.running !== "boolean" ||
+    !q ||
+    ["next-turn", "next-step"].some((k) => q[k] != null && !Array.isArray(q[k]))
+  )
+    throw Error(t("DSH 대기열 상태를 확인할 수 없습니다."));
+  if (
+    s.pendingSubmissions.some((x) => !id || x.requestId !== id) ||
+    ["next-turn", "next-step"].some((k) =>
+      q?.[k]?.some((m) => !id || m.source?.rpcId !== id),
+    )
+  ) {
+    if (!hold) throw Error(t("다른 대기 메시지가 있습니다."));
+    hold();
+  }
+  if (!id && (s.running || s.awaitingFirstTurn))
+    throw Error(t("현재 턴이 끝난 뒤 실행하세요."));
+  if (id && (s.promptError || s.lastAgentError))
+    throw Error(t("DSH 오류를 확인하세요."));
+  return (
+    !s.running &&
+    !s.awaitingFirstTurn &&
+    !s.pendingSubmissions.length &&
+    !q?.["next-turn"]?.length &&
+    !q?.["next-step"]?.length
+  );
+}
+
+export function requestId(submission) {
+  const id = submission?.requestId;
+  if (
+    typeof id !== "string" ||
+    !id.trim() ||
+    typeof submission.abandon !== "function"
+  )
+    throw Error(t("DSH 요청 ID 또는 철회 계약을 확인할 수 없습니다."));
+  return id;
+}

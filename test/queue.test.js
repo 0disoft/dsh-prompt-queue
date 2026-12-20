@@ -630,6 +630,9 @@ test("record recent use only once after first accepted prompt", async () => {
 
 for (const [name, breakHost] of [
   ["cancel", (f) => delete f.session.cancel],
+  ["reserve", (f) => delete f.session.beginSubmission],
+  ["prompt", (f) => delete f.session.prompt],
+  ["events", (f) => delete f.eventSource.subscribe],
   ["inbox", (f) => (f.session.projections.faceOf = () => null)],
   [
     "submission",

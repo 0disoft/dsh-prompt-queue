@@ -18,7 +18,7 @@ function canonical(state) {
 export function recoveryStore(post, locks = navigator.locks) {
   const read = (session) => post({ operation: "run", action: "read", session });
   async function acquire(session, record, action, state) {
-    if (!locks)
+    if (typeof locks?.request !== "function")
       throw Error(t("Web Locks가 없어 실행 소유권을 확인할 수 없습니다."));
     const owner = crypto.randomUUID();
     let release;

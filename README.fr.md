@@ -4,7 +4,9 @@
 
 Envoyez des consignes en série dans une même session web de DeepSeek Harness 0.3.0-rc.4. Chaque message attend la fin du tour précédent. Utilisez une session normale au repos. Le mode TUI et les sous-agents ne sont pas pris en charge.
 
-## v0.23 · Prompt Queue
+## v0.24 · Prompt Queue
+
+Les contrôles DSH vérifient les paramètres, la substitution des entrées, la reprise, l’annulation et la lecture des anciennes listes pour chaque installation. Seule la version 0.3.0-rc.4 reste prise en charge. L’interface de bureau se vérifie séparément.
 
 La conservation des résumés est désactivée par défaut. Choisissez A et B pour comparer localement les étapes terminées, ignorées manuellement ou automatiquement, inachevées et la durée (B − A). À nombre égal, comparez les étapes par position. Les tâches peuvent différer et la durée peut inclure les attentes et vérifications. Actualiser ou désactiver la conservation efface la sélection.
 
@@ -48,5 +50,5 @@ Utilisez Node.js 22.13+ et npm. Redémarrez le profil web après installation. L
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.23.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.0.tgz
 ```

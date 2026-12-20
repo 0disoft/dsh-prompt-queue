@@ -1836,3 +1836,55 @@ test("a delayed receipt in the previous window cannot change a recovered checkpo
   fresh.stop("s");
   await done;
 });
+
+for (const [name, locks] of [
+  ["unavailable", null],
+  ["no request", {}],
+  ["held elsewhere", { request: async (key, opts, cb) => cb(null) }],
+]) {
+  test("no prompt without exclusive ownership: " + name, async () => {
+    const h = host();
+    const store = recoveryStore(
+      () => assert.fail("no profile write without lock"),
+      locks,
+    );
+    const result = await createQueue(h.sessions, store).start("s", preset);
+    assert.match(result.status, /소유권|다른 창/);
+    assert.equal(h.requests.length, 0);
+  });
+}
+
+test("no prompt when ownership acquisition returns no handle", async () => {
+  const h = host();
+  const result = await createQueue(h.sessions, {
+    acquire: async () => null,
+  }).start("s", preset);
+  assert.match(result.status, /소유권/);
+  assert.equal(h.requests.length, 0);
+});
+
+test("loss of cancellation during checkpoint write abandons the reservation", async () => {
+  const h = host();
+  let abandoned = 0,
+    released = 0;
+  h.session.beginSubmission = () => ({
+    requestId: "queued",
+    abandon() {
+      abandoned++;
+    },
+  });
+  const result = await createQueue(h.sessions, {
+    acquire: async () => ({
+      async write() {
+        delete h.session.cancel;
+      },
+      release() {
+        released++;
+      },
+    }),
+  }).start("s", preset);
+  assert.match(result.status, /취소 계약/);
+  assert.equal(h.requests.length, 0);
+  assert.equal(abandoned, 1);
+  assert.equal(released, 1);
+});

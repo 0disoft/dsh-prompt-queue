@@ -1,3 +1,4 @@
+import { baselineVersion, hostRow } from "./host-checks.mjs";
 import { measureSearch, measureEditing } from "./search-benchmark.mjs";
 import { chromium } from "playwright-core";
 import { spawn, execFileSync } from "node:child_process";
@@ -5,6 +6,8 @@ import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { tmpdir } from "node:os";
 import {
+  mkdirSync,
+  unlinkSync,
   mkdtempSync,
   rmSync,
   writeFileSync,
@@ -13,6 +16,12 @@ import {
 } from "node:fs";
 import assert from "node:assert/strict";
 
+const row = hostRow(process.env.PQ_HOST_ROLE ?? "baseline");
+function mark(key, value = "pass") {
+  row[key] = value;
+  if (process.env.PQ_CHECK_FILE)
+    writeFileSync(process.env.PQ_CHECK_FILE, JSON.stringify(row));
+}
 const dir =
   process.env.DSH_HOST_DIR ||
   join(process.env.LOCALAPPDATA, "Programs", "DeepSeek Harness");
@@ -44,8 +53,9 @@ try {
     encoding: "utf8",
   }).trim();
   console.log(process.env.PQ_HOST_ROLE ?? "baseline", "DSH", version);
+  mark("version", version);
   if (process.env.PQ_HOST_ROLE !== "candidate")
-    assert.equal(version, JSON.parse(readFileSync("package.json")).engines.dsh);
+    assert.equal(version, baselineVersion);
   const tar = resolve(
     "0disoft-dsh-prompt-queue-" +
       JSON.parse(readFileSync("package.json")).version +
@@ -94,6 +104,9 @@ try {
     .click({ timeout: 2500 })
     .catch(() => {});
   await sleep(1500);
+  mark("legacy", "failed");
+  await checkLegacy(page, profile);
+  mark("legacy");
 
   await page.locator('[title="Prompt Queue"]').first().click();
   const language = page.locator(".pq-language");
@@ -674,6 +687,7 @@ try {
     .waitFor();
   await click("일시정지");
   await click("재개");
+  mark("recovery", "failed");
   await click("남은 전송 중단");
   await page
     .getByText(/0\/3 · 중단됨/)
@@ -709,6 +723,8 @@ try {
     .getByText("완료 1 · 건너뜀 0 · 대기 2")
     .waitFor({ timeout: 15000 });
   await click("재개");
+  mark("recovery");
+  mark("cancel", "failed");
   const cancel = page.getByText("현재 턴 취소", { exact: true });
   page.once("dialog", (dialog) => dialog.accept());
   await cancel.click({ timeout: 15000 });
@@ -723,6 +739,11 @@ try {
   );
   await click("실행 요약");
   await page.locator(".pq-picker summary").first().waitFor();
+  assert.match(
+    await page.locator(".pq-picker summary").first().innerText(),
+    /취소/,
+  );
+  mark("cancel");
   await picks.first().selectOption("0");
   assert.ok(await picks.last().locator('option[value="0"]').isDisabled());
   await picks.last().selectOption("1");
@@ -741,7 +762,9 @@ try {
   assert.equal(await picks.count(), 0);
   assert.equal(await comparison.count(), 0);
   await click("요약 닫기");
+  mark("settings", "failed");
   const settings = await openSettings(context, url);
+  mark("settings");
   await checkRowMerge(settings, context, url);
   const manager = settings.locator(".pq-settings");
   await manager.locator(".pq-step").first().click();
@@ -795,6 +818,7 @@ try {
   await manager.getByText("＋ 새 목록", { exact: true }).click();
   await manager.getByLabel("목록 이름").fill("Walk inputs");
   await body.fill("Walk {{input.place}} / {{input.place}}");
+  mark("inputs", "failed");
   await manager.getByLabel("실행 입력", { exact: true }).check();
   await manager.getByText("저장", { exact: true }).click();
   await manager
@@ -863,6 +887,7 @@ try {
     .waitFor({ timeout: 20000 });
   assert.equal(starts, 2);
   assert.deepEqual(lastStart.bodies, [expected]);
+  mark("inputs");
   await settings.close();
   const plugins = await context.newPage();
   await plugins.goto(url);
@@ -894,6 +919,40 @@ try {
     maxRetries: 5,
     retryDelay: 500,
   });
+}
+
+async function checkLegacy(page, profile) {
+  const dir = join(profile, "prompt-queue");
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, "presets.json");
+  const rows = [
+    { text: "Plan a walk.\nChoose a park.", repeat: 2 },
+    { text: "Write an invitation.", repeat: 1 },
+  ];
+  const raw = JSON.stringify({
+    revision: "legacy",
+    list: [{ name: "Walk", rows }],
+  });
+  writeFileSync(file, raw, { flag: "wx" });
+  const doc = await page.evaluate(async () => {
+    const res = await fetch("./prompt-queue/presets", {
+      headers: { "X-Prompt-Queue": "1" },
+    });
+    if (!res.ok) throw Error("Legacy read: " + res.status);
+    return res.json();
+  });
+  assert.equal(doc.schema, 2);
+  assert.equal(doc.revision, "legacy");
+  const list = doc.list.find((item) => item.name === "Walk");
+  assert.deepEqual(
+    list.rows.map(({ ref, repeat }) => ({
+      text: doc.library.find((x) => x.id === ref).text,
+      repeat,
+    })),
+    rows,
+  );
+  assert.equal(readFileSync(file, "utf8"), raw);
+  unlinkSync(file);
 }
 
 async function checkNavigation(context, url) {
