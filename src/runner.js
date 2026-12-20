@@ -1,6 +1,6 @@
 import { asError, cleanupReport, waitForCancellation } from "./failures.js";
 import { initialState, transition, checkpoint } from "./state.js";
-import { measureRun } from "./wire.js";
+import { HOLD, measureRun } from "./wire.js";
 import { compilePlan } from "./presets.js";
 
 // DSH 0.3.0-rc.4. A receipt and a completed turn are independent signals.
@@ -390,7 +390,7 @@ export function createQueue(sessions, store) {
     runs.get(id)?.stop?.();
   }
   function pause(id) {
-    runs.get(id)?.hold?.("일시정지");
+    runs.get(id)?.hold?.(HOLD.manual);
   }
   function resume(id) {
     runs.get(id)?.resume?.();
@@ -701,7 +701,7 @@ export function createQueue(sessions, store) {
           try {
             check(binding.session, binding.session.projections.faceOf("inbox"));
           } catch (e) {
-            dispatch("hold", { reason: "외부 입력 확인" });
+            dispatch("hold", { reason: HOLD.external });
             await persist();
             // Stop, detach or a final skip can happen before wake is installed.
             if (signal.aborted || !state.pending.length) break;
@@ -726,7 +726,7 @@ export function createQueue(sessions, store) {
           state.current.text,
           signal,
           report,
-          () => hold("외부 입력 확인"),
+          () => hold(HOLD.external),
           own,
           store
             ? async (rpc, cursor) => {
@@ -743,7 +743,7 @@ export function createQueue(sessions, store) {
         signal.throwIfAborted();
         if (submitted === false) {
           dispatch("return");
-          if (!state.reason) dispatch("hold", { reason: "외부 입력 확인" });
+          if (!state.reason) dispatch("hold", { reason: HOLD.external });
         } else dispatch("completed", { none: submitted.none });
         if (store) await persist(submitted?.verdict);
       }

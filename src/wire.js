@@ -1,3 +1,12 @@
+// These values are also persisted in version 1 checkpoints.
+export const HOLD = Object.freeze({
+  manual: "일시정지",
+  external: "외부 입력 확인",
+  review: "검토 대기",
+  recovery: "복구 확인",
+  cancelling: "취소 요청 중",
+});
+
 export const MAX_TURNS = 100;
 export const RUN_LIMIT = 8 * 1024 * 1024;
 const encoder = new TextEncoder();
@@ -88,7 +97,7 @@ export function measureRun(
     completed: MAX_TURNS,
     skipped: MAX_TURNS,
     autoSkipped: MAX_TURNS,
-    reason: "외부 입력 확인",
+    reason: HOLD.external,
     pending: [],
     current: null,
     requestId: uuid,
@@ -115,7 +124,7 @@ export function measureRun(
           state: {
             ...state,
             phase: "paused",
-            reason: "검토 대기",
+            reason: HOLD.review,
             waitingReview,
             current: undefined,
             requestId: undefined,

@@ -1,4 +1,4 @@
-import { MAX_TURNS } from "./wire.js";
+import { HOLD, MAX_TURNS } from "./wire.js";
 // No host, timer, storage or random ID access. Events are replayable and
 // previous values remain safe to use as queued checkpoint writes.
 export function initialState({ name, runId, pending, record, decision }) {
@@ -14,9 +14,9 @@ export function initialState({ name, runId, pending, record, decision }) {
     autoSkipped: saved?.autoSkipped ?? 0,
     prior: saved?.prior ?? null,
     reason: saved
-      ? saved.reason === "검토 대기"
-        ? "검토 대기"
-        : "복구 확인"
+      ? saved.reason === HOLD.review
+        ? HOLD.review
+        : HOLD.recovery
       : "",
     status: "연결 중",
     cancelling: false,
@@ -55,21 +55,16 @@ function finishTurn(state, skip, none) {
       omitted++;
   }
   const remaining = pending.slice(omitted);
+  const review = current.review && remaining.length && !state.cancelling;
   return {
     ...release(state),
     pending: remaining,
     completed: state.completed + Number(!skip),
     skipped: state.skipped + Number(skip) + omitted,
     autoSkipped: state.autoSkipped + omitted,
-    waitingReview:
-      current.review && remaining.length && !state.cancelling
-        ? current.reviewName
-        : undefined,
+    waitingReview: review ? current.reviewName : undefined,
     prior: stop ? null : group || null,
-    reason:
-      current.review && remaining.length && !state.cancelling
-        ? "검토 대기"
-        : state.reason,
+    reason: review ? HOLD.review : state.reason,
   };
 }
 
@@ -115,6 +110,11 @@ function edit(state, { action, key, value, nextKey }) {
   return { ...state, pending };
 }
 
+/** @param {{reason?: string, cancelling?: boolean, current?: unknown}} state */
+export function canResume({ reason, cancelling, current }) {
+  return !!reason && !cancelling && (!current || reason === HOLD.manual);
+}
+
 export function transition(state, event) {
   if (state.terminal) return state;
   switch (event.type) {
@@ -123,7 +123,7 @@ export function transition(state, event) {
     case "hold":
       if (
         state.cancelling ||
-        (state.reason && event.reason !== "외부 입력 확인") ||
+        (state.reason && event.reason !== HOLD.external) ||
         state.reason === event.reason
       )
         return state;
@@ -131,12 +131,7 @@ export function transition(state, event) {
     case "wait":
       return { ...state, status: "다음 전송 보류" };
     case "resume":
-      if (
-        !state.reason ||
-        state.cancelling ||
-        (state.current && state.reason !== "일시정지")
-      )
-        return state;
+      if (!canResume(state)) return state;
       return { ...state, waitingReview: undefined, reason: "" };
     case "reserve":
       if (state.reason || state.current || !state.pending.length)
@@ -169,9 +164,9 @@ export function transition(state, event) {
     case "completed":
       return finishTurn(state, false, event.none);
     case "cancel":
-      return { ...state, cancelling: true, reason: "취소 요청 중" };
+      return { ...state, cancelling: true, reason: HOLD.cancelling };
     case "cancelFailed":
-      return { ...state, cancelling: false, reason: "일시정지" };
+      return { ...state, cancelling: false, reason: HOLD.manual };
     case "end":
       return {
         ...state,

@@ -1,4 +1,5 @@
-import { MAX_TURNS } from "./wire.js";
+import { canResume } from "./state.js";
+import { HOLD, MAX_TURNS } from "./wire.js";
 import { taskLabel, nextReview } from "./progress.js";
 import { memo, useCallback, useState } from "react";
 
@@ -34,7 +35,7 @@ export function Controls({ run, queue, sessionId: id }) {
     setDraft(null);
     say("");
   }
-  const review = reason === "검토 대기";
+  const review = reason === HOLD.review;
   return (
     <section className="pq-run">
       <div role="status">
@@ -75,9 +76,7 @@ export function Controls({ run, queue, sessionId: id }) {
             {reason ? (
               <button
                 className="start"
-                disabled={
-                  !!draft || cancelling || (!!current && reason !== "일시정지")
-                }
+                disabled={!!draft || !canResume(run)}
                 onClick={() => queue.resume(id)}
               >
                 {review ? "승인 후 계속" : "재개"}
