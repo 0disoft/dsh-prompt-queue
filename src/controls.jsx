@@ -1,0 +1,167 @@
+import { useState } from "react";
+
+export function Controls({ run, queue, sessionId: id }) {
+  const [draft, setDraft] = useState(null);
+  const [error, say] = useState("");
+  const {
+    completed,
+    total,
+    skipped,
+    pending,
+    current,
+    reason,
+    status,
+    notice,
+    active,
+    cancelling,
+  } = run;
+  function edit(item) {
+    queue.pause(id);
+    setDraft({ key: item?.key, text: item?.text ?? "" });
+    say("");
+  }
+  function apply() {
+    if (!queue.change(id, draft.key, draft.key ? "edit" : "insert", draft.text))
+      return say(
+        "빈 메시지, 이미 제출한 항목 또는 100턴 초과 여부를 확인하세요.",
+      );
+    setDraft(null);
+    say("");
+  }
+  const review = reason === "검토 대기";
+  return (
+    <section className="pq-run">
+      <div role="status">
+        <b>{run.name}</b> {completed}/{total} · {status}
+      </div>
+      <progress value={completed + skipped} max={total} />
+      <div>
+        <span>
+          완료 {completed} · 건너뜀 {skipped} · 대기 {pending.length}
+          {run.cancelled ? " · 미완료 " + run.cancelled : ""}
+        </span>
+        {reason && <b>{reason}</b>}
+      </div>
+      {active && (
+        <>
+          {current && (
+            <details>
+              <summary>현재 턴 · {current.text.slice(0, 48)}</summary>
+              <p>{current.text}</p>
+            </details>
+          )}
+          {review && (
+            <p>
+              답변을 확인한 뒤 승인하세요. 이 창을 닫아도 검토 대기가
+              유지됩니다.
+            </p>
+          )}
+          {notice && <p role="alert">{notice}</p>}
+          <div>
+            {reason ? (
+              <button
+                className="start"
+                disabled={
+                  !!draft || cancelling || (!!current && reason !== "일시정지")
+                }
+                onClick={() => queue.resume(id)}
+              >
+                {review ? "승인 후 계속" : "재개"}
+              </button>
+            ) : (
+              <button
+                disabled={!pending.length}
+                onClick={() => queue.pause(id)}
+              >
+                일시정지
+              </button>
+            )}
+            <button
+              disabled={cancelling || !!draft || total >= 100}
+              onClick={() => edit()}
+            >
+              다음 지시 삽입
+            </button>
+            <button
+              disabled={!run.canCancel}
+              onClick={() => {
+                if (confirm("현재 DSH 턴을 취소하고 남은 전송도 중단할까요?"))
+                  queue.cancel(id);
+              }}
+            >
+              현재 턴 취소
+            </button>
+            <button onClick={() => queue.stop(id)}>남은 전송 중단</button>
+          </div>
+          {draft ? (
+            <section>
+              <b>{draft.key ? "대기 메시지 편집" : "다음 순서에 삽입"}</b>
+              <textarea
+                autoFocus
+                rows={4}
+                aria-label="실행 메시지"
+                value={draft.text}
+                onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+              />
+              {error && <p role="alert">{error}</p>}
+              <div>
+                <button onClick={() => setDraft(null)}>편집 취소</button>
+                <button disabled={!draft.text.trim()} onClick={apply}>
+                  적용
+                </button>
+              </div>
+              <small>
+                편집 후 재개를 눌러야 전송됩니다. 저장된 목록은 유지됩니다.
+              </small>
+            </section>
+          ) : (
+            !!pending.length && (
+              <details className="pq-pending" open={!!reason}>
+                <summary>남은 메시지 관리 · {pending.length}</summary>
+                {pending.map((item, i) => {
+                  const act = (action) => queue.change(id, item.key, action);
+                  return (
+                    <section key={item.key}>
+                      <details>
+                        <summary>
+                          {i + 1}. {item.text.slice(0, 60)}
+                        </summary>
+                        <p>{item.text}</p>
+                      </details>
+                      <div>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={item.review}
+                            onChange={() => act("review")}
+                          />{" "}
+                          완료 후 검토
+                        </label>
+                        <button
+                          aria-label={"대기 " + (i + 1) + "번 위로"}
+                          disabled={!i}
+                          onClick={() => act("up")}
+                        >
+                          ↑
+                        </button>
+                        <button
+                          aria-label={"대기 " + (i + 1) + "번 아래로"}
+                          disabled={i === pending.length - 1}
+                          onClick={() => act("down")}
+                        >
+                          ↓
+                        </button>
+                        <button onClick={() => edit(item)}>수정</button>
+                        <button onClick={() => act("skip")}>건너뛰기</button>
+                      </div>
+                    </section>
+                  );
+                })}
+              </details>
+            )
+          )}
+        </>
+      )}
+    </section>
+  );
+}

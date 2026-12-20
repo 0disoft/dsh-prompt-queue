@@ -1,3 +1,4 @@
+import { Controls } from "./controls.jsx";
 import { useState, useRef, useSyncExternalStore } from "react";
 import { createQueue } from "./runner.js";
 import { initial } from "./library.js";
@@ -22,7 +23,7 @@ async function storage(doc) {
 function Composer({ sessionId, queue }) {
   const dialog = useRef(null);
   const run = useSyncExternalStore(queue.subscribe, () => queue.get(sessionId));
-  const active = !!run?.controller;
+  const active = !!run?.active;
   const [data, setData] = useState(null);
   const dirty = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -70,7 +71,10 @@ function Composer({ sessionId, queue }) {
           cursor: "pointer",
         }}
       >
-        PQ{run ? " " + run.completed + "/" + run.total : ""}
+        PQ
+        {run
+          ? " " + run.completed + "/" + run.total + (run.reason ? " Ⅱ" : "")
+          : ""}
       </button>
       <dialog
         ref={dialog}
@@ -89,15 +93,12 @@ function Composer({ sessionId, queue }) {
           </button>
         </header>
         {run && (
-          <section role="status">
-            <b>{run.name}</b> · {run.completed}/{run.total} · {run.status}
-            <progress value={run.completed} max={run.total} />
-            {active && (
-              <button onClick={() => queue.stop(sessionId)}>
-                남은 전송 중단
-              </button>
-            )}
-          </section>
+          <Controls
+            key={run.active ? "live" : "end"}
+            run={run}
+            queue={queue}
+            sessionId={sessionId}
+          />
         )}
         {data ? (
           <Editor
@@ -106,7 +107,7 @@ function Composer({ sessionId, queue }) {
             save={save}
             busy={saving}
             active={active}
-            start={(plan) => queue.start(sessionId, plan)}
+            start={(plan, reviews) => queue.start(sessionId, plan, reviews)}
           />
         ) : (
           <main>불러오는 중…</main>
@@ -118,6 +119,11 @@ function Composer({ sessionId, queue }) {
 const styles = `
 .pq-window{margin:auto;border:1px solid #8885;background:Canvas;color:CanvasText;color-scheme:light dark;border-radius:18px;width:min(680px,94vw);max-height:85vh;padding:0;font:14px/1.5 system-ui;box-shadow:0 15px 70px #0003}
 .pq-window[open]{display:flex;flex-direction:column}
+.pq-window .pq-run{max-height:48vh;overflow:auto;flex-shrink:0;background:color-mix(in srgb,#5488ee 6%,Canvas)}
+.pq-run summary{cursor:pointer;margin:8px 0;overflow-wrap:anywhere}
+.pq-run p{white-space:pre-wrap;overflow-wrap:anywhere}
+.pq-run progress{accent-color:#275bd8;margin:6px 0}
+.pq-run button{margin-top:6px}
 .pq-window::backdrop{background:#1117}
 .pq-window :is(header,footer,main,section){padding:14px 18px}
 .pq-window :is(header,div,nav){display:flex;align-items:center;gap:8px;flex-wrap:wrap}

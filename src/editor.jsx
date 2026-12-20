@@ -187,6 +187,12 @@ export function Editor({
   const [doc, setDoc] = useState(initialDoc);
   const [id, setId] = useState(doc.list[0].id);
   const [sourceId, editSource] = useState(null);
+  const [reviews, setReviews] = useState([]);
+  function toggleReview(i) {
+    setReviews((indices) =>
+      indices.includes(i) ? indices.filter((x) => x !== i) : [...indices, i],
+    );
+  }
   const [preview, show] = useState(null);
   const [message, say] = useState("");
 
@@ -197,10 +203,12 @@ export function Editor({
     setDoc(next);
     say("");
     show(null);
+    setReviews([]);
   }
   function select(id) {
     setId(id);
     show(null);
+    setReviews([]);
     editSource(null);
     say("");
   }
@@ -287,14 +295,24 @@ export function Editor({
               사라집니다.
             </p>
             {preview.map((text, i) => (
-              <label key={i}>
+              <section key={i}>
                 {i + 1}번
                 <textarea
                   rows={3}
                   value={text}
                   onChange={(e) => show(replace(preview, i, e.target.value))}
                 />
-              </label>
+                {i < preview.length - 1 && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={reviews.includes(i)}
+                      onChange={() => toggleReview(i)}
+                    />{" "}
+                    {i + 1}턴 후 검토
+                  </label>
+                )}
+              </section>
             ))}
           </>
         ) : (
@@ -364,6 +382,16 @@ export function Editor({
         )}
       </main>
       <footer>
+        {!sourceId && !preview && items.length > 1 && (
+          <label>
+            <input
+              type="checkbox"
+              checked={reviews.includes(0)}
+              onChange={() => toggleReview(0)}
+            />{" "}
+            첫 턴 후 검토 · 미리보기에서 추가 지정
+          </label>
+        )}
         <small role="status">
           {message ||
             error ||
@@ -385,6 +413,8 @@ export function Editor({
                 disabled={busy || (!preview && !!error)}
                 onClick={() => {
                   say("");
+                  if (preview)
+                    setReviews((indices) => indices.filter((i) => i === 0));
                   show(preview ? null : items);
                 }}
               >
@@ -394,7 +424,8 @@ export function Editor({
                 className="start"
                 disabled={busy || active || !!error}
                 onClick={() => {
-                  start(plan);
+                  start(plan, reviews);
+                  setReviews([]);
                   if (preview) show(null);
                 }}
               >

@@ -194,3 +194,168 @@ test("a live deep audit keeps all 15 messages when a shared source changes", asy
   assert.deepEqual(expand(plan()).slice(0, 5), Array(5).fill("next run only"));
   f.verify();
 });
+async function completeTurn(f) {
+  await tick();
+  f.begin();
+  f.requests.at(-1).resolve({ ok: true });
+  f.end();
+  await tick();
+}
+
+test("review gates survive editing, skipping and inserting duplicate text", async () => {
+  const f = fixture();
+  const q = f.queue;
+  const run = q.start("s", defaults[0], [0]);
+  await completeTurn(f);
+  assert.equal(q.get("s").reason, "검토 대기");
+  assert.equal(f.requests.length, 1);
+  const [second, third] = q.get("s").pending;
+  assert.equal(q.change("s", second.key, "edit", "revised"), true);
+  assert.equal(q.change("s", third.key, "skip"), true);
+  assert.equal(q.change("s", third.key, "edit", "stale"), false);
+  assert.equal(q.change("s", null, "insert", "  "), false);
+  q.change("s", null, "insert", "inserted");
+  q.change("s", second.key, "up");
+  q.change("s", second.key, "review");
+  assert.equal(q.get("s").skipped, 1);
+  assert.equal(q.get("s").total, 7);
+  await tick();
+  assert.equal(f.requests.length, 1);
+  q.resume("s");
+  await completeTurn(f);
+  assert.equal(f.requests[1].part.text, "revised");
+  assert.equal(q.get("s").reason, "검토 대기");
+  assert.equal(f.requests.length, 2);
+  q.resume("s");
+  await tick();
+  assert.equal(f.requests[2].part.text, "inserted");
+  assert.equal(q.change("s", q.get("s").current.key, "edit", "late"), false);
+  q.stop("s");
+  await run;
+  f.verify();
+});
+
+test("pause during connection and at the turn boundary; skip remaining work", async () => {
+  const f = fixture(),
+    q = f.queue;
+  const run = q.start("s", defaults[0]);
+  q.pause("s");
+  await tick();
+  assert.equal(f.requests.length, 0);
+  q.resume("s");
+  await tick();
+  f.begin();
+  f.requests[0].resolve({ ok: true });
+  f.end();
+  q.pause("s");
+  await tick();
+  assert.equal(f.requests.length, 1);
+  assert.equal(q.get("s").completed, 1);
+  for (const row of q.get("s").pending) q.change("s", row.key, "skip");
+  await run;
+  assert.equal(q.get("s").skipped, 5);
+  assert.equal(q.get("s").active, false);
+  f.verify();
+});
+
+test("stopping during turn 10 keeps user input and never sends turn 11", async () => {
+  const f = fixture();
+  const run = f.queue.start("s", defaults[3]);
+  for (let i = 0; i < 9; i++) await completeTurn(f);
+  f.begin();
+  f.requests[9].resolve({ ok: true });
+  const manual = { source: { rpcId: "manual" } };
+  f.inbox.value["next-turn"].push(manual);
+  f.inbox.notify();
+  assert.equal(f.queue.get("s").reason, "외부 입력 확인");
+  f.queue.stop("s");
+  f.end();
+  await run;
+  assert.deepEqual(f.inbox.value["next-turn"], [manual]);
+  assert.equal(f.requests.length, 10);
+  assert.equal(f.queue.get("s").completed, 9);
+  f.verify();
+});
+
+test("external queue pauses automatic sending until explicit resume", async () => {
+  const f = fixture();
+  const run = f.queue.start("s", defaults[0]);
+  await tick();
+  f.begin();
+  f.requests[0].resolve({ ok: true });
+  f.inbox.value["next-turn"].push({ source: { rpcId: "manual" } });
+  f.inbox.notify();
+  f.inbox.value["next-turn"].pop();
+  f.inbox.notify();
+  f.end();
+  await tick();
+  assert.equal(f.requests.length, 1);
+  assert.equal(f.queue.get("s").reason, "외부 입력 확인");
+  f.queue.resume("s");
+  await tick();
+  assert.equal(f.requests.length, 2);
+  f.queue.stop("s");
+  await run;
+  f.verify();
+});
+
+test("cancel targets only a matched live turn and stops subsequent work", async () => {
+  const f = fixture();
+  let count = 0;
+  f.session.cancel = async () => {
+    count++;
+    return { ok: true };
+  };
+  const run = f.queue.start("s", defaults[0]);
+  await tick();
+  await f.queue.cancel("s");
+  assert.equal(count, 0);
+  f.begin();
+  assert.equal(f.queue.get("s").canCancel, true);
+  await f.queue.cancel("s");
+  await run;
+  assert.equal(count, 1);
+  assert.equal(f.requests.length, 1);
+  f.verify();
+});
+test("manual turn before receipt holds queue and cannot be cancelled by plugin", async () => {
+  const f = fixture(),
+    q = f.queue;
+  const run = q.start("s", defaults[0]);
+  await tick();
+  f.begin();
+  f.end();
+  f.begin("manual");
+  f.requests[0].resolve({ ok: true });
+  await tick();
+  assert.equal(q.get("s").canCancel, false);
+  assert.equal(q.get("s").reason, "외부 입력 확인");
+  q.resume("s");
+  await tick();
+  assert.equal(f.requests.length, 1);
+  f.end();
+  q.resume("s");
+  await tick();
+  assert.equal(f.requests.length, 2);
+  q.stop("s");
+  await run;
+  f.verify();
+});
+
+test("a rejected cancel does not allow the next submission", async () => {
+  const f = fixture(),
+    q = f.queue;
+  f.session.cancel = async () => ({ ok: false });
+  const run = q.start("s", defaults[0]);
+  await tick();
+  f.begin();
+  await q.cancel("s");
+  f.requests[0].resolve({ ok: true });
+  f.end();
+  await tick();
+  assert.equal(f.requests.length, 1);
+  assert.equal(q.get("s").reason, "일시정지");
+  q.stop("s");
+  await run;
+  f.verify();
+});

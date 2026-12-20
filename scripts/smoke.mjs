@@ -116,11 +116,37 @@ try {
   await page.getByText("DSH 프로필에 저장했습니다.").waitFor({ timeout: 5000 });
   await click("미리보기");
   await page.locator(".pq-window textarea").last().fill("Reply OK this time.");
+  await page.getByLabel("1턴 후 검토").check();
   await click("3턴 실행");
 
   await page.locator(".pq-window [role=status]").getByText("Test").waitFor();
   await page
-    .getByText(/3\/3 · 완료/)
+    .getByText("검토 대기", { exact: true })
+    .waitFor({ timeout: 45000 });
+  await page
+    .getByText(/1\/3 · 다음 전송 보류/)
+    .first()
+    .waitFor();
+  await click("다음 지시 삽입");
+  await page.getByLabel("실행 메시지").fill("Reply OK in between.");
+  await click("적용");
+  await page.getByLabel("대기 1번 아래로").click();
+  await page
+    .locator(".pq-pending")
+    .getByText("수정", { exact: true })
+    .first()
+    .click();
+  await page.getByLabel("실행 메시지").fill("Reply OK edited.");
+  await click("적용");
+  await page
+    .locator(".pq-pending")
+    .getByText("건너뛰기", { exact: true })
+    .last()
+    .click();
+  await page.getByText("완료 1 · 건너뜀 1 · 대기 2").waitFor();
+  await click("승인 후 계속");
+  await page
+    .getByText(/3\/4 · 완료/)
     .first()
     .waitFor({ timeout: 45000 });
   await page.reload();
@@ -147,6 +173,8 @@ try {
     .getByText(/턴 종료 대기/)
     .first()
     .waitFor();
+  await click("일시정지");
+  await click("재개");
   await click("남은 전송 중단");
   await page
     .getByText(/0\/3 · 중단됨/)
@@ -157,8 +185,21 @@ try {
     await page.locator('[title="Prompt Queue"]').first().innerText(),
     "PQ 0/3",
   );
+  await click("3턴 실행");
+  const cancel = page.getByText("현재 턴 취소", { exact: true });
+  page.once("dialog", (dialog) => dialog.accept());
+  await cancel.click({ timeout: 15000 });
+  await page
+    .locator(".pq-run")
+    .getByText(/취소 요청 · 남은 전송 중단|턴 종료 · aborted|중지 · DSH 오류/)
+    .first()
+    .waitFor({ timeout: 15000 });
+  assert.equal(
+    await page.locator('[title="Prompt Queue"]').first().innerText(),
+    "PQ 0/3",
+  );
   console.log(
-    "DSH web: saved, completed three turns, reloaded and stopped the next run",
+    "DSH web: verified review, insertion, ordering, edit, skip, resume, stop and current turn cancellation",
   );
 } finally {
   await browser?.close();
