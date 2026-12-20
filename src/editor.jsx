@@ -1,0 +1,409 @@
+import { useState } from "react";
+import { move, removeSource, resolvePreset, validate } from "./library.js";
+import { expand } from "./presets.js";
+
+const blank = () => ({ text: "", repeat: 1 });
+const replace = (rows, i, row) => rows.map((old, j) => (j === i ? row : old));
+const label = (x) => x.title + " · " + x.text.slice(0, 28);
+function SourceOptions({ library, exclude }) {
+  return library
+    .filter((x) => x.id !== exclude)
+    .map((x) => (
+      <option key={x.id} value={x.id}>
+        {label(x)}
+      </option>
+    ));
+}
+
+function SourceEditor({ doc, source, update, back }) {
+  const [replacement, setReplacement] = useState("");
+  const used = doc.list.filter((p) => p.rows.some((r) => r.ref === source.id));
+  function change(patch) {
+    update({
+      ...doc,
+      library: doc.library.map((x) =>
+        x === source ? { ...source, ...patch } : x,
+      ),
+    });
+  }
+  function remove() {
+    if (
+      !confirm(
+        "원문을 삭제하고 연결된 행을 " +
+          (replacement ? "다른 원문으로 교체" : "독립 사본으로 분리") +
+          "할까요?",
+      )
+    )
+      return;
+    update(removeSource(doc, source.id, replacement));
+    back();
+  }
+  return (
+    <>
+      <div>
+        <strong>공유 원문 편집</strong>
+        <button onClick={back}>목록으로</button>
+      </div>
+      <p>사용 목록 · {used.map((p) => p.name).join(" / ") || "없음"}</p>
+      <input
+        aria-label="원문 이름"
+        value={source.title}
+        onChange={(e) => change({ title: e.target.value })}
+      />
+      <textarea
+        aria-label="공유 원문"
+        rows={9}
+        value={source.text}
+        onChange={(e) => change({ text: e.target.value })}
+      />
+      <div>
+        {!!used.length && (
+          <select
+            aria-label="삭제 시 처리"
+            value={replacement}
+            onChange={(e) => setReplacement(e.target.value)}
+          >
+            <option value="">독립 사본으로 유지</option>
+            <SourceOptions library={doc.library} exclude={source.id} />
+          </select>
+        )}
+        <button
+          disabled={!!used.length && !replacement && !source.text.trim()}
+          onClick={remove}
+        >
+          원문 삭제
+        </button>
+      </div>
+    </>
+  );
+}
+
+function Row({ row, i, rows, setRows, library, editSource, promote }) {
+  const source = library.get(row.ref);
+  function patch(value) {
+    setRows(replace(rows, i, { ...row, ...value }));
+  }
+  function link(ref) {
+    const props = { repeat: row.repeat, enabled: row.enabled ?? true };
+    setRows(
+      replace(
+        rows,
+        i,
+        ref ? { ...props, ref } : { ...props, text: source.text },
+      ),
+    );
+  }
+  return (
+    <section>
+      <div>
+        <label>
+          <input
+            type="checkbox"
+            checked={row.enabled !== false}
+            onChange={(e) => patch({ enabled: e.target.checked })}
+          />{" "}
+          {i + 1}번 사용
+        </label>
+        <label>
+          반복{" "}
+          <input
+            type="number"
+            min="1"
+            max="100"
+            value={row.repeat || ""}
+            onChange={(e) => patch({ repeat: Number(e.target.value) })}
+          />
+        </label>
+        <div>
+          {[-1, 1].map((delta) => (
+            <button
+              key={delta}
+              aria-label={i + 1 + "번 " + (delta < 0 ? "위로" : "아래로")}
+              disabled={!rows[i + delta]}
+              onClick={() => setRows(move(rows, i, delta))}
+            >
+              {delta < 0 ? "↑" : "↓"}
+            </button>
+          ))}
+          <button
+            disabled={rows.length >= 100}
+            onClick={() => setRows(rows.toSpliced(i + 1, 0, { ...row }))}
+          >
+            행 복제
+          </button>
+          <button
+            disabled={rows.length === 1}
+            onClick={() => setRows(rows.toSpliced(i, 1))}
+          >
+            삭제
+          </button>
+        </div>
+      </div>
+      <div>
+        <select
+          aria-label={i + 1 + "번 원문"}
+          value={row.ref ?? ""}
+          onChange={(e) => {
+            if (
+              !source &&
+              row.text.trim() &&
+              !confirm("입력한 본문을 선택한 원문으로 교체할까요?")
+            )
+              return;
+            link(e.target.value);
+          }}
+        >
+          <option value="">{source ? "사본으로 분리" : "직접 입력"}</option>
+          <SourceOptions library={[...library.values()]} />
+        </select>
+        {source ? (
+          <button onClick={() => editSource(source.id)}>공유 원문 편집</button>
+        ) : (
+          <button disabled={!row.text.trim()} onClick={promote}>
+            원문 등록
+          </button>
+        )}
+      </div>
+      <textarea
+        aria-label={i + 1 + "번 프롬프트"}
+        readOnly={!!source}
+        value={source?.text ?? row.text}
+        rows={(source?.text ?? row.text).length > 100 ? 4 : 2}
+        onChange={(e) => patch({ text: e.target.value })}
+      />
+    </section>
+  );
+}
+
+export function Editor({
+  initialDoc,
+  writable,
+  save,
+  start,
+  active,
+  dirty,
+  busy,
+}) {
+  const [doc, setDoc] = useState(initialDoc);
+  const [id, setId] = useState(doc.list[0].id);
+  const [sourceId, editSource] = useState(null);
+  const [preview, show] = useState(null);
+  const [message, say] = useState("");
+
+  const preset = doc.list.find((p) => p.id === id);
+  const library = new Map(doc.library.map((x) => [x.id, x]));
+  function update(next) {
+    dirty.current = true;
+    setDoc(next);
+    say("");
+    show(null);
+  }
+  function select(id) {
+    setId(id);
+    show(null);
+    editSource(null);
+    say("");
+  }
+  function change(patch) {
+    update({
+      ...doc,
+      list: doc.list.map((p) => (p === preset ? { ...p, ...patch } : p)),
+    });
+  }
+  function add(copy) {
+    const id = crypto.randomUUID();
+    let name = copy ? preset.name + " 사본" : "새 목록";
+    while (doc.list.some((p) => p.name === name)) name += " 사본";
+    update({
+      ...doc,
+      list: [...doc.list, { id, name, rows: copy ? preset.rows : [blank()] }],
+    });
+    select(id);
+  }
+  function promote(i) {
+    const ref = crypto.randomUUID();
+    const { text, ...rest } = preset.rows[i];
+    const rows = replace(preset.rows, i, { ...rest, ref });
+    update({
+      ...doc,
+      library: [
+        ...doc.library,
+        { id: ref, title: preset.name + " · " + (i + 1), text },
+      ],
+      list: doc.list.map((p) => (p === preset ? { ...p, rows } : p)),
+    });
+    editSource(ref);
+  }
+  async function persist() {
+    try {
+      validate(doc);
+      setDoc(await save(doc));
+      dirty.current = false;
+      say("DSH 프로필에 저장했습니다.");
+    } catch (e) {
+      say(e.message);
+    }
+  }
+  let items = [],
+    error,
+    plan;
+  try {
+    plan = preview
+      ? {
+          name: preset.name,
+          rows: preview.map((text) => ({ text, repeat: 1 })),
+        }
+      : resolvePreset(preset, library);
+    items = expand(plan);
+  } catch (e) {
+    error = e.message;
+  }
+  function count(p) {
+    try {
+      return expand(resolvePreset(p, library)).length;
+    } catch {
+      return "—";
+    }
+  }
+  return (
+    <>
+      <main
+        key={sourceId ?? (preview ? "preview" : id)}
+        inert={busy ? "" : undefined}
+      >
+        {sourceId ? (
+          <SourceEditor
+            key={sourceId}
+            doc={doc}
+            source={library.get(sourceId)}
+            update={update}
+            back={() => editSource(null)}
+          />
+        ) : preview ? (
+          <>
+            <strong>이번 실행만 편집 · {preview.length}턴</strong>
+            <p>
+              저장된 원문은 유지됩니다. 편집 화면으로 돌아가면 임시 변경이
+              사라집니다.
+            </p>
+            {preview.map((text, i) => (
+              <label key={i}>
+                {i + 1}번
+                <textarea
+                  rows={3}
+                  value={text}
+                  onChange={(e) => show(replace(preview, i, e.target.value))}
+                />
+              </label>
+            ))}
+          </>
+        ) : (
+          <>
+            <nav>
+              {doc.list.map((p) => (
+                <button
+                  key={p.id}
+                  aria-pressed={p === preset}
+                  onClick={() => select(p.id)}
+                >
+                  {p.name || "이름 없음"} · {count(p)}
+                </button>
+              ))}
+              <button onClick={() => add(false)}>＋ 새 목록</button>
+            </nav>
+            <div>
+              <select
+                aria-label="원문 라이브러리"
+                value=""
+                onChange={(e) => editSource(e.target.value)}
+              >
+                <option disabled value="">
+                  원문 라이브러리 · {library.size}
+                </option>
+                <SourceOptions library={doc.library} />
+              </select>
+              <button onClick={() => add(true)}>목록 복제</button>
+              <button
+                disabled={doc.list.length === 1}
+                onClick={() => {
+                  if (!confirm("이 목록을 삭제할까요? 공유 원문은 남습니다."))
+                    return;
+                  const list = doc.list.filter((p) => p !== preset);
+                  update({ ...doc, list });
+                  select(list[0].id);
+                }}
+              >
+                목록 삭제
+              </button>
+            </div>
+            <input
+              aria-label="목록 이름"
+              placeholder="목록 이름"
+              value={preset.name}
+              onChange={(e) => change({ name: e.target.value })}
+            />
+            {preset.rows.map((row, i) => (
+              <Row
+                key={i}
+                row={row}
+                i={i}
+                rows={preset.rows}
+                setRows={(rows) => change({ rows })}
+                library={library}
+                editSource={editSource}
+                promote={() => promote(i)}
+              />
+            ))}
+            <button
+              disabled={preset.rows.length >= 100}
+              onClick={() => change({ rows: [...preset.rows, blank()] })}
+            >
+              ＋ 프롬프트
+            </button>
+          </>
+        )}
+      </main>
+      <footer>
+        <small role="status">
+          {message ||
+            error ||
+            (!writable
+              ? "저장소를 열 수 없어 기본 목록만 불러왔습니다."
+              : dirty.current
+                ? "저장하지 않은 변경이 있습니다. 저장하면 모든 목록에 반영됩니다."
+                : "현재 세션에서 순서대로 실행합니다. 새로고침하면 중단됩니다.")}
+        </small>
+        <div>
+          {!preview && (
+            <button disabled={!writable || busy} onClick={persist}>
+              저장
+            </button>
+          )}
+          {!sourceId && (
+            <>
+              <button
+                disabled={busy || (!preview && !!error)}
+                onClick={() => {
+                  say("");
+                  show(preview ? null : items);
+                }}
+              >
+                {preview ? "편집" : "미리보기"}
+              </button>
+              <button
+                className="start"
+                disabled={busy || active || !!error}
+                onClick={() => {
+                  start(plan);
+                  if (preview) show(null);
+                }}
+              >
+                {items.length}턴 실행
+              </button>
+            </>
+          )}
+        </div>
+      </footer>
+    </>
+  );
+}

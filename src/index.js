@@ -1,17 +1,7 @@
 import { mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { expand, defaults } from "./presets.js";
-
-function validate(list) {
-  if (!Array.isArray(list)) throw Error();
-  const names = new Set(defaults.map((p) => p.name));
-  for (const p of list) {
-    expand(p);
-    if (names.has(p.name)) throw Error();
-    names.add(p.name);
-  }
-}
+import { initial, validate } from "./library.js";
 export function apply(ctx) {
   ctx.inject(["webServer", "profileContext"], (scope) => {
     const dir = join(scope.profileContext.dir, "prompt-queue");
@@ -19,12 +9,13 @@ export function apply(ctx) {
     let busy = false;
     async function read() {
       try {
-        const doc = JSON.parse(await readFile(file, "utf8"));
-        if (typeof doc.revision !== "string") throw Error();
-        validate(doc.list);
-        return doc;
+        const raw = await readFile(file);
+        const doc = JSON.parse(raw.toString());
+        if (doc.schema === undefined) return { doc: initial(doc), legacy: raw };
+        validate(doc);
+        return { doc };
       } catch (e) {
-        if (e.code === "ENOENT") return { revision: "initial", list: [] };
+        if (e.code === "ENOENT") return { doc: initial() };
         throw e;
       }
     }
@@ -46,7 +37,7 @@ export function apply(ctx) {
             return fail(403);
           try {
             if (req.method === "GET")
-              return res.end(JSON.stringify(await read()));
+              return res.end(JSON.stringify((await read()).doc));
             if (
               req.method !== "POST" ||
               req.headers["content-type"] !== "application/json"
@@ -62,16 +53,37 @@ export function apply(ctx) {
             let data;
             try {
               data = JSON.parse(Buffer.concat(chunks).toString());
-              validate(data.list);
+              validate(data);
             } catch {
               return fail(400);
             }
             if (busy) return fail(409);
             busy = true;
             try {
-              if ((await read()).revision !== data.revision) return fail(409);
+              const current = await read();
+              if (current.doc.revision !== data.revision) return fail(409);
+              if (current.legacy) {
+                const backup = join(dir, "presets.v1.backup.json");
+                try {
+                  await writeFile(backup, current.legacy, {
+                    flag: "wx",
+                    mode: 0o600,
+                  });
+                } catch (e) {
+                  if (
+                    e.code !== "EEXIST" ||
+                    !(await readFile(backup)).equals(current.legacy)
+                  )
+                    throw e;
+                }
+              }
               const revision = randomUUID();
-              const body = JSON.stringify({ revision, list: data.list });
+              const body = JSON.stringify({
+                schema: 2,
+                revision,
+                library: data.library,
+                list: data.list,
+              });
               await mkdir(dir, { recursive: true });
               const temp = join(dir, revision + ".tmp");
               try {

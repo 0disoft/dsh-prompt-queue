@@ -85,6 +85,27 @@ try {
 
   await page.locator('[title="Prompt Queue"]').first().click();
   const click = (t) => page.getByText(t, { exact: true }).first().click();
+  await click("표현 다듬기 · 6");
+  await page
+    .locator(".pq-window")
+    .getByText("공유 원문 편집", { exact: true })
+    .first()
+    .click();
+  await page.getByLabel("공유 원문", { exact: true }).fill("Shared check");
+  await click("목록으로");
+  await click("표현 대안 모으기 · 15");
+  await click("미리보기");
+  assert.deepEqual(
+    await page
+      .locator(".pq-window textarea")
+      .evaluateAll((nodes) => nodes.slice(0, 5).map((n) => n.value)),
+    Array(5).fill("Shared check"),
+  );
+  await click("편집");
+  await click("목록 복제");
+  await page.getByLabel("1번 아래로").click();
+  await page.getByLabel("2번 사용").uncheck();
+  await page.getByText("10턴 실행", { exact: true }).waitFor();
   await click("＋ 새 목록");
   await page.locator(".pq-window input[placeholder]").fill("Test");
   await page.locator(".pq-window textarea").fill("Reply OK only.");
@@ -94,6 +115,7 @@ try {
   await click("저장");
   await page.getByText("DSH 프로필에 저장했습니다.").waitFor({ timeout: 5000 });
   await click("미리보기");
+  await page.locator(".pq-window textarea").last().fill("Reply OK this time.");
   await click("3턴 실행");
 
   await page.locator(".pq-window [role=status]").getByText("Test").waitFor();
@@ -106,7 +128,16 @@ try {
     .locator('[title="Prompt Queue"]')
     .first()
     .click({ timeout: 20000 });
+  await click("표현 대안 모으기 · 15");
+  assert.equal(
+    await page.locator(".pq-window textarea").first().inputValue(),
+    "Shared check",
+  );
   await click("Test · 3");
+  assert.equal(
+    await page.locator(".pq-window textarea").last().inputValue(),
+    "Reply OK again.",
+  );
   assert.equal(
     await page.locator(".pq-window input[type=number]").first().inputValue(),
     "2",

@@ -1,8 +1,7 @@
 import { useState, useRef, useSyncExternalStore } from "react";
 import { createQueue } from "./runner.js";
-import { defaults, expand } from "./presets.js";
-
-const blank = () => ({ name: "", rows: [{ text: "", repeat: 1 }] });
+import { initial } from "./library.js";
+import { Editor } from "./editor.jsx";
 async function storage(doc) {
   const response = await fetch("./prompt-queue/presets", {
     method: doc ? "POST" : "GET",
@@ -11,6 +10,8 @@ async function storage(doc) {
     signal: AbortSignal.timeout(8000),
     body: doc ? JSON.stringify(doc) : undefined,
   });
+  if (response.status === 413)
+    throw Error("전체 저장 용량이 2 MiB를 초과했습니다.");
   if (!response.ok)
     throw Error(
       "저장소를 확인하세요. 다른 창에서 변경했다면 다시 열어 주세요.",
@@ -22,54 +23,37 @@ function Composer({ sessionId, queue }) {
   const dialog = useRef(null);
   const run = useSyncExternalStore(queue.subscribe, () => queue.get(sessionId));
   const active = !!run?.controller;
-  const [doc, setDoc] = useState(null);
-  const saved = doc?.list ?? [];
-  const [preset, setPreset] = useState(defaults[0]);
-  const [message, say] = useState("");
-  const [preview, show] = useState(false);
-  function select(next) {
-    setPreset(next);
-    say("");
-    show(false);
+  const [data, setData] = useState(null);
+  const dirty = useRef(false);
+  const [saving, setSaving] = useState(false);
+  async function save(doc) {
+    setSaving(true);
+    try {
+      return await storage(doc);
+    } finally {
+      setSaving(false);
+    }
+  }
+  const opening = useRef(0);
+  function close() {
+    if (saving) return;
+    if (dirty.current && !confirm("저장하지 않은 목록과 원문 변경을 버릴까요?"))
+      return;
+    opening.current++;
+    dirty.current = false;
+    setData(null);
+    dialog.current.close();
   }
   async function open() {
+    const ticket = ++opening.current;
     dialog.current.showModal();
-    setDoc(null);
+    let data;
     try {
-      setDoc(await storage());
-      say("");
+      data = { initialDoc: await storage(), writable: true };
     } catch {
-      say("프로필 저장소를 열 수 없습니다. 기본 목록은 실행 가능합니다.");
+      data = { initialDoc: initial(), writable: false };
     }
-  }
-  async function save() {
-    try {
-      expand(preset);
-      const name = preset.name.trim();
-      if (defaults.some((p) => p.name === name))
-        return say("기본 프리셋은 다른 이름으로 저장하세요.");
-      const next = [...saved];
-      const index = next.findIndex((p) => p.name === name);
-      if (index >= 0 && !confirm("같은 이름의 저장본을 교체할까요?")) return;
-      next[index < 0 ? next.length : index] = { ...preset, name };
-      setDoc(await storage({ revision: doc.revision, list: next }));
-      say("DSH 프로필에 저장했습니다.");
-    } catch (e) {
-      say(e.message);
-    }
-  }
-  function change(i, patch) {
-    select({
-      ...preset,
-      rows: preset.rows.map((row, j) => (j === i ? { ...row, ...patch } : row)),
-    });
-  }
-  let items = [],
-    error;
-  try {
-    items = expand(preset);
-  } catch (e) {
-    error = e.message;
+    if (ticket === opening.current) setData(data);
   }
   return (
     <>
@@ -91,12 +75,18 @@ function Composer({ sessionId, queue }) {
       <dialog
         ref={dialog}
         className="pq-window"
+        onCancel={(e) => {
+          e.preventDefault();
+          close();
+        }}
         onKeyDown={(e) => e.stopPropagation()}
       >
         <style>{styles}</style>
         <header>
           <strong>Prompt Queue</strong>
-          <button onClick={() => dialog.current.close()}>닫기</button>
+          <button disabled={saving} onClick={close}>
+            닫기
+          </button>
         </header>
         {run && (
           <section role="status">
@@ -109,108 +99,24 @@ function Composer({ sessionId, queue }) {
             )}
           </section>
         )}
-        <main>
-          <nav>
-            {[...defaults, ...saved].map((p) => (
-              <button
-                key={p.name}
-                aria-pressed={preset === p}
-                onClick={() => select(p)}
-              >
-                {p.name} · {expand(p).length}
-              </button>
-            ))}
-            <button onClick={() => select(blank())}>＋ 새 목록</button>
-          </nav>
-          {preview ? (
-            <ol>
-              {items.map((text, i) => (
-                <li key={i}>{text}</li>
-              ))}
-            </ol>
-          ) : (
-            <>
-              <input
-                aria-label="목록 이름"
-                placeholder="목록 이름"
-                value={preset.name}
-                onChange={(e) => select({ ...preset, name: e.target.value })}
-              />
-              {preset.rows.map(({ text, repeat }, i) => (
-                <section key={i}>
-                  <div>
-                    <b>{i + 1}번</b>
-                    <label>
-                      반복{" "}
-                      <input
-                        type="number"
-                        min="1"
-                        max="100"
-                        value={repeat || ""}
-                        onChange={(e) =>
-                          change(i, { repeat: Number(e.target.value) })
-                        }
-                      />
-                    </label>
-                    <button
-                      disabled={preset.rows.length === 1}
-                      onClick={() =>
-                        select({
-                          ...preset,
-                          rows: preset.rows.filter((_, j) => i !== j),
-                        })
-                      }
-                    >
-                      삭제
-                    </button>
-                  </div>
-                  <textarea
-                    aria-label={i + 1 + "번 프롬프트"}
-                    value={text}
-                    rows={text.length > 100 ? 5 : 2}
-                    onChange={(e) => change(i, { text: e.target.value })}
-                  />
-                </section>
-              ))}
-              <button
-                disabled={preset.rows.length >= 100}
-                onClick={() =>
-                  select({ ...preset, rows: [...preset.rows, ...blank().rows] })
-                }
-              >
-                ＋ 프롬프트
-              </button>
-            </>
-          )}
-        </main>
-        <footer>
-          <small>
-            {message ||
-              error ||
-              "현재 세션에서 순서대로 실행합니다. 창을 닫아도 계속되며 새로고침하면 중단됩니다."}
-          </small>
-          <div>
-            <button disabled={!!error || !doc} onClick={save}>
-              저장
-            </button>
-            <button disabled={!!error} onClick={() => show(!preview)}>
-              {preview ? "편집" : "미리보기"}
-            </button>
-            <button
-              className="start"
-              disabled={active || !!error}
-              onClick={() => queue.start(sessionId, preset)}
-            >
-              {items.length}턴 실행
-            </button>
-          </div>
-        </footer>
+        {data ? (
+          <Editor
+            {...data}
+            dirty={dirty}
+            save={save}
+            busy={saving}
+            active={active}
+            start={(plan) => queue.start(sessionId, plan)}
+          />
+        ) : (
+          <main>불러오는 중…</main>
+        )}
       </dialog>
     </>
   );
 }
 const styles = `
-.pq-window{margin:auto;border:1px solid #8885;background:Canvas;color:CanvasText;color-scheme:light dark;border-radius:18px;width:min(600px,94vw);max-height:85vh;padding:0;font:14px/1.5 system-ui;box-shadow:0 15px 70px #0003}
+.pq-window{margin:auto;border:1px solid #8885;background:Canvas;color:CanvasText;color-scheme:light dark;border-radius:18px;width:min(680px,94vw);max-height:85vh;padding:0;font:14px/1.5 system-ui;box-shadow:0 15px 70px #0003}
 .pq-window[open]{display:flex;flex-direction:column}
 .pq-window::backdrop{background:#1117}
 .pq-window :is(header,footer,main,section){padding:14px 18px}
@@ -222,13 +128,17 @@ const styles = `
 .pq-window :is(small,nav){display:block;margin-bottom:12px}
 .pq-window nav button{margin:0 5px 5px 0}
 .pq-window main section{padding:12px 0}
-.pq-window :is(input,textarea,button){background:transparent;color:inherit;font:inherit;border:1px solid #8886;border-radius:9px;padding:6px 10px}
+.pq-window :is(input,textarea,button,select){background:transparent;color:inherit;font:inherit;border:1px solid #8886;border-radius:9px;padding:6px 10px}
 .pq-window button{cursor:pointer}
 .pq-window :is([aria-pressed=true],button:hover){background:#5488ee25}
 .pq-window button.start{background:#275bd8;color:white}
 .pq-window button:disabled{opacity:.45;cursor:default}
 .pq-window :is(input,textarea,progress){display:block;width:100%;box-sizing:border-box}
 .pq-window input[type=number]{display:inline;width:78px}
+.pq-window select{min-width:0;max-width:100%;flex:1;margin:6px 0}
+.pq-window input[type=checkbox]{display:inline;width:auto;accent-color:#275bd8}
+.pq-window textarea:read-only{background:color-mix(in srgb,currentColor 5%,transparent)}
+.pq-window button{overflow-wrap:anywhere}
 .pq-window textarea{resize:vertical;margin:8px 0}
 .pq-window li{white-space:pre-wrap;overflow-wrap:anywhere;list-style:decimal;margin:0 0 14px 25px}
 `;

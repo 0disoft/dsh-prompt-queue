@@ -1,6 +1,6 @@
 {
   "name": "@0disoft/dsh-prompt-queue",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Reusable prompt workflows for DeepSeek Harness",
   "type": "module",
   "license": "UNLICENSED",
@@ -16,6 +16,7 @@
   "files": [
     "src/index.js",
     "src/presets.js",
+    "src/library.js",
     "dist/client.js",
     "cordis.patch.yml"
   ],

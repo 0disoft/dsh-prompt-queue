@@ -36,13 +36,35 @@ test("profile storage: owner only, validated, revision checked, survives a new c
     });
   assert.equal((await call(undefined, "guest")).status, 403);
   const doc = await (await call()).json();
-  doc.list.push({ name: "A", rows: [{ text: "one\n\ntwo", repeat: 2 }] });
+  doc.list.push({
+    id: "a",
+    name: "A",
+    rows: [{ text: "one\n\ntwo", repeat: 2 }],
+  });
   assert.equal((await call(doc)).status, 200);
   assert.equal((await call(doc)).status, 409);
   assert.deepEqual((await (await call()).json()).list, doc.list);
-  doc.list[0].rows[0].repeat = 0;
+  doc.list.at(-1).rows[0].repeat = 0;
   assert.equal((await call(doc)).status, 400);
   const file = join(dir, "prompt-queue", "presets.json");
+  const raw = JSON.stringify(
+    {
+      revision: "old",
+      list: [{ name: "My legacy", rows: [{ text: "x\n\ny", repeat: 2 }] }],
+    },
+    null,
+    2,
+  );
+  await writeFile(file, raw);
+  const migrated = await (await call()).json();
+  assert.equal(await readFile(file, "utf8"), raw);
+  assert.equal(migrated.schema, 2);
+  assert.equal((await call(migrated)).status, 200);
+  assert.equal(
+    await readFile(join(dir, "prompt-queue", "presets.v1.backup.json"), "utf8"),
+    raw,
+  );
+  assert.equal((await (await call()).json()).list.at(-1).name, "My legacy");
   await writeFile(file, "invalid");
   assert.equal((await call()).status, 500);
   assert.equal(await readFile(file, "utf8"), "invalid");

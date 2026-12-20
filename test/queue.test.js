@@ -1,3 +1,4 @@
+import { initial, resolvePreset } from "../src/library.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as tick } from "node:timers/promises";
@@ -171,5 +172,25 @@ test("a busy session is never interrupted", async () => {
   f.session.value.running = true;
   await f.queue.start("s", defaults[0]);
   assert.equal(f.requests.length, 0);
+  f.verify();
+});
+test("a live deep audit keeps all 15 messages when a shared source changes", async () => {
+  const doc = initial();
+  const library = new Map(doc.library.map((x) => [x.id, x]));
+  const plan = () => resolvePreset(doc.list[3], library);
+  const f = fixture();
+  const before = expand(plan());
+  const run = f.queue.start("s", plan());
+  for (const text of before) {
+    await tick();
+    library.get("review-0").text = "next run only";
+    assert.equal(f.requests.at(-1).part.text, text);
+    f.begin();
+    f.requests.at(-1).resolve({ ok: true });
+    f.end();
+  }
+  await run;
+  assert.equal(f.requests.length, 15);
+  assert.deepEqual(expand(plan()).slice(0, 5), Array(5).fill("next run only"));
   f.verify();
 });
