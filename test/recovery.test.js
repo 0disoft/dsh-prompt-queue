@@ -1418,3 +1418,59 @@ for (const mode of ["ended", "running", "stop", "dispose"])
     );
     handle.release();
   });
+
+for (const phase of ["before", "after"])
+  test(
+    "secondary summary write failure preserves DSH error and recovery: " +
+      phase,
+    async (t) => {
+      const db = setup(t),
+        h = host();
+      db.history("enable");
+      let summaries = 0,
+        prompts = 0;
+      const store = db.store((msg) => {
+        if (msg.action === "failed" && phase === "after") {
+          summaries++;
+          throw Error("summary response lost");
+        }
+      });
+      const q = createQueue(h.sessions, {
+        ...store,
+        async acquire(...args) {
+          const handle = await store.acquire(...args);
+          if (phase === "before")
+            return {
+              ...handle,
+              failed: async () => {
+                summaries++;
+                throw Error("summary offline");
+              },
+            };
+          return handle;
+        },
+      });
+      h.session.prompt = async () => {
+        prompts++;
+        throw Error("DSH unavailable");
+      };
+      const result = await q.start("s", preset);
+      assert.equal(prompts, 1);
+      assert.equal(summaries, 1);
+      assert.equal(result.completed, 0);
+      assert.match(
+        result.status,
+        /DSH unavailable.*실패 요약 저장 확인 불가.*PQ를 다시 열어/,
+      );
+      assert.match(
+        result.status,
+        phase === "before" ? /summary offline/ : /summary response lost/,
+      );
+      assert.equal(db.history().items.length, phase === "before" ? 0 : 1);
+      const record = await q.inspect("s");
+      assert.equal(record.result, "unknown");
+      assert.equal(record.state.pending.length, 1);
+      const handle = await store.acquire("s", record, "recover", record.state);
+      handle.release();
+    },
+  );

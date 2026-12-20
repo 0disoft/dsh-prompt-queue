@@ -769,6 +769,7 @@ export function createQueue(sessions, store) {
     } finally {
       run.change = run.hold = run.resume = run.cancel = undefined;
       const cleanup = cleanupReport();
+      let summaryWarning = "";
       for (const unsubscribe of subscriptions)
         cleanup.attempt("구독 해제", unsubscribe);
       const sessionRef = ref;
@@ -787,7 +788,17 @@ export function createQueue(sessions, store) {
                     ? "stop"
                     : undefined,
               );
-            else await handle.failed?.();
+            else if (handle.failed) {
+              // The optional summary has its own request after the last checkpoint.
+              // An uncertain acknowledgement must not replace the original error.
+              try {
+                await handle.failed();
+              } catch (error) {
+                summaryWarning =
+                  " · 실패 요약 저장 확인 불가 · " +
+                  asError(error, "응답 없음").message;
+              }
+            }
           }
         } catch (e) {
           failure = asError(e, "실행 기록 저장 요청 실패");
@@ -800,7 +811,7 @@ export function createQueue(sessions, store) {
       let { status } = state;
       if (failure) status = "저장 실패 · " + failure.message;
       else if (handle && !discard)
-        status += " · PQ를 다시 열어 기록을 확인하세요.";
+        status += summaryWarning + " · PQ를 다시 열어 기록을 확인하세요.";
 
       // Do not retain prompt bodies or session bindings in finished runs.
       run.snapshot = {
