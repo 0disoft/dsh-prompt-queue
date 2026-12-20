@@ -4,7 +4,9 @@
 
 Envoyez des consignes en série dans une même session web de DeepSeek Harness 0.3.0-rc.4. Chaque message attend la fin du tour précédent. Utilisez une session normale au repos. Le mode TUI et les sous-agents ne sont pas pris en charge.
 
-## v0.18 · Prompt Queue
+## v0.19 · Prompt Queue
+
+**Partager la structure seule** exporte la sélection. **Partager toutes les structures** inclut toutes les listes et combinaisons. Ordre, répétitions, activation, liens et points de validation restent visibles. Noms, textes, identifiants d’origine, substitution de variables et arrêt anticipé sont exclus. L’import attribue des noms numérotés. Renseignez chaque source une fois et chaque ligne indépendante, même inactive. Vérifiez, ajoutez et enregistrez.
 
 L’exécution rapide réutilise les résultats lors de la navigation avec les flèches. Pour les longues listes, l’éditeur réutilise la taille en octets des textes inchangés et recalcule le plan si une source liée ou une validation change.
 
@@ -27,7 +29,7 @@ Dans **Settings → Prompt Queue**, choisissez une liste et modifiez une étape 
 
 - Une source partagée modifie toutes les lignes liées. Détachez une copie pour la modifier séparément. Activez les variables `{{step}}` et `{{repeat_index}}` pour insérer les numéros de ligne initiale et de répétition, à partir de 1.
 - Un point de contrôle attend votre validation. Pour 3 à 5 répétitions, l’arrêt anticipé ignore les suivantes après deux réponses consécutives sans anomalie signalée. Vérifiez les conclusions du modèle.
-- **Enregistrer** écrit les listes en clair dans le profil DSH. Évitez les secrets. Changer de langue préserve les textes enregistrés. Ouvrez **Importer et exporter en JSON → Ajouter les listes par défaut**, vérifiez les copies, ajoutez-les et enregistrez. Les exports incluent les sources et les chemins.
+- **Enregistrer** écrit les listes en clair dans le profil DSH. Évitez les secrets. Changer de langue préserve les textes enregistrés. Ouvrez **Importer et exporter en JSON → Ajouter les listes par défaut**, vérifiez les copies, ajoutez-les et enregistrez. Les exports v1 classiques incluent les sources et les chemins.
 - Limites de 100 tours, 2 MiB pour les listes et 8 MiB par exécution. Après actualisation, ouvrez PQ et vérifiez la dernière demande avant la reprise. Les demandes incertaines ne sont pas renvoyées. Les résumés facultatifs conservent jusqu’à 20 exécutions sans consignes ni réponses.
 
 ## Installation
@@ -38,5 +40,5 @@ Utilisez Node.js 22.13+ et npm. Redémarrez le profil web après installation. L
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.18.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.19.0.tgz
 ```

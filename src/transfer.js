@@ -3,6 +3,12 @@ import { profileLimit as limit, serializeProfile } from "./profile.js";
 import { compilePlan } from "./presets.js";
 import { identify, validate, resolvePreset } from "./library.js";
 
+import {
+  structureFormat,
+  structure,
+  readStructure,
+  fillStructure,
+} from "./structure.js";
 export { limit };
 const format = "dsh-prompt-queue";
 const bytes = (text) => new TextEncoder().encode(text).length;
@@ -81,7 +87,7 @@ function checkPlans(doc, session) {
 }
 
 // Copy only portable fields. IDs are local to the file, never session or run IDs.
-export function encode(doc, selected, session) {
+function scope(doc, selected) {
   const all = [...doc.list, ...doc.combos];
   if (selected !== undefined && !all.some((p) => p.id === selected))
     throw Error(t("목록이 없습니다."));
@@ -96,6 +102,33 @@ export function encode(doc, selected, session) {
   const sources = doc.library.filter(
     (x) => selected === undefined || refs.has(x.id),
   );
+  return { list, combos, sources };
+}
+
+export function exportCounts(doc, selected) {
+  const { list, combos, sources } = scope(doc, selected);
+  return {
+    lists: list.length,
+    combos: combos.length,
+    bodies:
+      sources.length +
+      list.reduce(
+        (n, p) => n + p.rows.filter((r) => r.ref === undefined).length,
+        0,
+      ),
+  };
+}
+
+export function encodeStructure(doc, selected) {
+  const slice = scope(doc, selected);
+  const text = JSON.stringify(structure(slice));
+  checkSize(text);
+  readStructure(JSON.parse(text));
+  return text;
+}
+
+export function encode(doc, selected, session) {
+  const { list, combos, sources } = scope(doc, selected);
   const ids = new Map(list.map((p, i) => [p.id, "p" + i]));
   const links = new Map(sources.map((x, i) => [x.id, "s" + i]));
   const gates = (p) =>
@@ -151,7 +184,18 @@ export function prepareImport(doc, text, session) {
   } catch {
     throw Error(t("JSON 문법을 확인하세요."));
   }
-  const incoming = shape(input);
+  if (input?.format === structureFormat)
+    return { structure: readStructure(input) };
+  return stage(doc, shape(input), session);
+}
+
+export function completeStructure(doc, structure, values, session) {
+  const filled = fillStructure(structure, values);
+  validate(filled);
+  return stage(doc, filled, session);
+}
+
+function stage(doc, incoming, session) {
   const names = new Set([...doc.list, ...doc.combos].map((x) => x.name));
   const conflicts = [];
   function rename(name) {

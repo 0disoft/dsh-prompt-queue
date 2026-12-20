@@ -1,8 +1,15 @@
 import { t } from "./i18n.js";
-import { useState, useRef } from "react";
+import { useId, useState, useRef } from "react";
 import { move, resolvePreset } from "./library.js";
 import { compilePlan } from "./presets.js";
-import { encode, prepareImport, limit } from "./transfer.js";
+import {
+  encode,
+  encodeStructure,
+  exportCounts,
+  completeStructure,
+  prepareImport,
+  limit,
+} from "./transfer.js";
 import { starterLists } from "./starter.js";
 
 export function Parts({ parts, partIds, list, change, count }) {
@@ -86,15 +93,24 @@ export function Parts({ parts, partIds, list, change, count }) {
 
 export function Transfer({ sessionId, doc, id, stage, say }) {
   const input = useRef(null);
-  function download(selected) {
+  const [open, setOpen] = useState(false);
+  function counts(selected) {
+    const { lists, combos, bodies } = exportCounts(doc, selected);
+    return t("목록 {} · 조합 {} · 본문 {}개 포함", lists, combos, bodies);
+  }
+  function download(selected, onlyStructure = false) {
     try {
-      const json = encode(doc, selected, sessionId);
+      const json = onlyStructure
+        ? encodeStructure(doc, selected)
+        : encode(doc, selected, sessionId);
       const file = new Blob([json], { type: "application/json" });
       const anchor = document.createElement("a");
       anchor.href = URL.createObjectURL(file);
-      anchor.download = selected
-        ? "prompt-queue-selection.json"
-        : "prompt-queue-backup.json";
+      anchor.download = onlyStructure
+        ? "prompt-queue-structure.json"
+        : selected
+          ? "prompt-queue-selection.json"
+          : "prompt-queue-backup.json";
       anchor.click();
       setTimeout(() => URL.revokeObjectURL(anchor.href), 30000);
     } catch (e) {
@@ -102,8 +118,24 @@ export function Transfer({ sessionId, doc, id, stage, say }) {
     }
   }
   return (
-    <details>
+    <details
+      className="pq-transfer"
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
       <summary>{t("JSON 가져오기 · 내보내기")}</summary>
+      <p>
+        {t(
+          "이름과 본문은 제외됩니다. 순서, 반복 횟수, 사용 여부, 연결과 검토 위치는 공개됩니다.",
+        )}
+      </p>
+      <div>
+        <button className="pq-link" onClick={() => download(id, true)}>
+          {t("구조만 공유")}
+        </button>
+        <button onClick={() => download(undefined, true)}>
+          {t("전체 구조 공유")}
+        </button>
+      </div>
       <p>
         {t(
           "선택한 목록의 연결 원문도 포함합니다. 본문 속 개인정보·경로는 자동으로 제거되지 않습니다.",
@@ -111,7 +143,11 @@ export function Transfer({ sessionId, doc, id, stage, say }) {
       </p>
       <div>
         <button onClick={() => download(id)}>{t("선택 내보내기")}</button>
+        {open && <small>{counts(id)}</small>}
         <button onClick={() => download()}>{t("전체 내보내기")}</button>
+        {open && <small>{counts()}</small>}
+      </div>
+      <div>
         <button onClick={() => input.current.click()}>
           {t("JSON 가져오기")}
         </button>
@@ -152,7 +188,7 @@ export function Transfer({ sessionId, doc, id, stage, say }) {
   );
 }
 
-export function ImportReview({ sessionId, incoming, accept, cancel }) {
+export function ImportReview({ sessionId, incoming, accept, cancel, back }) {
   const { list, combos, library, conflicts } = incoming;
   const [selected, select] = useState(null);
   const sources = new Map(library.map((x) => [x.id, x]));
@@ -216,8 +252,98 @@ export function ImportReview({ sessionId, incoming, accept, cancel }) {
       <footer>
         <div>
           <button onClick={cancel}>{t("가져오기 취소")}</button>
+          {back && <button onClick={back}>{t("편집")}</button>}
           <button className="start" onClick={() => accept(entries[0].id)}>
             {t("목록에 추가")}
+          </button>
+        </div>
+      </footer>
+    </>
+  );
+}
+
+export function StructureForm({ doc, structure, sessionId, accept, cancel }) {
+  const prefix = useId();
+  const { labels, uses } = structure;
+  const [ready, stage] = useState(null);
+  const [values, setValues] = useState(() => labels.map(() => ""));
+  const [page, setPage] = useState(0);
+  const [error, fail] = useState("");
+  if (ready)
+    return (
+      <ImportReview
+        sessionId={sessionId}
+        incoming={ready}
+        accept={(id) => accept(id, ready)}
+        cancel={cancel}
+        back={() => stage(null)}
+      />
+    );
+  const size = 6;
+  const first = page * size;
+  const missing = values.findIndex((v) => !v.trim());
+  function preview() {
+    try {
+      stage(completeStructure(doc, structure, values, sessionId));
+    } catch (e) {
+      fail(e.message);
+    }
+  }
+  return (
+    <>
+      <main className="pq-fill" key={page}>
+        <strong>{t("구조 가져오기")}</strong>
+        <p>
+          {t("모든 본문을 입력하세요.")} {values.filter((v) => v.trim()).length}{" "}
+          / {labels.length}
+        </p>
+        {labels.slice(first, first + size).map((label, i) => {
+          const index = first + i;
+          return (
+            <label key={index}>
+              {label}
+              {uses[index] && (
+                <small id={prefix + index}>{uses[index].join(" / ")}</small>
+              )}
+              <textarea
+                aria-label={label}
+                aria-describedby={uses[index] ? prefix + index : undefined}
+                rows={2}
+                value={values[index]}
+                onChange={(e) => {
+                  setValues(values.with(index, e.target.value));
+                  fail("");
+                }}
+              />
+            </label>
+          );
+        })}
+        {labels.length > size && (
+          <div>
+            <button disabled={!page} onClick={() => setPage(page - 1)}>
+              {t("이전")}
+            </button>
+            {page + 1} / {Math.ceil(labels.length / size)}
+            <button
+              disabled={first + size >= labels.length}
+              onClick={() => setPage(page + 1)}
+            >
+              {t("다음")}
+            </button>
+          </div>
+        )}
+        {error && <p role="alert">{error}</p>}
+      </main>
+      <footer>
+        <div>
+          <button onClick={cancel}>{t("가져오기 취소")}</button>
+          {missing !== -1 && Math.floor(missing / size) !== page && (
+            <button onClick={() => setPage(Math.floor(missing / size))}>
+              {t("빈칸으로 이동")}
+            </button>
+          )}
+          <button className="start" disabled={missing !== -1} onClick={preview}>
+            {t("미리보기")}
           </button>
         </div>
       </footer>

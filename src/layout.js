@@ -128,6 +128,11 @@ export const layout = `
 .pq-window .pq-caption em:has(bdi){display:block;white-space:nowrap;text-overflow:ellipsis}
 .pq-window .pq-caption bdi{display:flex;justify-content:flex-end;overflow:hidden}
 .pq-window .pq-actions{flex-wrap:wrap}
+.pq-window .pq-transfer>div{align-items:stretch;flex-direction:column;gap:5px;margin-block:9px}
+.pq-window .pq-transfer button{overflow-wrap:anywhere;height:auto;white-space:normal}
+.pq-window .pq-transfer small{margin-bottom:6px}
+.pq-window .pq-fill label{display:block;overflow-wrap:anywhere;margin-block:10px}
+.pq-window .pq-fill textarea{display:block;width:100%;margin-top:4px;resize:vertical}
 .pq-window .pq-impact{margin:12px 0;padding:10px 14px;border:1px solid var(--pq-line);border-radius:10px;font-size:13px;overflow-wrap:anywhere}
 .pq-window .pq-impact summary{color:var(--pq-blue);font-weight:500}
 .pq-window .pq-impact>small{margin:6px 0}

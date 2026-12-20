@@ -1,4 +1,62 @@
 export const messages = {
+  "구조 파일의 연결과 형식을 확인하세요.": {
+    en: "Check the structure file format and references.",
+    "zh-Hans": "请检查结构文件格式和引用。",
+    es: "Revisa el formato y las referencias del archivo de estructura.",
+    fr: "Vérifiez le format du fichier de structure et ses références.",
+    hi: "संरचना फ़ाइल का प्रारूप और संदर्भ जाँचें।",
+  },
+  "구조만 공유": {
+    en: "Share structure only",
+    "zh-Hans": "仅分享结构",
+    es: "Compartir solo la estructura",
+    fr: "Partager la structure seule",
+    hi: "केवल संरचना साझा करें",
+  },
+  "전체 구조 공유": {
+    en: "Share all structures",
+    "zh-Hans": "分享全部结构",
+    es: "Compartir todas las estructuras",
+    fr: "Partager toutes les structures",
+    hi: "सभी संरचनाएँ साझा करें",
+  },
+  "이름과 본문은 제외됩니다. 순서, 반복 횟수, 사용 여부, 연결과 검토 위치는 공개됩니다.":
+    {
+      en: "Names and text are omitted. Order, repeats, enabled status, links and review positions are visible.",
+      "zh-Hans":
+        "不含名称和正文。顺序、重复次数、启用状态、关联和审核位置可见。",
+      es: "Se omiten nombres y textos. Se ven el orden, las repeticiones, el estado activo, los vínculos y las revisiones.",
+      fr: "Noms et textes exclus. L’ordre, les répétitions, l’activation, les liens et les points de validation restent visibles.",
+      hi: "नाम और पाठ शामिल नहीं हैं। क्रम, दोहराव, सक्रिय स्थिति, लिंक और समीक्षा स्थान दिखाई देते हैं।",
+    },
+  "목록 {} · 조합 {} · 본문 {}개 포함": {
+    en: "Lists {} · Combinations {} · Includes {} texts",
+    "zh-Hans": "列表 {} · 组合 {} · 含 {} 条正文",
+    es: "Listas {} · Combinaciones {} · Incluye {} textos",
+    fr: "Listes {} · Combinaisons {} · {} textes inclus",
+    hi: "सूचियाँ {} · संयोजन {} · {} पाठ शामिल",
+  },
+  "구조 가져오기": {
+    en: "Import structure",
+    "zh-Hans": "导入结构",
+    es: "Importar estructura",
+    fr: "Importer la structure",
+    hi: "संरचना आयात करें",
+  },
+  "모든 본문을 입력하세요.": {
+    en: "Fill in all prompt texts.",
+    "zh-Hans": "请填写所有提示词正文。",
+    es: "Completa todos los textos.",
+    fr: "Remplissez tous les textes.",
+    hi: "सभी प्रॉम्प्ट का पाठ भरें।",
+  },
+  "빈칸으로 이동": {
+    en: "Go to first blank",
+    "zh-Hans": "跳至首个空白项",
+    es: "Ir al primer campo vacío",
+    fr: "Premier champ vide",
+    hi: "पहले खाली स्थान पर जाएँ",
+  },
   "본문 영향 · 활성 연결": {
     en: "Impact · active links",
     "zh-Hans": "正文影响 · 有效关联",

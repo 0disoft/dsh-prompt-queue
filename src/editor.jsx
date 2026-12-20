@@ -7,7 +7,7 @@ import { Gates } from "./gates.jsx";
 import { summary } from "./progress.js";
 import { Conflicts } from "./conflicts.jsx";
 import { compare } from "./merge.js";
-import { Parts, Transfer, ImportReview } from "./workflows.jsx";
+import { Parts, Transfer, ImportReview, StructureForm } from "./workflows.jsx";
 import { useState, useRef, useMemo } from "react";
 import { move, removeSource, validate } from "./library.js";
 import { beginEdits, editDocument, navigate, travel } from "./edits.js";
@@ -354,17 +354,28 @@ export function Editor({
         submit={(next) => persist(next, diff.latest)}
       />
     );
+  function acceptImport(next, result = incoming) {
+    update(result.merged, { id: next, rowId: null, sourceId: null });
+    setIncoming(null);
+    say(t("목록을 추가했습니다. 저장하면 프로필에 반영됩니다."));
+  }
+  if (incoming?.structure)
+    return (
+      <StructureForm
+        doc={doc}
+        structure={incoming.structure}
+        sessionId={sessionId}
+        accept={acceptImport}
+        cancel={() => setIncoming(null)}
+      />
+    );
   if (incoming)
     return (
       <ImportReview
         sessionId={sessionId}
         incoming={incoming}
         cancel={() => setIncoming(null)}
-        accept={(next) => {
-          update(incoming.merged, { id: next, rowId: null, sourceId: null });
-          setIncoming(null);
-          say(t("목록을 추가했습니다. 저장하면 프로필에 반영됩니다."));
-        }}
+        accept={acceptImport}
       />
     );
 

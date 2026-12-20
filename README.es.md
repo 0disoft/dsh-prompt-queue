@@ -4,7 +4,9 @@
 
 Envía instrucciones en orden en una sesión web de DeepSeek Harness 0.3.0-rc.4. Cada mensaje espera a que termine el turno anterior. Usa una sesión normal sin actividad. No admite TUI ni subagentes.
 
-## v0.18 · Prompt Queue
+## v0.19 · Prompt Queue
+
+**Compartir solo la estructura** exporta la selección. **Compartir todas las estructuras** exporta todas las listas y combinaciones. Se ven el orden, las repeticiones, el estado activo, los vínculos y las revisiones. Se excluyen nombres, textos, ID originales, sustitución de variables y cierre anticipado. Al importar se asignan nombres numerados. Completa cada fuente una vez y cada fila independiente, incluso las inactivas. Revisa, añade y guarda.
 
 La ejecución rápida reutiliza los resultados al navegar con las flechas. Al editar listas largas se reutiliza el tamaño en bytes del texto sin cambios y se recalcula el plan si cambian las fuentes vinculadas o los puntos de revisión.
 
@@ -27,7 +29,7 @@ En **Settings → Prompt Queue**, elige una lista y edita un paso y sus repetici
 
 - Editar una fuente compartida afecta a todas las filas vinculadas. Separa una copia para editarla por su cuenta. Activa las variables `{{step}}` y `{{repeat_index}}` para usar los números de fila original y repetición, desde 1.
 - Un punto de revisión pausa la cola hasta tu aprobación. Con 3–5 repeticiones, la parada anticipada omite las restantes tras dos respuestas consecutivas sin hallazgos. Verifica los resultados del modelo.
-- **Guardar** escribe las listas en texto plano en el perfil DSH. Evita secretos. Cambiar el idioma conserva los textos guardados. En **Importar y exportar JSON → Añadir listas predeterminadas**, revisa las copias, añádelas y guarda. Las exportaciones incluyen fuentes y rutas.
+- **Guardar** escribe las listas en texto plano en el perfil DSH. Evita secretos. Cambiar el idioma conserva los textos guardados. En **Importar y exportar JSON → Añadir listas predeterminadas**, revisa las copias, añádelas y guarda. Las exportaciones estándar v1 incluyen fuentes y rutas.
 - Límites de 100 turnos, 2 MiB para listas y 8 MiB por ejecución. Al recargar, abre PQ y comprueba la última solicitud antes de recuperar. No se reenvían solicitudes dudosas. Los resúmenes opcionales conservan hasta 20 ejecuciones sin instrucciones ni respuestas.
 
 ## Instalación
@@ -38,5 +40,5 @@ Usa Node.js 22.13+ y npm. Reinicia el perfil web después de instalar. Desinstal
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.18.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.19.0.tgz
 ```

@@ -332,6 +332,51 @@ try {
   assert.match(await steps.nth(10).inputValue(), /안내문에 어울리는 짧은 제목/);
   await click("편집");
   await click("JSON 가져오기 · 내보내기");
+  await page
+    .getByText("목록 2 · 조합 1 · 본문 12개 포함", { exact: true })
+    .waitFor();
+  const layoutDownload = page.waitForEvent("download");
+  await click("구조만 공유");
+  const structureFile = await layoutDownload;
+  assert.equal(
+    structureFile.suggestedFilename(),
+    "prompt-queue-structure.json",
+  );
+  const path = await structureFile.path();
+  const raw = readFileSync(path, "utf8");
+  assert.doesNotMatch(raw, /공원|keep this draft|초안 뒤|minor|review-|본문/);
+  await page.getByLabel("JSON 파일").setInputFiles(path);
+  const fillForm = page.locator(".pq-fill");
+  const previewStructure = page.getByRole("button", {
+    name: "미리보기",
+    exact: true,
+  });
+  await fillForm.waitFor();
+  assert.ok(await previewStructure.isDisabled());
+  for (let i = 1; i <= 12; i++) {
+    if (i === 7) await fillForm.getByText("다음", { exact: true }).click();
+    await fillForm
+      .getByLabel("공유 원문 " + i, { exact: true })
+      .fill("Walk " + i);
+  }
+  await previewStructure.click();
+  await click("편집");
+  assert.equal(
+    await fillForm.getByLabel("공유 원문 12", { exact: true }).inputValue(),
+    "Walk 12",
+  );
+  await previewStructure.click();
+  await click("조합 1");
+  assert.equal(await page.locator(".pq-window li").count(), 21);
+  assert.equal(
+    await page.locator(".pq-window li").first().textContent(),
+    "Walk 1",
+  );
+  await click("목록에 추가");
+  await page.getByText("조합 1 · 21", { exact: true }).waitFor();
+  await undo.click();
+  assert.equal(await page.getByText("조합 1 · 21", { exact: true }).count(), 0);
+  await click("JSON 가져오기 · 내보내기");
   const download = page.waitForEvent("download");
   await click("선택 내보내기");
   const file = await (await download).path();
