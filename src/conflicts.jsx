@@ -1,3 +1,4 @@
+import { describeGates } from "./review-targets.js";
 import { useState } from "react";
 import { merge, copyDraft } from "./merge.js";
 const labels = { library: "원문", list: "목록", combos: "조합" };
@@ -5,16 +6,17 @@ const labels = { library: "원문", list: "목록", combos: "조합" };
 function describe(value, doc) {
   if (!value) return "없음 또는 삭제됨";
   if (value.text !== undefined) return value.title + "\n" + value.text;
+  const heading = value.name + "\n" + describeGates(value, doc.list);
   if (value.parts)
     return (
-      value.name +
+      heading +
       "\n" +
       value.parts
         .map((id) => doc.list.find((p) => p.id === id)?.name ?? id)
         .join(" → ")
     );
   return (
-    value.name +
+    heading +
     "\n" +
     value.rows
       .map((row, i) => {

@@ -1,3 +1,4 @@
+import { describeGates } from "../src/review-targets.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { initial, removeSource } from "../src/library.js";
@@ -70,4 +71,31 @@ test("a second concurrent update is compared against the version that was previe
   assert.equal(merged.revision, "newer");
   assert.equal(merged.list[0].name, "mine");
   assert.equal(merged.list[1].name, "newest");
+});
+
+test("conflict descriptions distinguish gates by row, iteration and repeated occurrence", () => {
+  const [base, draft, latest] = versions();
+  const list = draft.list[3];
+  assert.equal(describeGates(list, draft.list), "검토 지점 없음");
+  list.gates = [{ name: "확인", rowId: list.rows[0].rowId, iteration: 1 }];
+  latest.list[3].gates = [{ name: "확인", rowId: list.rows[0].rowId }];
+  const diff = compare(base, draft, latest);
+  const conflict = diff.changes[0];
+  assert.equal(conflict.side, null);
+  assert.match(describeGates(conflict.mine, draft.list), /확인 · 1행 1회차/);
+  assert.match(describeGates(conflict.theirs, latest.list), /확인 · 1행 끝/);
+  const c = draft.combos[0];
+  c.parts = [list.id, list.id];
+  c.gates = [
+    { name: "first", partId: c.partIds[0], partEnd: true },
+    {
+      name: "second",
+      partId: c.partIds[1],
+      rowId: list.rows[1].rowId,
+      iteration: 2,
+    },
+  ];
+  const labels = describeGates(c, draft.list);
+  assert.match(labels, /first · 1번째 목록 표현 대안 모으기 \/ 목록 끝/);
+  assert.match(labels, /second · 2번째 목록 표현 대안 모으기 \/ 2행 2회차/);
 });
