@@ -26,5 +26,5 @@ Node.js 22.13+ और npm इस्तेमाल करें। इंस्�
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.13.1.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.13.2.tgz
 ```

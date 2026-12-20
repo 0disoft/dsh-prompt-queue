@@ -272,6 +272,15 @@ const styles = `
 .pq-window :is(input,textarea,progress){display:block;width:100%;box-sizing:border-box}
 .pq-window input[type=number]{display:inline;width:78px}
 .pq-window select{min-width:0;max-width:100%;flex:1;margin:6px 0}
+.pq-window select,.pq-window select option{color-scheme:inherit;background-color:Canvas;color:CanvasText}
+.pq-window select option:disabled{color:GrayText}
+@supports (appearance:base-select) and selector(::picker(select)){
+  .pq-window select,.pq-window select::picker(select){appearance:base-select}
+  .pq-window select::picker(select){color-scheme:inherit;background:Canvas;color:CanvasText;border:1px solid #8888;border-radius:10px;padding:4px;max-width:90vw;max-height:50vh;overflow:auto;box-shadow:0 6px 18px #0003}
+  .pq-window select option{padding:6px 10px;border-radius:6px;white-space:normal;overflow-wrap:anywhere}
+  .pq-window select option:enabled:is(:hover,:focus-visible){background:color-mix(in srgb,CanvasText 12%,Canvas)}
+  .pq-window select option:enabled:checked{background:Highlight;color:HighlightText}
+}
 .pq-window select.pq-language{flex:0 1 auto;max-width:14em}
 .pq-window input[type=checkbox]{display:inline;width:auto;accent-color:#275bd8}
 .pq-window textarea:read-only{background:color-mix(in srgb,currentColor 5%,transparent)}

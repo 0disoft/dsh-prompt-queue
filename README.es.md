@@ -26,5 +26,5 @@ Usa Node.js 22.13+ y npm. Reinicia el perfil web después de instalar. Desinstal
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.13.1.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.13.2.tgz
 ```

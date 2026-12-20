@@ -98,6 +98,43 @@ try {
   await page.locator('[title="Prompt Queue"]').first().click();
   const language = page.locator(".pq-language");
   await page.getByText("＋ New list", { exact: true }).waitFor();
+  async function checkDropdown(select) {
+    await select.click();
+    try {
+      const options = await select.evaluate((menu) => {
+        const styled = getComputedStyle(menu).appearance === "base-select";
+        if (styled && !menu.matches(":open"))
+          throw Error("Picker did not open");
+        return Array.from(menu.options, (item) => {
+          const { color, backgroundColor } = getComputedStyle(item);
+          return {
+            color,
+            backgroundColor,
+            text: item.textContent,
+            visible: !styled || item.getClientRects().length > 0,
+          };
+        });
+      });
+      assert.ok(options.length > 0);
+      for (const option of options) {
+        assert.ok(option.visible && option.text.trim(), option.text);
+        assert.match(option.backgroundColor, /^rgb\(/, option.text);
+        assert.notEqual(option.color, option.backgroundColor, option.text);
+      }
+      return options;
+    } finally {
+      await page.keyboard.press("Escape");
+    }
+  }
+  for (const colorScheme of ["dark", "light"]) {
+    await page.emulateMedia({ colorScheme });
+    const options = await checkDropdown(language);
+    assert.deepEqual(
+      options.slice(1).map((item) => item.text),
+      ["English", "简体中文", "Español", "Français", "हिन्दी", "한국어"],
+    );
+  }
+  await page.emulateMedia({ colorScheme: null });
   assert.equal(
     await page
       .locator(".pq-window main input[placeholder]:visible")
@@ -261,6 +298,7 @@ try {
   await page.getByText("공원 산책 안내와 대안 (2) · 21", { exact: true }).waitFor();
   await click("＋ 새 조합");
   await click("＋ 목록 연결");
+  await checkDropdown(page.getByLabel("1번째 목록", { exact: true }));
   await page.getByLabel("1번째 목록", { exact: true }).selectOption("major");
   await page.getByLabel("2번째 목록", { exact: true }).selectOption("deep");
   await page.getByText("21턴 실행", { exact: true }).waitFor();
@@ -295,6 +333,7 @@ try {
   await page.locator(".pq-window input[type=number]").fill("5");
   await click("＋ 검토 지점");
   const target = page.getByLabel("1번 검토 대상", { exact: true });
+  await checkDropdown(target);
   const repeat = page.locator(".pq-window input[type=number]");
   await target.selectOption({ index: 0 });
   await repeat.fill("1");
