@@ -1165,3 +1165,56 @@ test("a manual turn before the receipt does not label a valid model result inval
   await run;
   assert.equal(db.history().items[0].steps[0].kind, "found");
 });
+
+for (const reason of [undefined, null, false, 0, ""])
+  test(
+    "rejected prompt is not a completed turn: " + String(reason),
+    async (t) => {
+      const db = setup(t),
+        h = host();
+      db.history("enable");
+      const q = createQueue(h.sessions, db.store());
+      let calls = 0;
+      h.session.prompt = () => {
+        calls++;
+        return Promise.reject(reason);
+      };
+      const result = await q.start("s", preset);
+      assert.equal(calls, 1);
+      assert.equal(result.completed, 0);
+      assert.match(result.status, /메시지 전송 실패/);
+      assert.equal((await q.inspect("s")).result, "unknown");
+      assert.equal(db.history().items[0].unfinished, 2);
+    },
+  );
+test("synchronous null throw and failed clear without a reason stay failures", async (t) => {
+  const db = setup(t),
+    h = host();
+  h.session.prompt = () => {
+    throw null;
+  };
+  const q = createQueue(h.sessions, db.store());
+  const result = await q.start("s", preset);
+  assert.equal(result.completed, 0);
+  assert.match(result.status, /메시지 전송 실패/);
+  const normal = host("other");
+  const store = db.store();
+  const failing = createQueue(normal.sessions, {
+    ...store,
+    async acquire(...args) {
+      const handle = await store.acquire(...args);
+      return {
+        ...handle,
+        write: (action, ...rest) =>
+          action === "clear" ? Promise.reject() : handle.write(action, ...rest),
+      };
+    },
+  });
+  const done = failing.start("other", {
+    name: "one",
+    rows: [{ text: "step", repeat: 1 }],
+  });
+  await finishMock(normal);
+  assert.match((await done).status, /저장 실패/);
+  assert.ok((await store.read("other")).state);
+});

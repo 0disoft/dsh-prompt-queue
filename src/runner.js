@@ -1,3 +1,4 @@
+import { asError } from "./failures.js";
 import { initialState, transition, checkpoint } from "./state.js";
 import { measureRun } from "./wire.js";
 import { compilePlan } from "./presets.js";
@@ -232,13 +233,16 @@ async function send(
     let accepted = false,
       done = false;
     const cleanups = [];
-    function finish(error, none, verdict) {
-      if (done) return;
+    function settle() {
+      if (done) return false;
       done = true;
       own(null);
       for (const dispose of cleanups) dispose();
-      if (error) reject(error);
-      else resolve({ none, verdict });
+      return true;
+    }
+    /** @param {unknown} reason */
+    function fail(reason) {
+      if (settle()) reject(asError(reason, "메시지 전송 실패"));
     }
     function observe() {
       if (done || !id) return;
@@ -274,14 +278,14 @@ async function send(
         );
         if (completed && accepted && (idle || foreign)) {
           if (conditional && !foreign && !hasFinal)
-            finish(Error("DSH 최종 메시지 계약을 확인할 수 없습니다."));
-          else finish(null, !foreign && none, verdict);
+            fail(Error("DSH 최종 메시지 계약을 확인할 수 없습니다."));
+          else if (settle()) resolve({ none: !foreign && none, verdict });
         }
       } catch (error) {
-        finish(error);
+        fail(error);
       }
     }
-    const stop = () => finish(Error("남은 전송을 중단했습니다."));
+    const stop = () => fail(Error("남은 전송을 중단했습니다."));
     if (signal.aborted) return stop();
     signal.addEventListener("abort", stop);
     cleanups.push(() => signal.removeEventListener("abort", stop));
@@ -290,19 +294,19 @@ async function send(
       cleanups.push(() => {
         watch.current = null;
       });
-      retire = () => finish(Error("요청이 거부되었습니다."));
+      retire = () => fail(Error("요청이 거부되었습니다."));
       session
         .prompt([{ type: "text", text }], "queue", undefined, id)
         .then((result) => {
           if (done) return;
-          if (result?.ok !== true) return finish(Error("메시지 전송 실패"));
+          if (result?.ok !== true) return fail(Error("메시지 전송 실패"));
           accepted = true;
           report("턴 종료 대기");
           observe();
         })
-        .catch(finish);
+        .catch(fail);
     } catch (error) {
-      finish(error);
+      fail(error);
     }
   });
 }
@@ -494,7 +498,7 @@ export function createQueue(sessions, store) {
       const value = checkpoint(state);
       tail = tail.then(() => handle.write("save", value, verdict));
       tail.catch((e) => {
-        failure = e;
+        failure = asError(e, "실행 기록 저장 요청 실패");
         controller.abort();
       });
       return tail;
@@ -752,7 +756,7 @@ export function createQueue(sessions, store) {
           ? cancelSucceeded
             ? "현재 턴 취소 요청 · 남은 전송 중단"
             : "중단됨 · 현재 턴은 DSH에서 관리합니다."
-          : "중지 · " + e.message,
+          : "중지 · " + asError(e, "DSH 요청 실패").message,
       });
     } finally {
       run.change = run.hold = run.resume = run.cancel = undefined;
@@ -775,7 +779,7 @@ export function createQueue(sessions, store) {
             else await handle.failed?.();
           }
         } catch (e) {
-          failure = e;
+          failure = asError(e, "실행 기록 저장 요청 실패");
         } finally {
           handle.release();
         }
