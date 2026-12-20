@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { initial, validate } from "./library.js";
+import { initial, validate, withCombinations } from "./library.js";
 export function apply(ctx) {
   ctx.inject(["webServer", "profileContext"], (scope) => {
     const dir = join(scope.profileContext.dir, "prompt-queue");
@@ -14,8 +14,7 @@ export function apply(ctx) {
         const raw = await readFile(file);
         const doc = JSON.parse(raw.toString());
         if (doc.schema === undefined) return { doc: initial(doc), legacy: raw };
-        validate(doc);
-        return { doc };
+        return { doc: withCombinations(doc) };
       } catch (e) {
         if (e.code === "ENOENT") return { doc: initial() };
         throw e;
@@ -95,6 +94,7 @@ export function apply(ctx) {
                 revision,
                 library: data.library,
                 list: data.list,
+                combos: data.combos,
               });
               await mkdir(dir, { recursive: true });
               const temp = join(dir, revision + ".tmp");

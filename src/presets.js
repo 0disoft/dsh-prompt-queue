@@ -43,7 +43,7 @@ export function examplePresets({ names, openers, steps, tasks }) {
   ];
 }
 export const defaults = examplePresets(koreanExamples);
-export function expand({ name, rows }) {
+export function turnCount({ name, rows }) {
   if (
     typeof name !== "string" ||
     !name.trim() ||
@@ -51,13 +51,42 @@ export function expand({ name, rows }) {
     !rows.length
   )
     throw Error("이름과 프롬프트를 입력하세요.");
-  const items = [];
+  let total = 0;
   for (const { text, repeat } of rows) {
     if (typeof text !== "string" || !text.trim())
       throw Error("빈 프롬프트가 있습니다.");
-    if (!Number.isInteger(repeat) || repeat < 1 || items.length + repeat > 100)
+    if (!Number.isInteger(repeat) || repeat < 1 || total + repeat > 100)
       throw Error("반복 횟수는 양의 정수, 전체는 최대 100턴입니다.");
-    for (let i = 0; i < repeat; i++) items.push(text);
+    total += repeat;
+  }
+  return total;
+}
+
+export function checkRunSize(plan, sizes = new Map()) {
+  let size = 0;
+  for (const { text, repeat } of plan.rows) {
+    if (!sizes.has(text))
+      sizes.set(text, new TextEncoder().encode(JSON.stringify(text)).length);
+    size += sizes.get(text) * repeat;
+    if (size > 8 * 1024 * 1024)
+      throw Error("전개된 실행이 8 MiB 한도를 초과합니다.");
+  }
+}
+
+export function expand(plan) {
+  turnCount(plan);
+  checkRunSize(plan);
+  const items = [];
+  for (const { text, repeat, step } of plan.rows) {
+    for (let i = 1; i <= repeat; i++) {
+      items.push(
+        step === undefined
+          ? text
+          : text.replace(/\{\{(step|repeat_index)\}\}/g, (_, key) =>
+              String(key === "step" ? step : i),
+            ),
+      );
+    }
   }
   return items;
 }

@@ -1,4 +1,4 @@
-import { defaults, expand } from "./presets.js";
+import { defaults, turnCount } from "./presets.js";
 
 function required(value) {
   if (typeof value !== "string" || !value.trim())
@@ -25,7 +25,7 @@ export function initial(legacy = { revision: "initial", list: [] }) {
     throw Error("Invalid legacy file");
   const sources = new Map();
   const list = [...defaults, ...legacy.list].map((p, i) => {
-    expand(p);
+    turnCount(p);
     const id = i < 4 ? ["minor", "major", "audit", "deep"][i] : "legacy-" + i;
     return {
       id,
@@ -52,15 +52,65 @@ export function initial(legacy = { revision: "initial", list: [] }) {
     library: [...sources.values()],
     list,
   };
-  validate(doc);
-  return doc;
+  return withCombinations(doc);
 }
 
-export function resolvePreset(preset, library) {
+// Missing means an older profile. An empty array means the user removed them.
+export function withCombinations(doc) {
+  if (doc.combos !== undefined) {
+    validate(doc);
+    return doc;
+  }
+  const combos = [];
+  const list = new Map(doc.list.map((p) => [p.id, p]));
+  const library = new Map(doc.library.map((x) => [x.id, x]));
+  for (const [base, label] of [
+    ["minor", "공원 산책 안내"],
+    ["major", "독서 모임 안내"],
+  ]) {
+    const combo = {
+      id: base + "-full",
+      name: label + "와 대안",
+      parts: [base, "deep"],
+    };
+    if (doc.list.some((p) => p.name === combo.name || p.id === combo.id))
+      continue;
+    if (!list.has(base) || !list.has("deep")) continue;
+    try {
+      turnCount(resolvePreset(combo, library, list));
+    } catch {
+      continue;
+    }
+    combos.push(combo);
+  }
+  const result = { ...doc, combos };
+  validate(result);
+  return result;
+}
+
+export function resolvePreset(preset, library, list) {
+  if ("parts" in preset) {
+    if (
+      "rows" in preset ||
+      !Array.isArray(preset.parts) ||
+      !preset.parts.length ||
+      preset.parts.length > 100
+    )
+      throw Error("조합에는 1~100개 목록이 필요합니다.");
+    const rows = [];
+    for (const id of preset.parts) {
+      const child = list?.get(id);
+      if (!child || "parts" in child)
+        throw Error("조합에는 일반 목록만 연결할 수 있습니다.");
+      rows.push(...resolvePreset(child, library).rows);
+      if (rows.length > 100) throw Error("최대 100턴까지 실행할 수 있습니다.");
+    }
+    return { name: preset.name, rows };
+  }
   if (!Array.isArray(preset.rows) || preset.rows.length > 100)
     throw Error("최대 100행까지 추가할 수 있습니다.");
   const rows = [];
-  for (const row of preset.rows) {
+  for (const [index, row] of preset.rows.entries()) {
     const { repeat, enabled = true } = row;
     if (
       typeof enabled !== "boolean" ||
@@ -72,7 +122,12 @@ export function resolvePreset(preset, library) {
     if ("text" in row === "ref" in row) throw Error("원문 연결을 확인하세요.");
     const text = "ref" in row ? library.get(row.ref)?.text : row.text;
     required(text);
-    if (enabled) rows.push({ text, repeat });
+    if (row.variables !== undefined && typeof row.variables !== "boolean")
+      throw Error("변수 설정을 확인하세요.");
+    if (enabled)
+      rows.push(
+        row.variables ? { text, repeat, step: index + 1 } : { text, repeat },
+      );
   }
   if (!rows.length) throw Error("한 행 이상 사용하세요.");
   return { name: preset.name, rows };
@@ -88,16 +143,24 @@ export function validate(doc) {
   )
     throw Error("지원하지 않는 저장 형식입니다.");
   unique(doc.library.map((x) => x.id));
-  unique(doc.list.map((x) => x.id));
-  unique(doc.list.map((x) => x.name));
+  if (
+    !Array.isArray(doc.combos) ||
+    doc.list.some((p) => "parts" in p) ||
+    doc.combos.some((p) => !("parts" in p))
+  )
+    throw Error("목록과 조합 형식을 확인하세요.");
+  const all = [...doc.list, ...doc.combos];
+  unique(all.map((x) => x.id));
+  unique(all.map((x) => x.name));
+  const list = new Map(doc.list.map((p) => [p.id, p]));
   for (const { title, text } of doc.library) {
     required(title);
     required(text);
   }
   const library = new Map(doc.library.map((x) => [x.id, x]));
-  for (const p of doc.list) {
+  for (const p of all) {
     try {
-      expand(resolvePreset(p, library));
+      turnCount(resolvePreset(p, library, list));
     } catch (e) {
       throw Error(p.name + " · " + e.message);
     }

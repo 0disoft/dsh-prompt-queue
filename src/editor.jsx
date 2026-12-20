@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { Parts, Transfer, ImportReview } from "./workflows.jsx";
+import { useState, useRef } from "react";
 import { move, removeSource, resolvePreset, validate } from "./library.js";
-import { expand } from "./presets.js";
+import { expand, turnCount } from "./presets.js";
 
 const blank = () => ({ text: "", repeat: 1 });
 const replace = (rows, i, row) => rows.map((old, j) => (j === i ? row : old));
@@ -17,7 +18,15 @@ function SourceOptions({ library, exclude }) {
 
 function SourceEditor({ doc, source, update, back }) {
   const [replacement, setReplacement] = useState("");
-  const used = doc.list.filter((p) => p.rows.some((r) => r.ref === source.id));
+  const direct = doc.list.filter((p) =>
+    p.rows.some((r) => r.ref === source.id),
+  );
+  const used = [
+    ...direct,
+    ...doc.combos.filter((p) =>
+      p.parts.some((id) => direct.some((d) => d.id === id)),
+    ),
+  ];
   function change(patch) {
     update({
       ...doc,
@@ -84,7 +93,11 @@ function Row({ row, i, rows, setRows, library, editSource, promote }) {
     setRows(replace(rows, i, { ...row, ...value }));
   }
   function link(ref) {
-    const props = { repeat: row.repeat, enabled: row.enabled ?? true };
+    const props = {
+      variables: row.variables,
+      repeat: row.repeat,
+      enabled: row.enabled ?? true,
+    };
     setRows(
       replace(
         rows,
@@ -103,6 +116,14 @@ function Row({ row, i, rows, setRows, library, editSource, promote }) {
             onChange={(e) => patch({ enabled: e.target.checked })}
           />{" "}
           {i + 1}번 사용
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={!!row.variables}
+            onChange={(e) => patch({ variables: e.target.checked })}
+          />{" "}
+          변수 사용
         </label>
         <label>
           반복{" "}
@@ -196,7 +217,27 @@ export function Editor({
   const [preview, show] = useState(null);
   const [message, say] = useState("");
 
-  const preset = doc.list.find((p) => p.id === id);
+  const [incoming, setIncoming] = useState(null);
+  const latest = useRef(doc);
+  latest.current = doc;
+  const all = [...doc.list, ...doc.combos];
+  const preset = all.find((p) => p.id === id);
+  const group = preset.parts ? "combos" : "list";
+  const listMap = new Map(doc.list.map((p) => [p.id, p]));
+  const users = doc.combos.filter((x) => x.parts.includes(id));
+  if (incoming)
+    return (
+      <ImportReview
+        incoming={incoming}
+        cancel={() => setIncoming(null)}
+        accept={(next) => {
+          update(incoming.merged);
+          select(next);
+          setIncoming(null);
+          say("목록을 추가했습니다. 저장하면 프로필에 반영됩니다.");
+        }}
+      />
+    );
   const library = new Map(doc.library.map((x) => [x.id, x]));
   function update(next) {
     dirty.current = true;
@@ -215,17 +256,23 @@ export function Editor({
   function change(patch) {
     update({
       ...doc,
-      list: doc.list.map((p) => (p === preset ? { ...p, ...patch } : p)),
+      [group]: doc[group].map((p) => (p === preset ? { ...p, ...patch } : p)),
     });
   }
-  function add(copy) {
+  function add(copy, combo = false) {
     const id = crypto.randomUUID();
-    let name = copy ? preset.name + " 사본" : "새 목록";
-    while (doc.list.some((p) => p.name === name)) name += " 사본";
-    update({
-      ...doc,
-      list: [...doc.list, { id, name, rows: copy ? preset.rows : [blank()] }],
-    });
+    const useParts = copy ? !!preset.parts : combo;
+    const field = useParts ? "combos" : "list";
+    let name = copy ? preset.name + " 사본" : combo ? "새 조합" : "새 목록";
+    while (all.some((p) => p.name === name)) name += " 사본";
+    const content = useParts
+      ? {
+          parts: copy
+            ? preset.parts
+            : [preset.rows ? preset.id : doc.list[0].id],
+        }
+      : { rows: copy ? preset.rows : [blank()] };
+    update({ ...doc, [field]: [...doc[field], { id, name, ...content }] });
     select(id);
   }
   function promote(i) {
@@ -261,14 +308,14 @@ export function Editor({
           name: preset.name,
           rows: preview.map((text) => ({ text, repeat: 1 })),
         }
-      : resolvePreset(preset, library);
+      : resolvePreset(preset, library, listMap);
     items = expand(plan);
   } catch (e) {
     error = e.message;
   }
   function count(p) {
     try {
-      return expand(resolvePreset(p, library)).length;
+      return turnCount(resolvePreset(p, library, listMap));
     } catch {
       return "—";
     }
@@ -318,7 +365,7 @@ export function Editor({
         ) : (
           <>
             <nav>
-              {doc.list.map((p) => (
+              {all.map((p) => (
                 <button
                   key={p.id}
                   aria-pressed={p === preset}
@@ -328,7 +375,18 @@ export function Editor({
                 </button>
               ))}
               <button onClick={() => add(false)}>＋ 새 목록</button>
+              <button onClick={() => add(false, true)}>＋ 새 조합</button>
             </nav>
+            <Transfer
+              doc={doc}
+              id={id}
+              say={say}
+              stage={(result, base) => {
+                if (latest.current !== base)
+                  return say("목록이 변경되었습니다. 파일을 다시 선택하세요.");
+                setIncoming(result);
+              }}
+            />
             <div>
               <select
                 aria-label="원문 라이브러리"
@@ -342,13 +400,15 @@ export function Editor({
               </select>
               <button onClick={() => add(true)}>목록 복제</button>
               <button
-                disabled={doc.list.length === 1}
+                disabled={
+                  !!users.length || (!preset.parts && doc.list.length === 1)
+                }
                 onClick={() => {
                   if (!confirm("이 목록을 삭제할까요? 공유 원문은 남습니다."))
                     return;
-                  const list = doc.list.filter((p) => p !== preset);
-                  update({ ...doc, list });
-                  select(list[0].id);
+                  const next = doc[group].filter((p) => p !== preset);
+                  update({ ...doc, [group]: next });
+                  select(next[0]?.id ?? doc.list[0].id);
                 }}
               >
                 목록 삭제
@@ -360,24 +420,46 @@ export function Editor({
               value={preset.name}
               onChange={(e) => change({ name: e.target.value })}
             />
-            {preset.rows.map((row, i) => (
-              <Row
-                key={i}
-                row={row}
-                i={i}
-                rows={preset.rows}
-                setRows={(rows) => change({ rows })}
-                library={library}
-                editSource={editSource}
-                promote={() => promote(i)}
+            {preset.parts ? (
+              <Parts
+                parts={preset.parts}
+                list={doc.list}
+                count={count}
+                change={change}
               />
-            ))}
-            <button
-              disabled={preset.rows.length >= 100}
-              onClick={() => change({ rows: [...preset.rows, blank()] })}
-            >
-              ＋ 프롬프트
-            </button>
+            ) : (
+              <>
+                {users.length > 0 && (
+                  <p>
+                    사용 중인 조합 · {users.map((x) => x.name).join(", ")} ·
+                    연결을 해제하면 삭제할 수 있습니다.
+                  </p>
+                )}
+                <small>
+                  {
+                    "변수 사용 시 {{step}}은 원래 목록의 행 번호, {{repeat_index}}는 행 안의 반복 번호입니다. 둘 다 1부터 시작합니다."
+                  }
+                </small>
+                {preset.rows.map((row, i) => (
+                  <Row
+                    key={i}
+                    row={row}
+                    i={i}
+                    rows={preset.rows}
+                    setRows={(rows) => change({ rows })}
+                    library={library}
+                    editSource={editSource}
+                    promote={() => promote(i)}
+                  />
+                ))}
+                <button
+                  disabled={preset.rows.length >= 100}
+                  onClick={() => change({ rows: [...preset.rows, blank()] })}
+                >
+                  ＋ 프롬프트
+                </button>
+              </>
+            )}
           </>
         )}
       </main>
@@ -399,7 +481,7 @@ export function Editor({
               ? "저장소를 열 수 없어 기본 목록만 불러왔습니다."
               : dirty.current
                 ? "저장하지 않은 변경이 있습니다. 저장하면 모든 목록에 반영됩니다."
-                : "현재 세션에서 순서대로 실행합니다. 새로고침하면 중단됩니다.")}
+                : "현재 세션에서 순서대로 실행합니다. 새로고침 후에는 PQ에서 복구하세요.")}
         </small>
         <div>
           {!preview && (

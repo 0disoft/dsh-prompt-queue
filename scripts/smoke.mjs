@@ -86,6 +86,27 @@ try {
 
   await page.locator('[title="Prompt Queue"]').first().click();
   const click = (t) => page.getByText(t, { exact: true }).first().click();
+  await click("공원 산책 안내와 대안 · 21");
+  await click("미리보기");
+  const steps = page.locator(".pq-window textarea");
+  assert.equal(await steps.count(), 21);
+  assert.equal(await steps.nth(5).inputValue(), "제목과 본문을 합친 최종 안내문만 보여 줘.");
+  assert.match(await steps.nth(10).inputValue(), /안내문에 어울리는 짧은 제목/);
+  await click("편집");
+  await click("JSON 가져오기 · 내보내기");
+  const download = page.waitForEvent("download");
+  await click("선택 내보내기");
+  const file = await (await download).path();
+  await page.getByLabel("JSON 파일").setInputFiles(file);
+  await click("공원 산책 안내와 대안 (2)");
+  assert.equal(await page.locator(".pq-window li").count(), 21);
+  await click("목록에 추가");
+  await page.getByText("공원 산책 안내와 대안 (2) · 21", { exact: true }).waitFor();
+  await click("＋ 새 조합");
+  await click("＋ 목록 연결");
+  await page.getByLabel("1번째 목록", { exact: true }).selectOption("major");
+  await page.getByLabel("2번째 목록", { exact: true }).selectOption("deep");
+  await page.getByText("21턴 실행", { exact: true }).waitFor();
   await click("표현 다듬기 · 6");
   await page
     .locator(".pq-window")
@@ -113,9 +134,18 @@ try {
   await page.locator(".pq-window input[type=number]").fill("2");
   await click("＋ 프롬프트");
   await page.locator(".pq-window textarea").last().fill("Reply OK again.");
+  await page.getByLabel("변수 사용", { exact: true }).first().check();
+  await page
+    .locator(".pq-window textarea")
+    .first()
+    .fill("Reply OK {{step}}.{{repeat_index}}");
   await click("저장");
   await page.getByText("DSH 프로필에 저장했습니다.").waitFor({ timeout: 5000 });
   await click("미리보기");
+  assert.equal(
+    await page.locator(".pq-window textarea").nth(1).inputValue(),
+    "Reply OK 1.2",
+  );
   await page.locator(".pq-window textarea").last().fill("Reply OK this time.");
   await page.getByLabel("1턴 후 검토").check();
   await click("3턴 실행");
@@ -176,6 +206,8 @@ try {
     .locator('[title="Prompt Queue"]')
     .first()
     .click({ timeout: 20000 });
+  await page.getByText("새 조합 · 21", { exact: true }).waitFor();
+  await page.getByText("공원 산책 안내와 대안 (2) · 21", { exact: true }).waitFor();
   await click("표현 대안 모으기 · 15");
   assert.equal(
     await page.locator(".pq-window textarea").first().inputValue(),
@@ -245,7 +277,7 @@ try {
     "PQ 1/3",
   );
   console.log(
-    "DSH web: verified review, insertion, ordering, edit, skip, resume, stop and current turn cancellation",
+    "DSH web: verified 21-turn preview, JSON transfer, composition, variables, recovery, review, insertion, ordering, edit, skip, resume, stop and current turn cancellation",
   );
 } finally {
   await browser?.close();

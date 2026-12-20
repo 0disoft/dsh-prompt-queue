@@ -359,3 +359,31 @@ test("a rejected cancel does not allow the next submission", async () => {
   await run;
   f.verify();
 });
+for (const index of [0, 1])
+  test(
+    "all 21 turns of full cycle " +
+      index +
+      " use separate requests in preview order",
+    async () => {
+      const doc = initial();
+      const combo = doc.combos[index];
+      const plan = resolvePreset(
+        combo,
+        new Map(doc.library.map((x) => [x.id, x])),
+        new Map(doc.list.map((p) => [p.id, p])),
+      );
+      const expected = expand(plan);
+      const f = fixture();
+      const run = f.queue.start("s", plan);
+      for (let i = 0; i < 21; i++) {
+        await tick();
+        assert.equal(f.requests.length, i + 1);
+        assert.equal(f.requests[i].part.text, expected[i]);
+        await completeTurn(f);
+      }
+      await run;
+      assert.equal(f.queue.get("s").completed, 21);
+      assert.equal(new Set(f.requests.map((r) => r.id)).size, 21);
+      f.verify();
+    },
+  );

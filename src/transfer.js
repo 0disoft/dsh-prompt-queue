@@ -1,0 +1,158 @@
+import { checkRunSize } from "./presets.js";
+import { validate, resolvePreset } from "./library.js";
+
+export const limit = 2 * 1024 * 1024;
+const format = "dsh-prompt-queue";
+const bytes = (text) => new TextEncoder().encode(text).length;
+function checkSize(text) {
+  if (bytes(text) > limit)
+    throw Error("JSON 또는 병합 후 목록이 2 MiB를 초과합니다.");
+}
+function fields(value, keys) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.keys(value).some((k) => !keys.includes(k))
+  )
+    throw Error("지원하지 않는 JSON 필드가 있습니다.");
+}
+function shape(data) {
+  fields(data, ["format", "version", "library", "list", "combos"]);
+  if (
+    data.format !== format ||
+    data.version !== 1 ||
+    ![data.library, data.list, data.combos].every(Array.isArray)
+  )
+    throw Error("Prompt Queue JSON v1 파일을 선택하세요.");
+  if (data.library.length > 2000 || data.list.length + data.combos.length > 500)
+    throw Error(
+      "파일당 원문 2,000개, 목록과 조합은 합계 500개까지 가능합니다.",
+    );
+  for (const x of data.library) fields(x, ["id", "title", "text"]);
+  for (const p of data.list) {
+    fields(p, ["id", "name", "rows"]);
+    if (!Array.isArray(p.rows)) throw Error("목록의 행을 확인하세요.");
+    for (const r of p.rows)
+      fields(r, ["ref", "text", "repeat", "enabled", "variables"]);
+  }
+  for (const p of data.combos) fields(p, ["id", "name", "parts"]);
+  const doc = {
+    schema: 2,
+    revision: "",
+    library: data.library,
+    list: data.list,
+    combos: data.combos,
+  };
+  validate(doc);
+  // Bound repeated references before rendering an import preview.
+  const sources = new Map(doc.library.map((x) => [x.id, x]));
+  const presets = new Map(doc.list.map((x) => [x.id, x]));
+  const sizes = new Map();
+  for (const p of [...doc.list, ...doc.combos]) {
+    checkRunSize(resolvePreset(p, sources, presets), sizes);
+  }
+  return doc;
+}
+
+// Copy only portable fields. IDs are local to the file, never session or run IDs.
+export function encode(doc, selected) {
+  const all = [...doc.list, ...doc.combos];
+  if (selected !== undefined && !all.some((p) => p.id === selected))
+    throw Error("목록이 없습니다.");
+  const combos = doc.combos.filter(
+    (p) => selected === undefined || p.id === selected,
+  );
+  const used = new Set(combos.flatMap((p) => p.parts));
+  const list = doc.list.filter(
+    (p) => selected === undefined || p.id === selected || used.has(p.id),
+  );
+  const refs = new Set(list.flatMap((p) => p.rows.map((r) => r.ref)));
+  const sources = doc.library.filter(
+    (x) => selected === undefined || refs.has(x.id),
+  );
+  const ids = new Map(list.map((p, i) => [p.id, "p" + i]));
+  const links = new Map(sources.map((x, i) => [x.id, "s" + i]));
+  const data = {
+    format,
+    version: 1,
+    library: sources.map(({ id, title, text }) => ({
+      id: links.get(id),
+      title,
+      text,
+    })),
+    list: list.map((p) => ({
+      id: ids.get(p.id),
+      name: p.name,
+      rows: p.rows.map(({ ref, text, repeat, enabled, variables }) => ({
+        ...(ref === undefined ? { text } : { ref: links.get(ref) }),
+        repeat,
+        enabled,
+        variables,
+      })),
+    })),
+    combos: combos.map((p, i) => ({
+      id: "c" + i,
+      name: p.name,
+      parts: p.parts.map((id) => ids.get(id)),
+    })),
+  };
+  const text = JSON.stringify(data);
+  checkSize(text);
+  shape(JSON.parse(text));
+  return text;
+}
+
+export function prepareImport(doc, text) {
+  checkSize(text);
+  let input;
+  try {
+    input = JSON.parse(text);
+  } catch {
+    throw Error("JSON 문법을 확인하세요.");
+  }
+  const incoming = shape(input);
+  const names = new Set([...doc.list, ...doc.combos].map((x) => x.name));
+  const conflicts = [];
+  function rename(name) {
+    let next = name,
+      n = 1;
+    while (names.has(next)) next = name + " (" + ++n + ")";
+    if (next !== name) conflicts.push({ name, next });
+    names.add(next);
+    return next;
+  }
+  const links = new Map(
+    incoming.library.map((x) => [x.id, crypto.randomUUID()]),
+  );
+  const ids = new Map(incoming.list.map((p) => [p.id, crypto.randomUUID()]));
+  const titles = new Set(doc.library.map((x) => x.title));
+  const library = incoming.library.map((x) => {
+    let title = x.title,
+      n = 1;
+    while (titles.has(title)) title = x.title + " (" + ++n + ")";
+    titles.add(title);
+    return { ...x, title, id: links.get(x.id) };
+  });
+  const list = incoming.list.map((p) => ({
+    id: ids.get(p.id),
+    name: rename(p.name),
+    rows: p.rows.map((row) =>
+      row.ref ? { ...row, ref: links.get(row.ref) } : row,
+    ),
+  }));
+  const combos = incoming.combos.map((p) => ({
+    id: crypto.randomUUID(),
+    name: rename(p.name),
+    parts: p.parts.map((id) => ids.get(id)),
+  }));
+  const merged = {
+    ...doc,
+    library: [...doc.library, ...library],
+    list: [...doc.list, ...list],
+    combos: [...doc.combos, ...combos],
+  };
+  checkSize(JSON.stringify(merged));
+  validate(merged);
+  return { merged, conflicts, library, list, combos };
+}
