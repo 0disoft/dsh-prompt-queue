@@ -205,9 +205,19 @@ async function send(
         submission.abandon();
         return false;
       }
-      check(session, inbox, id);
-      if (session.getSnapshot().running || lastSeq(eventSource) !== after)
-        throw Error("저장 중 세션이 변경되었습니다. 기록을 확인하세요.");
+      let foreign = false;
+      check(session, inbox, id, () => {
+        foreign = true;
+      });
+      if (
+        foreign ||
+        session.getSnapshot().running ||
+        lastSeq(eventSource) !== after
+      ) {
+        // No prompt RPC has been made. Return this reservation to the queue.
+        submission.abandon();
+        return false;
+      }
     }
   } catch (e) {
     submission?.abandon?.();
@@ -714,8 +724,10 @@ export function createQueue(sessions, store) {
         publish();
         const submitted = await sent;
         signal.throwIfAborted();
-        if (submitted === false) dispatch("return");
-        else dispatch("completed", { none: submitted.none });
+        if (submitted === false) {
+          dispatch("return");
+          if (!state.reason) dispatch("hold", { reason: "외부 입력 확인" });
+        } else dispatch("completed", { none: submitted.none });
         if (store) await persist(submitted?.verdict);
       }
       signal.throwIfAborted();

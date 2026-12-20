@@ -981,3 +981,104 @@ for (const action of ["edit", "insert"])
       await done;
     },
   );
+
+for (const kind of ["pending", "inbox", "running", "finished"]) {
+  test(
+    "manual " +
+      kind +
+      " during prepare preserves the unsent step and requires resume",
+    async (t) => {
+      const db = setup(t),
+        h = host(),
+        inbox = h.session.projections.faceOf("inbox");
+      let once = true,
+        abandoned = 0;
+      const begin = h.session.beginSubmission;
+      h.session.beginSubmission = () => ({
+        ...begin(),
+        abandon() {
+          abandoned++;
+        },
+      });
+      const store = db.store((msg) => {
+        if (!once || msg.state?.phase !== "prepared") return;
+        once = false;
+        if (kind === "pending")
+          h.session.value.pendingSubmissions = [{ requestId: "manual" }];
+        if (kind === "inbox")
+          inbox.value["next-turn"] = [{ source: { rpcId: "manual" } }];
+        if (kind === "running") h.session.value.running = true;
+        if (kind === "finished") {
+          h.push("turn/start", { turn: 99 });
+          h.push("user/message", { source: { kind: "user", rpcId: "manual" } });
+          h.push("turn/end", { turn: 99, reason: { kind: "completed" } });
+        }
+      });
+      const q = createQueue(h.sessions, store);
+      const done = q.start(
+        "s",
+        {
+          name: "ordered",
+          rows: [
+            { text: "first", repeat: 1 },
+            { text: "second", repeat: 1 },
+          ],
+        },
+        [0],
+      );
+      await tick();
+      assert.equal(abandoned, 1);
+      assert.equal(h.requests.length, 0);
+      assert.equal(q.get("s").reason, "외부 입력 확인");
+      const saved = await store.read("s");
+      assert.equal(saved.state.current, undefined);
+      assert.equal(saved.state.requestId, undefined);
+      assert.deepEqual(
+        saved.state.pending.map((x) => [x.text, x.review]),
+        [
+          ["first", true],
+          ["second", false],
+        ],
+      );
+      if (kind !== "finished") {
+        q.resume("s");
+        await tick();
+        assert.equal(h.requests.length, 0);
+      }
+      h.session.value.pendingSubmissions = [];
+      inbox.value["next-turn"] = [];
+      h.session.value.running = false;
+      h.session.notify();
+      await tick();
+      assert.equal(h.requests.length, 0);
+      if (kind === "pending") {
+        q.dispose();
+        await done;
+        db.reopen();
+        const next = createQueue(h.sessions, db.store());
+        const record = await next.inspect("s");
+        assert.equal(record.result, "ready");
+        const resumed = next.recover("s", record);
+        await tick();
+        assert.equal(h.requests.length, 0);
+        next.resume("s");
+        await tick();
+        assert.deepEqual(
+          h.requests.map((x) => x.text),
+          ["first"],
+        );
+        next.stop("s");
+        await resumed;
+      } else {
+        q.resume("s");
+        await tick();
+        assert.deepEqual(
+          h.requests.map((x) => x.text),
+          ["first"],
+        );
+        q.stop("s");
+        await done;
+      }
+    },
+  );
+}
