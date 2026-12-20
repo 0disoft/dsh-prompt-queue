@@ -81,6 +81,7 @@ export function journal(dir) {
     state,
     expectedRun,
     encoding,
+    result: verdict = "",
   }) {
     if (!string(session) || session.length > 512) return { error: 400 };
     if (action === "read") {
@@ -101,12 +102,19 @@ export function journal(dir) {
       !Number.isSafeInteger(revision)
     )
       return { error: 400 };
+    const track = summaries.enabled();
+    const row =
+      (track && action !== "start") ||
+      encoding === "delta" ||
+      ["failed", "recover", "discard"].includes(action)
+        ? read.get(session)
+        : null;
+    let previous;
     if (encoding !== undefined) {
       try {
         if (encoding === "dictionary" && action === "start") {
           state = restoreDictionary(state);
         } else if (encoding === "delta" && action === "save") {
-          const row = read.get(session);
           if (
             !row?.body ||
             row.owner !== owner ||
@@ -114,7 +122,8 @@ export function journal(dir) {
             row.revision !== revision
           )
             return { error: 409 };
-          state = applyDelta(unpack(row.body), state);
+          previous = unpack(row.body);
+          state = applyDelta(previous, state);
         } else return { error: 400 };
         if (!valid(state)) return { error: 400 };
         const chars = state.pending.reduce(
@@ -129,7 +138,6 @@ export function journal(dir) {
     }
     let result;
     if (action === "failed") {
-      const row = read.get(session);
       if (
         !row?.body ||
         row.owner !== owner ||
@@ -137,11 +145,8 @@ export function journal(dir) {
         row.revision !== revision
       )
         return { error: 409 };
-      return { generation, revision };
-    }
-    if (action === "recover" || action === "discard") {
+    } else if (action === "recover" || action === "discard") {
       // Capture the very same revision that the user inspected.
-      const row = read.get(session);
       if (
         !row?.body ||
         row.generation !== generation ||
@@ -174,37 +179,44 @@ export function journal(dir) {
         owner,
       );
     } else return { error: 400 };
-    return result.changes === 1
-      ? { generation, revision: revision + 1 }
-      : { error: 409 };
+    if (result && result.changes !== 1) return { error: 409 };
+    if (track) {
+      // A successful conditional update keeps the same slot. Reuse its
+      // snapshots while this transaction still owns the write lock.
+      const slot =
+        row?.slot ??
+        db
+          .prepare("SELECT rowid AS slot FROM runs WHERE session=?")
+          .get(session)?.slot;
+      if (slot == null) throw Error("Missing queue slot");
+      const before = previous ?? (row?.body ? unpack(row.body) : null);
+      const after =
+        action === "start" || action === "save"
+          ? state
+          : action === "recover" || action === "failed"
+            ? before
+            : null;
+      summaries.record(slot, action, before, after, verdict);
+    }
+    return {
+      generation,
+      revision: action === "failed" ? revision : revision + 1,
+    };
   }
   return {
     close: () => db.close(),
     handle(message) {
-      const { action, session, operation } = message;
+      const { action, operation } = message;
       if (action === "read" && operation !== "history") {
         const record = mutate(message);
         return summaries.enabled() ? { ...record, summaries: true } : record;
       }
       db.exec("BEGIN IMMEDIATE");
       try {
-        let response;
-        if (operation === "history") response = summaries.settings(action);
-        else {
-          const track = summaries.enabled() && string(session);
-          const before = track ? read.get(session) : null;
-          response = mutate(message);
-          if (track && !response.error) {
-            const after = read.get(session);
-            summaries.record(
-              after.slot,
-              action,
-              before?.body ? unpack(before.body) : null,
-              after.body ? unpack(after.body) : null,
-              message.result,
-            );
-          }
-        }
+        const response =
+          operation === "history"
+            ? summaries.settings(action)
+            : mutate(message);
         db.exec(response.error ? "ROLLBACK" : "COMMIT");
         return response;
       } catch (error) {

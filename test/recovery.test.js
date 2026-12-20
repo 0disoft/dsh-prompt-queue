@@ -761,6 +761,40 @@ test("profile summaries opt in, trim to twenty and erase on disable", async (t) 
   assert.deepEqual(db.history(), { enabled: false, items: [] });
 });
 
+test("history reuses the decoded delta base and records the updated checkpoint", async (t) => {
+  const db = setup(t);
+  db.history("enable");
+  const store = db.store();
+  const handle = await store.acquire("s", null, "start", state);
+  assert.equal(typeof handle.release, "function");
+  t.after(handle.release);
+  const parse = t.mock.method(JSON, "parse");
+  try {
+    await handle.write("save", {
+      ...state,
+      current: state.pending[0],
+      pending: [],
+      requestId: "request",
+      after: 0,
+    });
+    const checkpoints = parse.mock.calls.filter(
+      (call) => call.result?.runId === state.runId,
+    );
+    assert.equal(checkpoints.length, 1);
+  } finally {
+    parse.mock.restore();
+  }
+  assert.deepEqual((await store.read("s")).state.current, state.pending[0]);
+  await handle.write("save", { ...state, pending: [], completed: 1 });
+  await handle.write("clear");
+  const history = db.history();
+  assert.ok("items" in history);
+  const [summary] = history.items;
+  assert.equal(summary.end, "finished");
+  assert.equal(summary.steps.length, 1);
+  assert.equal(summary.steps[0].kind, "done");
+});
+
 test("conditional summaries preserve format errors, early stop and confirmed outcomes across recovery", async (t) => {
   const db = setup(t),
     h = host();
