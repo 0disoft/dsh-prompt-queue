@@ -180,3 +180,73 @@ for (const conflict of [false, true]) {
     },
   );
 }
+
+test("retention cap deletes older rows and disabling history preserves the live queue", async (t) => {
+  const { dir, request } = await profile(t);
+  const history = { operation: "history", action: "list" };
+  await request({ ...history, action: "enable" });
+  const db = new DatabaseSync(join(dir, "runs.sqlite"), { readOnly: true });
+  try {
+    // Different queue lengths identify each summary without IDs or clock assumptions.
+    const rows = db.prepare(
+      "SELECT json_extract(body, '$.total') AS total FROM summaries ORDER BY rowid DESC",
+    );
+    const traces = db.prepare("SELECT count(*) AS count FROM active_steps");
+    const expected = [];
+    for (let total = 1; total <= 22; total++) {
+      const message = start("session-" + total);
+      message.state.total = total;
+      message.state.pending = Array.from({ length: total }, (_, i) => ({
+        key: i + 1,
+        text: "step",
+        review: false,
+      }));
+      const receipt = await request(message);
+      await request({
+        operation: "run",
+        action: "clear",
+        owner: message.owner,
+        session: message.session,
+        ...receipt,
+      });
+      expected.unshift(total);
+      if (expected.length > 20) expected.pop();
+      if (total >= 19) {
+        assert.deepEqual(
+          rows.all().map((row) => row.total),
+          expected,
+        );
+        const saved = await request(history);
+        assert.deepEqual(
+          saved.items.map(
+            /** @param {{total:number}} item */ (item) => item.total,
+          ),
+          expected,
+        );
+      }
+    }
+    const live = start("still-active");
+    const receipt = await request(live);
+    const read = { operation: "run", session: live.session, action: "read" };
+    const before = await request(read);
+    assert.equal(traces.get()?.count, 1);
+    assert.deepEqual(await request({ ...history, action: "disable" }), {
+      enabled: false,
+      items: [],
+    });
+    assert.deepEqual(rows.all(), []);
+    assert.equal(traces.get()?.count, 0);
+    const after = await request(read);
+    assert.deepEqual(after.state, before.state);
+    assert.deepEqual(after.state, live.state);
+    assert.equal(after.generation, before.generation);
+    assert.equal(after.revision, before.revision);
+    await request({ ...history, action: "enable" });
+    await request({ ...read, action: "clear", owner: live.owner, ...receipt });
+    assert.equal((await request(read)).state, null);
+    assert.deepEqual(rows.all(), []);
+    assert.deepEqual(await request(history), { enabled: true, items: [] });
+  } finally {
+    db.close();
+  }
+});
