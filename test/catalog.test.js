@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { initial } from "../src/library.js";
-import { createCatalog, search } from "../src/catalog.js";
+import { createCatalog, search, groupMatches } from "../src/catalog.js";
 import { encode } from "../src/transfer.js";
 
 test("search includes child titles, normalizes Korean input and excludes bodies and preferences", () => {
@@ -73,4 +73,22 @@ test("quick summary follows enabled rows, nested reviews and invalid edits", () 
   });
   assert.equal(invalid.entries.get(combo.id).first, undefined);
   assert.equal(invalid.entries.get(combo.id).count, "—");
+});
+
+test("grouping keeps order and one match per visible ID after preference or query changes", () => {
+  const { entries } = createCatalog()(initial());
+  const prefs = {
+    pinned: ["major", "missing", "minor"],
+    recent: ["minor", "audit", "major", "audit"],
+  };
+  const all = groupMatches(entries, "", prefs);
+  assert.deepEqual(all.pinned, ["major", "minor"]);
+  assert.deepEqual(all.recent, ["audit"]);
+  assert.deepEqual(all.ids, ["major", "minor", "audit", ...all.rest]);
+  assert.equal(new Set(all.ids).size, entries.size);
+  assert.deepEqual(groupMatches(entries, "공원 산책", prefs).ids, [
+    "minor",
+    "minor-full",
+  ]);
+  assert.deepEqual(groupMatches(entries, "", null).ids, [...entries.keys()]);
 });

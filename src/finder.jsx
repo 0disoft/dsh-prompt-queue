@@ -1,7 +1,7 @@
 import { Icon } from "./navigation.jsx";
 import { t } from "./i18n.js";
 import { useState, useRef, useEffect, useId } from "react";
-import { normalize, search } from "./catalog.js";
+import { normalize, groupMatches } from "./catalog.js";
 
 function useQuery() {
   const [value, setValue] = useState(""),
@@ -29,11 +29,12 @@ function useQuery() {
 export function Finder({ entries, preset, select, prefs }) {
   const { props, query } = useQuery();
   const [limit, setLimit] = useState(32);
-  const matches = search(entries, query);
-  const results = new Set(matches);
-  const pinned = (prefs?.pinned ?? []).filter((id) => results.delete(id));
-  const recent = (prefs?.recent ?? []).filter((id) => results.delete(id));
-
+  const {
+    pinned,
+    recent,
+    rest: results,
+    ids: matches,
+  } = groupMatches(entries, query, prefs);
   function button(id) {
     const { preset: p, count } = entries.get(id);
     return (
@@ -64,10 +65,10 @@ export function Finder({ entries, preset, select, prefs }) {
             {recent.map(button)}
           </section>
         )}
-        {Array.from(results).slice(0, limit).map(button)}
-        {results.size > limit && (
+        {results.slice(0, limit).map(button)}
+        {results.length > limit && (
           <button onClick={() => setLimit((n) => n + 32)}>
-            {t("더 보기 ·")} {results.size - limit}
+            {t("더 보기 ·")} {results.length - limit}
             {t("개 남음")}
           </button>
         )}

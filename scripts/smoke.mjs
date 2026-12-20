@@ -1,4 +1,4 @@
-import { measureSearch } from "./search-benchmark.mjs";
+import { measureSearch, measureEditing } from "./search-benchmark.mjs";
 import { chromium } from "playwright-core";
 import { spawn, execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
@@ -224,8 +224,10 @@ try {
       values[9].toFixed(1),
     );
   }
-  if (process.argv.includes("--benchmark"))
+  if (process.argv.includes("--benchmark")) {
     await measureSearch(context, page.url());
+    await measureEditing(context, page.url());
+  }
   await checkNavigation(context, page.url());
   const second = await page.context().newPage();
   await second.goto(page.url());

@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createCatalog, createPlanSelector } from "../src/catalog.js";
+import { currentLanguage, setLanguage } from "../src/i18n.js";
 import { compilePlan, expand } from "../src/presets.js";
 import { createQueue } from "../src/runner.js";
 import { initial, resolvePreset } from "../src/library.js";
@@ -234,5 +236,83 @@ test("named review preflight counts the larger paused envelope and all pending s
     assert.equal(measure(), RUN_LIMIT);
     items[0].text += "x";
     assert.throws(measure, /1바이트/);
+  }
+});
+
+test("editor reuses only the same plan and tracks source, session, language, reviews and preview", () => {
+  const catalog = createCatalog(),
+    select = createPlanSelector();
+  const base = initial();
+  const a = base.list[0];
+  const changed = {
+    ...a,
+    rows: a.rows.with(0, { ...a.rows[0], repeat: 3, earlyStop: true }),
+  };
+  const doc = { ...base, list: base.list.with(0, changed) };
+  const key = doc.combos[0].id;
+  let data = catalog(doc);
+  const pick = (session = "s", reviews, preview) =>
+    select(
+      data.entries.get(key),
+      data.library,
+      data.list,
+      session,
+      reviews,
+      preview,
+    );
+  const language = currentLanguage();
+  try {
+    setLanguage("ko");
+    const first = pick();
+    assert.equal(pick(), first);
+    const next = pick("different session");
+    assert.notEqual(next, first);
+    assert.notEqual(next.bytes, first.bytes);
+    setLanguage("en");
+    const en = pick("different session");
+    assert.notEqual(en.items[0].text, next.items[0].text);
+    const reviewed = pick("s", [1]);
+    assert.ok(reviewed.items[1].review);
+    assert.ok(!pick().items[1].review);
+    const preview = en.items.with(0, {
+      ...en.items[0],
+      text: "One-off {{step}}",
+    });
+    assert.equal(
+      pick("s", undefined, preview).items[0].text,
+      "One-off {{step}}",
+    );
+    assert.equal(pick().items[0].text, en.items[0].text);
+    for (const text of [
+      "",
+      "한글 👋",
+      'Line\nquote"',
+      "Very long ".repeat(3000),
+    ]) {
+      data = catalog({
+        ...doc,
+        library: doc.library.map((x) =>
+          x.id === a.rows[0].ref ? { ...x, text } : x,
+        ),
+      });
+      if (!text) {
+        assert.throws(() => pick());
+        continue;
+      }
+      const expected = compilePlan(
+        resolvePreset(doc.combos[0], data.library, data.list),
+        { session: "s" },
+      );
+      assert.deepEqual(pick(), expected);
+    }
+    data = catalog(doc);
+    assert.deepEqual(
+      pick(),
+      compilePlan(resolvePreset(doc.combos[0], data.library, data.list), {
+        session: "s",
+      }),
+    );
+  } finally {
+    setLanguage(language);
   }
 });

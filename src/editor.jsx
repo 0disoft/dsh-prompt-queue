@@ -2,18 +2,17 @@ import { currentLanguage, t } from "./i18n.js";
 import { MAX_TURNS } from "./wire.js";
 import { Quick, Icon, StepList } from "./navigation.jsx";
 import { Finder, SourceButton } from "./finder.jsx";
-import { createCatalog } from "./catalog.js";
+import { createCatalog, createPlanSelector } from "./catalog.js";
 import { Gates } from "./gates.jsx";
 import { summary } from "./progress.js";
 import { Conflicts } from "./conflicts.jsx";
 import { compare } from "./merge.js";
 import { Parts, Transfer, ImportReview } from "./workflows.jsx";
 import { useState, useRef, useMemo } from "react";
-import { move, removeSource, resolvePreset, validate } from "./library.js";
+import { move, removeSource, validate } from "./library.js";
 import { beginEdits, editDocument, navigate, travel } from "./edits.js";
 import { Impact } from "./impact-panel.jsx";
 import { sourceUsage, independentRow, detachDraft } from "./impact.js";
-import { compilePlan } from "./presets.js";
 
 const blank = () => ({ rowId: crypto.randomUUID(), text: "", repeat: 1 });
 const replace = (rows, i, row) => rows.map((old, j) => (j === i ? row : old));
@@ -310,6 +309,7 @@ export function Editor({
   const latest = useRef(doc);
   latest.current = doc;
   const catalog = useMemo(createCatalog, []);
+  const selectedPlan = useMemo(createPlanSelector, []);
   const {
     entries,
     library,
@@ -486,9 +486,11 @@ export function Editor({
               return;
             }
             try {
-              const chosen = compilePlan(
-                resolvePreset(entries.get(key).preset, library, listMap),
-                { session: sessionId },
+              const chosen = selectedPlan(
+                entries.get(key),
+                library,
+                listMap,
+                sessionId,
               );
               if (action === "preview") show(chosen.items);
               else launch(chosen, key);
@@ -510,11 +512,13 @@ export function Editor({
       </>
     );
   try {
-    plan = compilePlan(
-      preview
-        ? { name: preset.name, items: preview }
-        : resolvePreset(preset, library, listMap),
-      { session: sessionId, reviews },
+    plan = selectedPlan(
+      entries.get(id),
+      library,
+      listMap,
+      sessionId,
+      reviews,
+      preview,
     );
     items = plan.items;
   } catch (e) {

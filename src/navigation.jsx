@@ -1,6 +1,6 @@
-import { useRef, useEffect, useId, useState } from "react";
+import { useMemo, memo, useRef, useEffect, useId, useState } from "react";
 import { t } from "./i18n.js";
-import { search } from "./catalog.js";
+import { groupMatches } from "./catalog.js";
 
 const icons = {
   undo: "M9 4 3 10l6 6M3 10h12a6 6 0 0 1 0 12h-3",
@@ -33,6 +33,37 @@ export function Icon({ name }) {
   );
 }
 
+const QuickOption = memo(function QuickOption({
+  entry,
+  selected,
+  uid,
+  pick,
+  input,
+  unit,
+}) {
+  const { preset, count } = entry;
+  const key = preset.id;
+  return (
+    <button
+      id={uid + key}
+      role="option"
+      tabIndex={-1}
+      aria-selected={selected}
+      onClick={() => {
+        pick(key);
+        input.current.focus();
+      }}
+    >
+      <Icon name={preset.parts ? "combo" : "list"} />
+      <span>{preset.name}</span>
+      <small>
+        {count}
+        {unit}
+      </small>
+    </button>
+  );
+});
+
 export function Quick({ entries, prefs, id, activate, active }) {
   const [query, setQuery] = useState("");
   const [picked, pick] = useState(id);
@@ -40,10 +71,10 @@ export function Quick({ entries, prefs, id, activate, active }) {
   const input = useRef(null),
     box = useRef(null),
     uid = useId();
-  const matches = new Set(search(entries, query));
-  const pinned = (prefs?.pinned ?? []).filter((x) => matches.delete(x));
-  const recent = (prefs?.recent ?? []).filter((x) => matches.delete(x));
-  const ids = [...pinned, ...recent, ...matches];
+  const { pinned, recent, rest, ids } = useMemo(
+    () => groupMatches(entries, query, prefs),
+    [entries, query, prefs],
+  );
   const selected = ids.includes(picked) ? picked : ids[0];
   const index = ids.indexOf(selected);
   const visibleLimit = Math.max(limit, index + 1);
@@ -71,29 +102,6 @@ export function Quick({ entries, prefs, id, activate, active }) {
       (index + (event.key === "ArrowDown" ? 1 : -1) + ids.length) % ids.length;
     if (next >= limit) more(next + 1);
     pick(ids[next]);
-  }
-  function button(key) {
-    const { preset, count } = entries.get(key);
-    return (
-      <button
-        key={key}
-        id={uid + key}
-        role="option"
-        tabIndex={-1}
-        aria-selected={key === selected}
-        onClick={() => {
-          pick(key);
-          input.current.focus();
-        }}
-      >
-        <Icon name={preset.parts ? "combo" : "list"} />
-        <span>{preset.name}</span>
-        <small>
-          {count}
-          {t("턴")}
-        </small>
-      </button>
-    );
   }
   return (
     <>
@@ -128,7 +136,7 @@ export function Quick({ entries, prefs, id, activate, active }) {
           {[
             [t("고정"), pinned],
             [t("최근 실행"), recent],
-            [t("내 목록"), Array.from(matches)],
+            [t("내 목록"), rest],
           ].map(([label, group]) => {
             if (!group.length) return null;
             const visible = group.slice(
@@ -138,7 +146,17 @@ export function Quick({ entries, prefs, id, activate, active }) {
             return visible.length ? (
               <section role="group" aria-label={label} key={label}>
                 <strong>{label}</strong>
-                {visible.map(button)}
+                {visible.map((key) => (
+                  <QuickOption
+                    key={key}
+                    entry={entries.get(key)}
+                    selected={key === selected}
+                    uid={uid}
+                    pick={pick}
+                    input={input}
+                    unit={t("턴")}
+                  />
+                ))}
               </section>
             ) : null;
           })}

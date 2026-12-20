@@ -1,5 +1,6 @@
 import { resolvePreset } from "./library.js";
-import { turnCount } from "./presets.js";
+import { currentLanguage } from "./i18n.js";
+import { compilePlan, turnCount } from "./presets.js";
 
 export const normalize = (value) => value.normalize("NFC").toLowerCase().trim();
 
@@ -66,4 +67,53 @@ export function search(entries, query) {
       found.add(id);
   }
   return [...found];
+}
+
+// Per editor, retain only the most recent immutable plan. A catalog entry
+// changes identity when the preset or any of its linked sources changes.
+export function createPlanSelector() {
+  let last;
+  return (entry, library, list, session, reviews, preview) => {
+    const language = currentLanguage();
+    if (
+      last &&
+      last.entry === entry &&
+      last.session === session &&
+      last.language === language &&
+      last.reviews === reviews &&
+      last.preview === preview
+    )
+      return last.plan;
+    const input = preview
+      ? { name: entry.preset.name, items: preview }
+      : resolvePreset(entry.preset, library, list);
+    const sizes = new Map();
+    // Across edits reuse only exact text byte lengths, never turn metadata.
+    if (
+      last &&
+      !preview &&
+      !last.preview &&
+      last.entry.preset.id === entry.preset.id
+    ) {
+      for (const { text } of input.rows) {
+        const bytes = last.sizes.get(text);
+        if (bytes !== undefined) sizes.set(text, bytes);
+      }
+    }
+    const plan = compilePlan(input, { session, reviews, sizes });
+    last = { entry, session, language, reviews, preview, plan, sizes };
+    return plan;
+  };
+}
+
+export function groupMatches(entries, query, prefs) {
+  const matches = new Set(search(entries, query));
+  const pinned = (prefs?.pinned ?? []).filter((x) => matches.delete(x));
+  const recent = (prefs?.recent ?? []).filter((x) => matches.delete(x));
+  return {
+    pinned,
+    recent,
+    rest: [...matches],
+    ids: [...pinned, ...recent, ...matches],
+  };
 }

@@ -4,7 +4,9 @@
 
 Queue reusable prompts in one DeepSeek Harness 0.3.0-rc.4 web session. Each message starts a separate turn after the previous turn finishes. Use a regular idle session. TUI and subagents are unsupported.
 
-## v0.17 · Prompt Queue
+## v0.18 · Prompt Queue
+
+Quick run reuses search results while you move with the arrow keys. When editing long lists, the editor reuses byte counts for unchanged text and recalculates the plan when linked sources or review points change.
 
 Expand **Impact** in the shared source editor to compare saved and edited text in the current draft order. Check active lists and combinations, changed turns and review points. New sources show all active uses. When opened from a row, **Detach as copy** copies the edit into that row. Confirm to restore the saved shared text. Title edits remain, and combinations still use that list.
 
@@ -36,5 +38,5 @@ Use Node.js 22.13+ and npm. Restart the web profile after installing. Remove wit
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.17.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.18.0.tgz
 ```

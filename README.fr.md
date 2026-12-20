@@ -4,7 +4,9 @@
 
 Envoyez des consignes en série dans une même session web de DeepSeek Harness 0.3.0-rc.4. Chaque message attend la fin du tour précédent. Utilisez une session normale au repos. Le mode TUI et les sous-agents ne sont pas pris en charge.
 
-## v0.17 · Prompt Queue
+## v0.18 · Prompt Queue
+
+L’exécution rapide réutilise les résultats lors de la navigation avec les flèches. Pour les longues listes, l’éditeur réutilise la taille en octets des textes inchangés et recalcule le plan si une source liée ou une validation change.
 
 Ouvrez **Impact** pour comparer le texte enregistré et le texte modifié selon l’ordre du brouillon. Vérifiez les listes et combinaisons actives, les tours modifiés et les validations. Une nouvelle source affiche tous ses usages actifs. Depuis une ligne, détachez une copie et confirmez le rétablissement du texte partagé enregistré. Le titre modifié reste en place et les combinaisons utilisent toujours la liste.
 
@@ -36,5 +38,5 @@ Utilisez Node.js 22.13+ et npm. Redémarrez le profil web après installation. L
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.17.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.18.0.tgz
 ```

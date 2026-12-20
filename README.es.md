@@ -4,7 +4,9 @@
 
 Envía instrucciones en orden en una sesión web de DeepSeek Harness 0.3.0-rc.4. Cada mensaje espera a que termine el turno anterior. Usa una sesión normal sin actividad. No admite TUI ni subagentes.
 
-## v0.17 · Prompt Queue
+## v0.18 · Prompt Queue
+
+La ejecución rápida reutiliza los resultados al navegar con las flechas. Al editar listas largas se reutiliza el tamaño en bytes del texto sin cambios y se recalcula el plan si cambian las fuentes vinculadas o los puntos de revisión.
 
 Abre **Impacto** para comparar el texto guardado con el editado en el orden del borrador. Verás listas y combinaciones activas, turnos modificados y revisiones. Las fuentes nuevas muestran todos los usos activos. Desde una fila puedes separar una copia y, tras confirmar, restaurar el texto compartido guardado. Se mantienen los cambios de título y las combinaciones siguen usando la lista.
 
@@ -36,5 +38,5 @@ Usa Node.js 22.13+ y npm. Reinicia el perfil web después de instalar. Desinstal
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.17.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.18.0.tgz
 ```
