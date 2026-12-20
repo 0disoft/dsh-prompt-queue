@@ -459,12 +459,14 @@ export function createQueue(sessions, store) {
     let handle,
       ref,
       binding,
-      wake,
       cancelTurn,
+      cancelSucceeded = false,
       failure,
       notice = "",
       discard = false,
       detached = false;
+    /** @type {(() => void) | undefined} */
+    let wake;
     function dispatch(type, data) {
       const next = transition(state, { type, ...data });
       if (state === next) return false;
@@ -581,10 +583,14 @@ export function createQueue(sessions, store) {
         const result = cancelTurn();
         publish();
         if (!(await result).ok) throw Error();
+        if (signal.aborted) return;
+        cancelSucceeded = true;
         discard = true;
         controller.abort();
       } catch {
+        if (signal.aborted) return;
         dispatch("cancelFailed");
+        wake?.();
         notice =
           "취소 요청을 확인하지 못했습니다. DSH에서 현재 턴을 확인하세요.";
         if (runs.get(id) === run) publish();
@@ -677,7 +683,7 @@ export function createQueue(sessions, store) {
         if (state.reason) {
           dispatch("wait");
           await new Promise((resolve) => {
-            wake = resolve;
+            wake = () => resolve(undefined);
             publish();
             admitted?.();
             admitted = undefined;
@@ -715,9 +721,17 @@ export function createQueue(sessions, store) {
       dispatch("end", { status: "완료" });
       discard = true;
     } catch (e) {
+      // DSH can publish the terminal event before the cancel RPC settles.
+      // Wait for success (abort) or rejection, but allow stop/detach to exit.
+      if (state.cancelling && !signal.aborted) {
+        await new Promise((resolve) => {
+          wake = () => resolve(undefined);
+        });
+        wake = undefined;
+      }
       dispatch("end", {
         status: signal.aborted
-          ? state.cancelling
+          ? cancelSucceeded
             ? "현재 턴 취소 요청 · 남은 전송 중단"
             : "중단됨 · 현재 턴은 DSH에서 관리합니다."
           : "중지 · " + e.message,
@@ -734,7 +748,7 @@ export function createQueue(sessions, store) {
               await handle.write(
                 "clear",
                 undefined,
-                state.cancelling
+                cancelSucceeded
                   ? "cancel"
                   : signal.aborted
                     ? "stop"

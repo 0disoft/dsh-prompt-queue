@@ -888,3 +888,52 @@ for (const action of ["stop", "dispose", "skip"])
     );
     handle.release();
   });
+
+for (const outcome of ["accepted", "rejected", "stop", "dispose"]) {
+  test("turn/end before cancel reply: " + outcome, async (t) => {
+    const db = setup(t),
+      h = host();
+    db.history("enable");
+    const q = createQueue(h.sessions, db.store());
+    let reply;
+    h.session.cancel = () => {
+      h.push("turn/end", { turn: 1, reason: { kind: "aborted" } });
+      h.session.value.running = false;
+      return new Promise((resolve) => {
+        reply = resolve;
+      });
+    };
+    const done = q.start("s", preset);
+    await tick();
+    h.begin();
+    await tick();
+    const cancel = q.cancel("s");
+    await tick();
+    assert.equal(q.get("s").active, true);
+    assert.deepEqual(db.history().items, []);
+    if (outcome === "stop" || outcome === "dispose") {
+      q[outcome]("s");
+      await tick();
+      assert.equal(q.get("s").active, false);
+    }
+    reply({ ok: outcome !== "rejected" });
+    await cancel;
+    const result = await done;
+    assert.equal(h.requests.length, 1);
+    assert.equal(
+      !!(await db.store().read("s")).state,
+      ["rejected", "dispose"].includes(outcome),
+    );
+    if (outcome === "accepted") assert.match(result.status, /취소/);
+    const expected = {
+      accepted: ["cancelled"],
+      rejected: ["error"],
+      stop: ["stopped"],
+      dispose: [],
+    };
+    assert.deepEqual(
+      db.history().items.map((x) => x.end),
+      expected[outcome],
+    );
+  });
+}
