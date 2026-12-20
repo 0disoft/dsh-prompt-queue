@@ -17,7 +17,12 @@ async function profileServer(t) {
       fn({
         profileContext: { dir },
         effect: (fn) => fn(),
-        webServer: { register: (r) => (route = r) },
+        webServer: {
+          register: (r) => {
+            assert.equal(r.auth, "required");
+            return (route = r);
+          },
+        },
       });
     },
   });
@@ -26,19 +31,49 @@ async function profileServer(t) {
   );
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => server.close());
-  const call = (body, role = "owner") =>
-    fetch("http://127.0.0.1:" + server.address().port + route.path, {
-      headers: {
-        role,
-        "X-Prompt-Queue": "1",
-        "Content-Type": "application/json",
-      },
+  const call = (body, role = "owner", { site = "", marker = "1" } = {}) => {
+    const headers = new Headers({ role, "Content-Type": "application/json" });
+    if (site) headers.set("Sec-Fetch-Site", site);
+    if (marker) headers.set("X-Prompt-Queue", marker);
+    return fetch("http://127.0.0.1:" + server.address().port + route.path, {
+      headers,
       method: body ? "POST" : "GET",
       body: JSON.stringify(body),
     });
+  };
   return { call, dir };
 }
 
+test("profile route requires host authentication and rejects foreign or unmarked owner requests before reading or writing", async (t) => {
+  const { call } = await profileServer(t);
+  const local = { site: "same-origin" };
+  const doc = await (await call(undefined, "owner", local)).json();
+  doc.list[0].name = "Saved walk";
+  const saved = await call(doc, "owner", local);
+  assert.equal(saved.status, 200);
+  const before = await saved.json();
+  const draft = structuredClone(before);
+  draft.list[0].name = "Changed walk";
+  for (const headers of [
+    { site: "cross-site" },
+    { site: "same-site" },
+    { ...local, marker: "" },
+    { ...local, marker: "0" },
+  ]) {
+    for (const body of [undefined, draft]) {
+      const denied = await call(body, "owner", headers);
+      assert.equal(denied.status, 403, JSON.stringify(headers));
+      assert.equal(await denied.text(), "");
+    }
+  }
+  assert.deepEqual(
+    await (await call(undefined, "owner", local)).json(),
+    before,
+  );
+  const accepted = await call(draft, "owner", local);
+  assert.equal(accepted.status, 200);
+  assert.equal((await accepted.json()).list[0].name, "Changed walk");
+});
 test("first save limits the stored UTF-8 document including generated revision and row IDs", async (t) => {
   const { call, dir } = await profileServer(t);
   const original = await (await call()).json();
