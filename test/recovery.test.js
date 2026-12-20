@@ -105,7 +105,7 @@ function host(id = "s") {
     session.value.running = false;
     session.notify();
   }
-  return { sessions, requests, session, begin, end, push };
+  return { sessions, requests, session, inbox, begin, end, push };
 }
 const preset = { name: "Repeat", rows: [{ text: "same", repeat: 2 }] };
 const state = {
@@ -2059,4 +2059,47 @@ for (const mode of ["timeout", "stop"]) {
       assert.equal((await store.read("s")).state, null);
     },
   );
+}
+
+for (const blocker of [
+  "running",
+  "awaitingFirstTurn",
+  "pendingSubmissions",
+  "next-turn",
+  "next-step",
+]) {
+  test("live admission and recovery both wait for " + blocker, async () => {
+    const h = host();
+    const saved = {
+      ...state,
+      after: -1,
+      requestId: "req",
+      phase: "accepted",
+      current: { key: 2, text: "sent", review: false },
+      total: 2,
+    };
+    const store = { read: async () => ({ state: saved }) };
+    if (blocker === "next-turn" || blocker === "next-step") {
+      h.inbox.value[blocker] = [{ source: { rpcId: "other" } }];
+    } else if (blocker === "pendingSubmissions") {
+      h.session.value.pendingSubmissions = [{ requestId: "other" }];
+    } else h.session.value[blocker] = true;
+    const record = await inspect(h.sessions, store, "s");
+    assert.equal(record.result, "busy");
+    assert.deepEqual(recoveryPreview(record), []);
+    const queue = createQueue(h.sessions, undefined);
+    const done = queue.start("s", preset, undefined, undefined);
+    await tick();
+    const stopped = queue.get("s");
+    queue.stop("s");
+    await done;
+    assert.equal(h.requests.length, 0);
+    assert.equal(stopped.active, false);
+    assert.match(
+      stopped.status,
+      blocker === "running" || blocker === "awaitingFirstTurn"
+        ? /현재 턴이 끝난 뒤/
+        : /다른 대기 메시지/,
+    );
+  });
 }

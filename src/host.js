@@ -161,6 +161,30 @@ export function outcome(source, after, id) {
   };
 }
 
+const inboxQueues = ["next-turn", "next-step"];
+
+/** @typedef {{ running: boolean, awaitingFirstTurn?: boolean, pendingSubmissions: readonly unknown[] }} Activity */
+/** @typedef {Record<string, readonly unknown[] | undefined>} Inbox */
+
+/** @param {Activity} snapshot */
+function turnActive(snapshot) {
+  return snapshot.running || snapshot.awaitingFirstTurn;
+}
+
+/**
+ * Recovery can detect a busy session before its inbox is available.
+ * Live checks reuse the inbox snapshot already checked for foreign requests.
+ * @param {{projections: {faceOf(name: "inbox"): {getSnapshot(): Inbox | undefined}}}} session
+ * @param {Activity} snapshot
+ * @param {Inbox} [inboxSnapshot]
+ */
+export function isSessionBusy(session, snapshot, inboxSnapshot) {
+  if (turnActive(snapshot) || snapshot.pendingSubmissions.length) return true;
+  const queue =
+    inboxSnapshot ?? session.projections.faceOf("inbox").getSnapshot();
+  return inboxQueues.some((key) => !!queue?.[key]?.length);
+}
+
 export function check(session, inbox, id, hold) {
   const s = session.getSnapshot();
   if (s.openState !== "open" || s.removed || s.subagent)
@@ -170,29 +194,20 @@ export function check(session, inbox, id, hold) {
     !Array.isArray(s.pendingSubmissions) ||
     typeof s.running !== "boolean" ||
     !q ||
-    ["next-turn", "next-step"].some((k) => q[k] != null && !Array.isArray(q[k]))
+    inboxQueues.some((k) => q[k] != null && !Array.isArray(q[k]))
   )
     throw Error(t("DSH 대기열 상태를 확인할 수 없습니다."));
   if (
     s.pendingSubmissions.some((x) => !id || x.requestId !== id) ||
-    ["next-turn", "next-step"].some((k) =>
-      q?.[k]?.some((m) => !id || m.source?.rpcId !== id),
-    )
+    inboxQueues.some((k) => q?.[k]?.some((m) => !id || m.source?.rpcId !== id))
   ) {
     if (!hold) throw Error(t("다른 대기 메시지가 있습니다."));
     hold();
   }
-  if (!id && (s.running || s.awaitingFirstTurn))
-    throw Error(t("현재 턴이 끝난 뒤 실행하세요."));
+  if (!id && turnActive(s)) throw Error(t("현재 턴이 끝난 뒤 실행하세요."));
   if (id && (s.promptError || s.lastAgentError))
     throw Error(t("DSH 오류를 확인하세요."));
-  return (
-    !s.running &&
-    !s.awaitingFirstTurn &&
-    !s.pendingSubmissions.length &&
-    !q?.["next-turn"]?.length &&
-    !q?.["next-step"]?.length
-  );
+  return !isSessionBusy(session, s, q);
 }
 
 export function requestId(submission) {

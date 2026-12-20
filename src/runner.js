@@ -6,6 +6,7 @@ import { compilePlan } from "./presets.js";
 
 import {
   check,
+  isSessionBusy,
   lastSeq,
   outcome,
   OutcomeError,
@@ -182,15 +183,7 @@ export async function inspect(sessions, store, id) {
     const { session, eventSource, sessionId } = await waitForSession(ref);
     if (sessionId !== id) throw Error(t("세션 불일치"));
     const snap = session.getSnapshot();
-    if (
-      snap.running ||
-      snap.awaitingFirstTurn ||
-      snap.pendingSubmissions.length ||
-      ["next-turn", "next-step"].some(
-        (k) => session.projections.faceOf("inbox").getSnapshot()?.[k]?.length,
-      )
-    )
-      return { ...record, result: "busy" };
+    if (isSessionBusy(session, snap)) return { ...record, result: "busy" };
     const unknown = (evidence) => ({ ...record, result: "unknown", evidence });
     if (snap.historyLoadStatus === "error") return unknown("load");
     if (snap.historyWasPartial) return unknown("partial");
