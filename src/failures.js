@@ -26,3 +26,33 @@ export function cleanupReport() {
     },
   };
 }
+
+// Bound only the cancellation acknowledgement. Never retry the RPC or
+// infer that a missing reply means that the host stopped the turn.
+/**
+ * @param {PromiseLike<{ok:boolean}>} reply
+ * @param {AbortSignal} signal
+ */
+export async function waitForCancellation(reply, signal) {
+  /** @type {() => void} */
+  let cleanup = () => {};
+  /** @type {Promise<never>} */
+  const interrupted = new Promise((_, reject) => {
+    const abort = () => reject(signal.reason);
+    const timer = setTimeout(
+      () => reject(new DOMException("취소 응답 시간 초과", "TimeoutError")),
+      15000,
+    );
+    if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
+    cleanup = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+    };
+  });
+  try {
+    return await Promise.race([reply, interrupted]);
+  } finally {
+    cleanup();
+  }
+}

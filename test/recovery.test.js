@@ -1355,3 +1355,66 @@ test("lost terminal receipt remains an error for stale, missing or conflicting r
     assert.deepEqual(actions, ["read", "start", "clear", "read"]);
   }
 });
+
+for (const mode of ["ended", "running", "stop", "dispose"])
+  test("lost cancel reply: " + mode, async (t) => {
+    const db = setup(t),
+      h = host(),
+      store = db.store(),
+      q = createQueue(h.sessions, store);
+    const done = q.start("s", preset);
+    await tick();
+    h.begin();
+    await tick();
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let late,
+      calls = 0,
+      settled = false;
+    h.session.cancel = () => {
+      calls++;
+      if (mode === "ended") {
+        h.push("turn/end", { turn: 1, reason: { kind: "aborted" } });
+        h.session.value.running = false;
+      }
+      return new Promise((resolve) => {
+        late = resolve;
+      });
+    };
+    const cancel = q.cancel("s").then(() => {
+      settled = true;
+    });
+    await tick();
+    assert.equal(settled, false);
+    if (mode === "stop" || mode === "dispose") q[mode]("s");
+    else t.mock.timers.tick(15000);
+    await tick();
+    assert.equal(settled, true);
+    await cancel;
+    if (mode === "running") {
+      assert.equal(q.get("s").reason, "일시정지");
+      assert.equal((await store.read("s")).state.reason, "일시정지");
+      assert.match(q.get("s").notice, /시간 초과/);
+      h.end();
+      await tick();
+      assert.equal(q.get("s").active, true);
+      q.dispose();
+      await tick();
+    }
+    assert.equal(q.get("s").active, false);
+    const result = await done;
+    if (mode === "ended") assert.match(result.notice, /시간 초과/);
+    const before = await store.read("s");
+    assert.equal(!!before.state, mode !== "stop");
+    late({ ok: true });
+    await tick();
+    assert.deepEqual(await store.read("s"), before);
+    assert.equal(h.requests.length, 1);
+    assert.equal(calls, 1);
+    const handle = await store.acquire(
+      "s",
+      before.state ? before : null,
+      before.state ? "recover" : "start",
+      before.state ?? state,
+    );
+    handle.release();
+  });

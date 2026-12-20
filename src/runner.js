@@ -1,4 +1,4 @@
-import { asError, cleanupReport } from "./failures.js";
+import { asError, cleanupReport, waitForCancellation } from "./failures.js";
 import { initialState, transition, checkpoint } from "./state.js";
 import { measureRun } from "./wire.js";
 import { compilePlan } from "./presets.js";
@@ -480,6 +480,7 @@ export function createQueue(sessions, store) {
       binding,
       cancelTurn,
       cancelSucceeded = false,
+      cancelNotice = "",
       failure,
       notice = "",
       discard = false,
@@ -554,6 +555,7 @@ export function createQueue(sessions, store) {
         }
       }
       state = next;
+      cancelNotice = "";
       notice = "";
       persist();
       publish();
@@ -596,23 +598,29 @@ export function createQueue(sessions, store) {
     }
     async function cancel() {
       if (!cancelTurn || state.cancelling || signal.aborted) return;
+      cancelNotice = "";
       dispatch("cancel");
       try {
         if (handle) await persist();
         signal.throwIfAborted();
         const result = cancelTurn();
         publish();
-        if (!(await result).ok) throw Error();
+        if ((await waitForCancellation(result, signal)).ok !== true)
+          throw Error();
         if (signal.aborted) return;
         cancelSucceeded = true;
         discard = true;
         controller.abort();
-      } catch {
+      } catch (error) {
         if (signal.aborted) return;
         dispatch("cancelFailed");
+        cancelNotice =
+          error instanceof DOMException && error.name === "TimeoutError"
+            ? "취소 응답 시간 초과 · DSH에서 현재 턴을 확인하세요."
+            : "취소 요청을 확인하지 못했습니다. DSH에서 현재 턴을 확인하세요.";
+        notice = cancelNotice;
+        persist();
         wake?.();
-        notice =
-          "취소 요청을 확인하지 못했습니다. DSH에서 현재 턴을 확인하세요.";
         if (runs.get(id) === run) publish();
       }
     }
@@ -805,7 +813,7 @@ export function createQueue(sessions, store) {
         status,
         active: false,
         cancelled: total - completed - skipped,
-        notice: cleanup.notice,
+        notice: [cancelNotice, cleanup.notice].filter(Boolean).join(" · "),
       };
       runs.set(id, { snapshot: run.snapshot });
       notify(id);
