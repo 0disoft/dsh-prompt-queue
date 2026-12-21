@@ -50,5 +50,5 @@ DSH 兼容性检查按安装版本分别验证设置入口、输入替换、中�
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.1.tgz
 ```
