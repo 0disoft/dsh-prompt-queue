@@ -1,3 +1,4 @@
+import { Notes } from "./notes.jsx";
 import { t } from "./i18n.js";
 import { useId, useState, useRef } from "react";
 import { move, resolvePreset } from "./library.js";
@@ -93,7 +94,12 @@ export function Parts({ parts, partIds, list, change, count }) {
 
 export function Transfer({ sessionId, doc, id, stage, say }) {
   const input = useRef(null);
+  const dialog = useRef(null);
   const [open, setOpen] = useState(false);
+  function report(message) {
+    dialog.current.close();
+    say(message);
+  }
   function counts(selected) {
     const { lists, combos, bodies } = exportCounts(doc, selected);
     return t("목록 {} · 조합 {} · 본문 {}개 포함", lists, combos, bodies);
@@ -114,83 +120,106 @@ export function Transfer({ sessionId, doc, id, stage, say }) {
       anchor.click();
       setTimeout(() => URL.revokeObjectURL(anchor.href), 30000);
     } catch (e) {
-      say(e.message);
+      report(e.message);
     }
   }
   return (
-    <details
-      className="pq-transfer"
-      onToggle={(e) => setOpen(e.currentTarget.open)}
-    >
-      <summary>{t("JSON 가져오기 · 내보내기")}</summary>
-      <p>
-        {t(
-          "이름과 본문은 제외됩니다. 순서, 반복 횟수, 사용 여부, 연결과 검토 위치는 공개됩니다.",
-        )}
-      </p>
-      <div>
-        <button className="pq-link" onClick={() => download(id, true)}>
-          {t("구조만 공유")}
-        </button>
-        <button onClick={() => download(undefined, true)}>
-          {t("전체 구조 공유")}
-        </button>
-      </div>
-      <p>
-        {t(
-          "선택한 목록의 연결 원문도 포함합니다. 본문 속 개인정보·경로는 자동으로 제거되지 않습니다.",
-        )}
-      </p>
-      <div>
-        <button onClick={() => download(id)}>{t("선택 내보내기")}</button>
-        {open && <small>{counts(id)}</small>}
-        <button onClick={() => download()}>{t("전체 내보내기")}</button>
-        {open && <small>{counts()}</small>}
-      </div>
-      <div>
-        <button onClick={() => input.current.click()}>
-          {t("JSON 가져오기")}
-        </button>
-        <button
-          onClick={() => {
-            try {
-              const json = encode(starterLists(), undefined, sessionId);
-              stage(prepareImport(doc, json, sessionId), doc);
-            } catch (e) {
-              say(e instanceof Error ? e.message : String(e));
-            }
-          }}
-        >
-          {t("기본 목록 추가")}
-        </button>
-        <input
-          hidden
-          ref={input}
-          type="file"
-          accept=".json,application/json"
-          style={{ display: "none" }}
-          aria-label={t("JSON 파일")}
-          onChange={async (e) => {
-            const file = e.target.files[0];
-            e.target.value = "";
-            if (!file) return;
-            if (file.size > limit)
-              return say(t("2 MiB 이하의 JSON 파일을 선택하세요."));
-            try {
-              stage(prepareImport(doc, await file.text(), sessionId), doc);
-            } catch (e) {
-              say(e.message);
-            }
-          }}
-        />
-      </div>
-    </details>
+    <>
+      <button
+        className="pq-link"
+        onClick={() => {
+          setOpen(true);
+          dialog.current.showModal();
+        }}
+      >
+        {t("JSON 가져오기 · 내보내기")}
+      </button>
+      <dialog
+        ref={dialog}
+        aria-label={t("JSON 가져오기 · 내보내기")}
+        className="pq-picker pq-transfer"
+        onClose={() => setOpen(false)}
+        onCancel={(e) => e.stopPropagation()}
+      >
+        <div>
+          <strong>{t("JSON 가져오기 · 내보내기")}</strong>
+          <button onClick={() => dialog.current.close()}>{t("닫기")}</button>
+        </div>
+        <section>
+          <Notes>
+            {t(
+              "이름과 본문은 제외됩니다. 순서, 반복 횟수, 사용 여부, 연결과 검토 위치는 공개됩니다.",
+            )}
+          </Notes>
+          <div>
+            <button className="pq-link" onClick={() => download(id, true)}>
+              {t("구조만 공유")}
+            </button>
+            <button onClick={() => download(undefined, true)}>
+              {t("전체 구조 공유")}
+            </button>
+          </div>
+        </section>
+        <section>
+          <Notes>
+            {t(
+              "선택한 목록의 연결 원문도 포함합니다. 본문 속 개인정보·경로는 자동으로 제거되지 않습니다.",
+            )}
+          </Notes>
+          <div>
+            <button onClick={() => download(id)}>{t("선택 내보내기")}</button>
+            {open && <small>{counts(id)}</small>}
+            <button onClick={() => download()}>{t("전체 내보내기")}</button>
+            {open && <small>{counts()}</small>}
+          </div>
+        </section>
+        <div>
+          <button onClick={() => input.current.click()}>
+            {t("JSON 가져오기")}
+          </button>
+          <button
+            onClick={() => {
+              try {
+                const json = encode(starterLists(), undefined, sessionId);
+                dialog.current.close();
+                stage(prepareImport(doc, json, sessionId), doc);
+              } catch (e) {
+                report(e instanceof Error ? e.message : String(e));
+              }
+            }}
+          >
+            {t("기본 목록 추가")}
+          </button>
+          <input
+            hidden
+            ref={input}
+            type="file"
+            accept=".json,application/json"
+            style={{ display: "none" }}
+            aria-label={t("JSON 파일")}
+            onChange={async (e) => {
+              const file = e.target.files[0];
+              e.target.value = "";
+              if (!file) return;
+              dialog.current.close();
+              if (file.size > limit)
+                return say(t("2 MiB 이하의 JSON 파일을 선택하세요."));
+              try {
+                stage(prepareImport(doc, await file.text(), sessionId), doc);
+              } catch (e) {
+                say(e.message);
+              }
+            }}
+          />
+        </div>
+      </dialog>
+    </>
   );
 }
 
 export function ImportReview({ sessionId, incoming, accept, cancel, back }) {
   const { list, combos, library, conflicts } = incoming;
-  const [selected, select] = useState(null);
+  const [selected, select] = useState(combos[0] ?? list[0]);
   const sources = new Map(library.map((x) => [x.id, x]));
   const presets = new Map(list.map((p) => [p.id, p]));
   const entries = [...combos, ...list];
@@ -205,20 +234,20 @@ export function ImportReview({ sessionId, incoming, accept, cancel, back }) {
           {t("개")}
         </p>
         {conflicts.length > 0 && (
-          <details open>
-            <summary>{t("같은 이름은 사본으로 추가합니다.")}</summary>
+          <section>
+            <strong>{t("같은 이름은 사본으로 추가합니다.")}</strong>
             {conflicts.map(({ name, next }) => (
               <p key={next}>
                 {name} → {next}
               </p>
             ))}
-          </details>
+          </section>
         )}
-        <p>
+        <Notes>
           {t(
             "이름을 눌러 실제 전송될 문구를 확인하세요. 추가한 뒤 저장해야 프로필에 반영됩니다.",
           )}
-        </p>
+        </Notes>
         {list.some((p) => p.rows.some((r) => r.inputs)) && (
           <small>{t("실행 입력은 치환 전 문구로 표시됩니다.")}</small>
         )}
@@ -242,15 +271,17 @@ export function ImportReview({ sessionId, incoming, accept, cancel, back }) {
             ))}
           </ol>
         )}
-        <details>
-          <summary>{t("원문 전체 확인")}</summary>
-          {library.map((x) => (
-            <details key={x.id}>
-              <summary>{x.title}</summary>
-              <p style={{ whiteSpace: "pre-wrap" }}>{x.text}</p>
-            </details>
-          ))}
-        </details>
+        {!!library.length && (
+          <section className="pq-import-sources">
+            <strong>{t("원문 전체 확인")}</strong>
+            {library.map((x) => (
+              <article key={x.id}>
+                <strong>{x.title}</strong>
+                <p style={{ whiteSpace: "pre-wrap" }}>{x.text}</p>
+              </article>
+            ))}
+          </section>
+        )}
       </main>
       <footer>
         <div>

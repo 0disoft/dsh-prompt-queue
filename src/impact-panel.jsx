@@ -39,14 +39,12 @@ function Positions({ entry, library, list, source, saved, session }) {
 
 const pageSize = 6;
 export function Impact({ usage, library, list, source, saved, session }) {
-  const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
   const { entries, direct, combined } = usage;
   const last = Math.ceil(entries.length / pageSize) - 1;
   const current = Math.min(page, last);
   const details = useMemo(
     () =>
-      open &&
       entries
         .slice(current * pageSize, (current + 1) * pageSize)
         .map((entry) => (
@@ -55,7 +53,7 @@ export function Impact({ usage, library, list, source, saved, session }) {
             <Positions {...{ entry, library, list, source, saved, session }} />
           </article>
         )),
-    [open, entries, current, library, list, source, saved, session],
+    [entries, current, library, list, source, saved, session],
   );
   if (!entries.length)
     return (
@@ -64,15 +62,12 @@ export function Impact({ usage, library, list, source, saved, session }) {
       </small>
     );
   return (
-    <details
-      className="pq-impact"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary>
+    <section className="pq-impact">
+      <strong>
         {t("본문 영향 · 활성 연결")} · {t("목록")} {direct} · {t("조합")}{" "}
         {combined}
         {saved?.text === source.text && <> · {t("본문 변경 없음")}</>}
-      </summary>
+      </strong>
       <small>
         {t(
           "현재 순서에서 활성 행만 비교합니다. 조건부 종료 시 실제 턴은 줄어들 수 있습니다.",
@@ -93,6 +88,6 @@ export function Impact({ usage, library, list, source, saved, session }) {
           </button>
         </div>
       )}
-    </details>
+    </section>
   );
 }

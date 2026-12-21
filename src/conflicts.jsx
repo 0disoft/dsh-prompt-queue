@@ -1,3 +1,4 @@
+import { Notes } from "./notes.jsx";
 import { t } from "./i18n.js";
 import { describeGates } from "./review-targets.js";
 import { useState } from "react";
@@ -77,11 +78,11 @@ export function Conflicts({ diff, sessionId, cancel, submit, busy, error }) {
           {t("건 · 직접 선택")} {count}
           {t("건")}
         </p>
-        <p>
+        <Notes>
           {t(
             "한쪽만 바뀌면 해당 내용을, 서로 다른 행의 독립적인 수정은 합친 결과를 미리 선택합니다. 내용을 확인하고 병합 저장을 누르세요.",
           )}
-        </p>
+        </Notes>
         {changes.map((c) => {
           const choice = choices[c.key] ?? c.side;
           const value = c.mine ?? c.theirs;
@@ -111,10 +112,8 @@ export function Conflicts({ diff, sessionId, cancel, submit, busy, error }) {
                       c.theirRows.join(", "),
                     )}
                   </p>
-                  <details>
-                    <summary>{t("병합 결과 미리보기")}</summary>
-                    <pre>{describe(c.combined, latest)}</pre>
-                  </details>
+                  <strong>{t("병합 결과 미리보기")}</strong>
+                  <pre>{describe(c.combined, latest)}</pre>
                 </article>
               )}
               <div className="pq-compare">

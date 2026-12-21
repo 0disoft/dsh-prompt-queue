@@ -115,7 +115,7 @@ try {
   const step = async (i = 0, tab = page) =>
     tab.locator(".pq-step").nth(i).click();
   const back = () => page.locator(".pq-side .pq-link").first().click();
-  const gates = () => page.locator(".pq-gates summary").click();
+  const gates = () => page.locator(".pq-gates button").last().waitFor();
   const search = page.locator(".pq-quick input");
   await search.fill("Book club");
   await search.press("ArrowDown");
@@ -173,7 +173,9 @@ try {
       .inputValue(),
     "Park walk invitation",
   );
-  await page.getByText("Import and export JSON", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Import and export JSON", exact: true })
+    .click();
   await page.getByText("Add default lists", { exact: true }).click();
   await page.getByText("Import preview", { exact: true }).waitFor();
   await page.getByText("Cancel import", { exact: true }).click();
@@ -344,11 +346,17 @@ try {
   );
   assert.match(await steps.nth(10).inputValue(), /안내문에 어울리는 짧은 제목/);
   await click("편집");
-  await click("JSON 가져오기 · 내보내기");
+  await page
+    .getByRole("button", { name: "JSON 가져오기 · 내보내기", exact: true })
+    .click();
   await page
     .getByText("목록 2 · 조합 1 · 본문 12개 포함", { exact: true })
     .waitFor();
   const layoutDownload = page.waitForEvent("download");
+  await page
+    .locator(".pq-transfer[open]")
+    .getByText(/개인정보/)
+    .waitFor();
   await click("구조만 공유");
   const structureFile = await layoutDownload;
   assert.equal(
@@ -389,7 +397,9 @@ try {
   await page.getByText("조합 1 · 21", { exact: true }).waitFor();
   await undo.click();
   assert.equal(await page.getByText("조합 1 · 21", { exact: true }).count(), 0);
-  await click("JSON 가져오기 · 내보내기");
+  await page
+    .getByRole("button", { name: "JSON 가져오기 · 내보내기", exact: true })
+    .click();
   const download = page.waitForEvent("download");
   await click("선택 내보내기");
   const file = await (await download).path();
@@ -427,8 +437,8 @@ try {
     .click();
   await page.getByLabel("공유 원문", { exact: true }).fill("Shared check");
   const impact = page.locator(".pq-impact");
-  assert.equal(await impact.locator("article").count(), 0);
-  await impact.locator("summary").click();
+  await impact.locator("article").first().waitFor();
+  assert.equal(await impact.locator("summary").count(), 0);
   await impact.getByText("1행 · 1–5턴", { exact: true }).waitFor();
   assert.ok(
     (await impact
@@ -460,7 +470,7 @@ try {
     Array(5).fill("Shared check"),
   );
   await click("편집");
-  await page.locator(".pq-tools summary").click();
+  await page.locator(".pq-tools button").first().waitFor();
   await click("목록 복제");
   await step();
   await page.getByLabel("1번 아래로").click();
@@ -589,7 +599,7 @@ try {
     /완료 1\/3.*건너뜀 0.*대기 2/,
   );
   assert.match(
-    await projection.locator("li").textContent(),
+    await page.locator(".pq-restore .pq-remaining li").innerText(),
     /Reply OK this time/,
   );
   await page.route(
@@ -616,6 +626,10 @@ try {
   await click("다음 지시 삽입");
   await page.getByLabel("실행 메시지").fill("Reply OK in between.");
   await click("적용");
+  await page
+    .locator(".pq-pending")
+    .getByText("Reply OK in between.", { exact: true })
+    .waitFor();
   await page.getByLabel("대기 1번 아래로").click();
   await page
     .locator(".pq-pending")
@@ -747,7 +761,7 @@ try {
   await picks.first().selectOption("0");
   assert.ok(await picks.last().locator('option[value="0"]').isDisabled());
   await picks.last().selectOption("1");
-  const comparison = page.locator(".pq-run-compare table");
+  const comparison = page.locator(".pq-run-compare .pq-totals");
   await comparison.waitFor();
   assert.equal(await comparison.locator("tbody tr").count(), 6);
   await click("비교 해제");
@@ -1094,7 +1108,7 @@ async function checkRowMerge(settings, context, url) {
   await combined
     .getByText("내 초안 1행 · 최신 저장본 2행", { exact: true })
     .waitFor();
-  await click(combined, "병합 결과 미리보기");
+  await combined.getByText("병합 결과 미리보기", { exact: true }).waitFor();
   assert.match(
     await combined.locator("pre").innerText(),
     /1번 × 2[\s\S]*2번 × 3/,
@@ -1112,7 +1126,7 @@ async function checkRowMerge(settings, context, url) {
   await combined
     .getByText("내 초안 1행 · 최신 저장본 3행", { exact: true })
     .waitFor();
-  await click(combined, "병합 결과 미리보기");
+  await combined.getByText("병합 결과 미리보기", { exact: true }).waitFor();
   assert.match(
     await combined.locator("pre").innerText(),
     /1번 × 2[\s\S]*2번 × 3[\s\S]*3번 × 4/,

@@ -1,3 +1,4 @@
+import { Notes } from "./notes.jsx";
 import { currentLanguage, t } from "./i18n.js";
 import { useState, useRef } from "react";
 import { compareRuns } from "./comparison.js";
@@ -68,7 +69,7 @@ function Comparison({ items, pair, setPair }) {
       ))}
       {result && (
         <>
-          <table aria-label={t("실행 비교")}>
+          <table className="pq-totals" aria-label={t("실행 비교")}>
             <thead>
               <tr>
                 <th scope="col">{t("실행 비교")}</th>
@@ -89,18 +90,33 @@ function Comparison({ items, pair, setPair }) {
             </tbody>
           </table>
           {result.steps ? (
-            <details>
-              <summary>{t("단계별 비교")}</summary>
-              <ol>
+            <table className="pq-step-comparison">
+              <caption>{t("단계별 비교")}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t("단계")}</th>
+                  <th scope="col">A</th>
+                  <th scope="col">B</th>
+                  <th scope="col">B − A</th>
+                </tr>
+              </thead>
+              <tbody>
                 {result.steps.map(({ a, b }, i) => (
-                  <li key={i}>
-                    A · {t(labels[a.kind])} ({fmt(a.ms)}ms)
-                    <br />B · {t(labels[b.kind])} ({fmt(b.ms)}ms){" "}
-                    <b>({delta(b.ms - a.ms)}ms)</b>
-                  </li>
+                  <tr key={i}>
+                    <th scope="row">{i + 1}</th>
+                    <td>
+                      {t(labels[a.kind])}
+                      <small>{fmt(a.ms)}ms</small>
+                    </td>
+                    <td>
+                      {t(labels[b.kind])}
+                      <small>{fmt(b.ms)}ms</small>
+                    </td>
+                    <td>{delta(b.ms - a.ms)}ms</td>
+                  </tr>
                 ))}
-              </ol>
-            </details>
+              </tbody>
+            </table>
           ) : (
             <small>{t("단계 수가 달라 총계만 표시합니다.")}</small>
           )}
@@ -152,38 +168,40 @@ export function History({ storage }) {
             {t("요약 닫기")}
           </button>
         </div>
-        <p>
+        <Notes>
           {t(
             "이 프로필에서 설정 후 시작한 최근 20회만 보관합니다. 대기 시간을 포함하며 본문, 응답, 경로, 토큰은 기록하지 않습니다. 미발견은 모델의 보고입니다.",
           )}
-        </p>
+        </Notes>
         <small>{t("최신순 · 단계 번호는 처음 등록된 순서입니다.")}</small>
         {error && <p role="alert">{error}</p>}
         {data && (
           <>
-            <label>
-              <input
-                type="checkbox"
-                disabled={busy}
-                checked={data.enabled}
-                onChange={(e) => {
-                  if (
-                    !e.target.checked &&
-                    !confirm(
-                      t(
-                        "보관을 끄고 저장된 요약과 진행 중인 요약을 모두 삭제할까요?",
-                      ),
+            <div className="pq-history-actions">
+              <label>
+                <input
+                  type="checkbox"
+                  disabled={busy}
+                  checked={data.enabled}
+                  onChange={(e) => {
+                    if (
+                      !e.target.checked &&
+                      !confirm(
+                        t(
+                          "보관을 끄고 저장된 요약과 진행 중인 요약을 모두 삭제할까요?",
+                        ),
+                      )
                     )
-                  )
-                    return;
-                  load(e.target.checked ? "enable" : "disable");
-                }}
-              />
-              {t("실행 요약 보관")}
-            </label>
-            <button disabled={busy} onClick={() => load("list")}>
-              {t("요약 새로고침")}
-            </button>
+                      return;
+                    load(e.target.checked ? "enable" : "disable");
+                  }}
+                />
+                {t("실행 요약 보관")}
+              </label>
+              <button disabled={busy} onClick={() => load("list")}>
+                {t("요약 새로고침")}
+              </button>
+            </div>
             {data.items.length >= 2 && (
               <Comparison items={data.items} pair={pair} setPair={setPair} />
             )}

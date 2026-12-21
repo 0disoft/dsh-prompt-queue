@@ -323,20 +323,19 @@ function Composer({ sessionId, queue, hostLanguage }) {
 }
 const styles = `
 .pq-window .pq-results{max-height:22vh;overflow:auto}
-.pq-window .pq-picker{width:min(480px,78vw);border:1px solid #8886;border-radius:12px;background:Canvas;color:CanvasText;padding:16px}
+.pq-window .pq-picker{width:min(480px,78vw);border:0;border-radius:8px;background:Canvas;color:CanvasText;padding:16px}
 .pq-window .pq-picker::backdrop{background:#0005}
 .pq-window .pq-picker [role=listbox]{display:block;max-height:40vh;overflow:auto}
 .pq-window .pq-picker [role=option]{display:block;text-align:left;width:100%;margin:3px 0}
 .pq-window .pq-picker [aria-selected=true]{background:#5488ee40}
 .pq-window .pq-target{overflow-wrap:anywhere}
 
-.pq-window .pq-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:10px;align-items:start;margin-top:8px}
+.pq-window .pq-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:22px;align-items:start;margin-top:16px}
 .pq-window .pq-compare>div{display:block;min-width:0}
-.pq-window .pq-compare pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;font:inherit;padding:8px;background:color-mix(in srgb,currentColor 5%,transparent)}
-.pq-window{margin:auto;border:1px solid #8885;background:Canvas;color:CanvasText;color-scheme:light dark;border-radius:18px;width:min(680px,94vw);max-height:85vh;padding:0;font:14px/1.5 system-ui;box-shadow:0 15px 70px #0003}
+.pq-window .pq-compare pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+.pq-window{margin:auto;border:0;background:Canvas;color:CanvasText;color-scheme:light dark;border-radius:10px;width:min(680px,94vw);max-height:85vh;padding:0;font:14px/1.5 system-ui;box-shadow:none}
 .pq-window[open]{display:flex;flex-direction:column}
-.pq-window .pq-run{max-height:48vh;overflow:auto;flex-shrink:0;background:color-mix(in srgb,#5488ee 6%,Canvas)}
-.pq-run summary{cursor:pointer;margin:8px 0;overflow-wrap:anywhere}
+.pq-window .pq-run{max-height:48vh;overflow:auto;flex-shrink:0;background:Canvas}
 .pq-run p{white-space:pre-wrap;overflow-wrap:anywhere}
 .pq-run progress{accent-color:#275bd8;margin:6px 0}
 .pq-run button{margin-top:6px}
@@ -345,12 +344,10 @@ const styles = `
 .pq-window :is(header,div,nav){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .pq-window :is(header,div){justify-content:space-between}
 .pq-window main{overflow:auto;min-height:0}
-.pq-window :is(header,section){border-bottom:1px solid #8884}
-.pq-window footer{border-top:1px solid #8884}
 .pq-window :is(small,nav){display:block;margin-bottom:12px}
 .pq-window nav button{margin:0 5px 5px 0}
 .pq-window main section{padding:12px 0}
-.pq-window :is(input,textarea,button,select){background:transparent;color:inherit;font:inherit;border:1px solid #8886;border-radius:9px;padding:6px 10px}
+.pq-window :is(input,textarea,button,select){background:transparent;color:inherit;font:inherit;border:0;border-radius:5px;padding:6px 10px}
 .pq-window button{cursor:pointer}
 .pq-window :is([aria-pressed=true],button:hover){background:#5488ee25}
 .pq-window button.start{background:#275bd8;color:white}
@@ -362,7 +359,7 @@ const styles = `
 .pq-window select option:disabled{color:GrayText}
 @supports (appearance:base-select) and selector(::picker(select)){
   .pq-window select,.pq-window select::picker(select){appearance:base-select}
-  .pq-window select::picker(select){color-scheme:inherit;background:Canvas;color:CanvasText;border:1px solid #8888;border-radius:10px;padding:4px;max-width:90vw;max-height:50vh;overflow:auto;box-shadow:0 6px 18px #0003}
+  .pq-window select::picker(select){color-scheme:inherit;background:Canvas;color:CanvasText;border:1px solid #8888;border-radius:10px;padding:4px;max-width:90vw;max-height:50vh;overflow:auto;box-shadow:none}
   .pq-window select option{padding:6px 10px;border-radius:6px;white-space:normal;overflow-wrap:anywhere}
   .pq-window select option:enabled:is(:hover,:focus-visible){background:color-mix(in srgb,CanvasText 12%,Canvas)}
   .pq-window select option:enabled:checked{background:Highlight;color:HighlightText}

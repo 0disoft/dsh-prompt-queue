@@ -75,7 +75,6 @@ function SourceEditor({
         <strong>{t("공유 원문 편집")}</strong>
         <button onClick={back}>{t("목록으로")}</button>
       </div>
-      <Impact {...{ usage, library, list, source, saved, session }} />
       <input
         aria-label={t("원문 이름")}
         value={source.title}
@@ -87,6 +86,7 @@ function SourceEditor({
         value={source.text}
         onChange={(e) => change({ text: e.target.value })}
       />
+      <Impact {...{ usage, library, list, source, saved, session }} />
       <div>
         {preset.rows?.[index]?.ref === source.id && (
           <button onClick={detach} disabled={!source.text.trim()}>
@@ -592,7 +592,9 @@ export function Editor({
   return (
     <>
       <main
-        className={!sourceId && !preview ? "pq-manager" : ""}
+        className={
+          sourceId ? "pq-source" : preview ? "pq-preview" : "pq-manager"
+        }
         key={sourceId ?? (preview ? "preview" : id)}
         inert={busy ? "" : undefined}
         onFocusCapture={(event) => {
@@ -801,20 +803,15 @@ export function Editor({
                   {addButton}
                 </>
               )}
-              <details className="pq-gates">
-                <summary>
-                  {t("검토 지점")} · {preset.gates?.length ?? 0}
-                </summary>
-                <Gates
-                  preset={preset}
-                  library={library}
-                  list={listMap}
-                  change={change}
-                />
-              </details>
+              <Gates
+                preset={preset}
+                library={library}
+                list={listMap}
+                change={change}
+              />
               {!selected && (
-                <details className="pq-tools">
-                  <summary>{t("목록 설정")}</summary>
+                <section className="pq-tools">
+                  <strong>{t("목록 설정")}</strong>
                   {users.length > 0 && (
                     <p>
                       {t("사용 중인 조합 ·")}{" "}
@@ -846,7 +843,7 @@ export function Editor({
                       {t("목록 삭제")}
                     </button>
                   </div>
-                </details>
+                </section>
               )}
             </article>
           </article>

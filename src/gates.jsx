@@ -60,7 +60,7 @@ export function Gates({ preset, library, list, change }) {
     });
   }
   return (
-    <section>
+    <section className="pq-gates">
       <strong>
         {t("검토 지점 ·")} {gates.length}
         {t("개")}
@@ -68,13 +68,15 @@ export function Gates({ preset, library, list, change }) {
       <p>
         {t(
           "저장하면 다음 실행에도 적용됩니다. 행 끝은 반복 횟수를 바꿔도 마지막 반복을 따라갑니다.",
-        )}{" "}
-        {preset.parts
-          ? t(
-              "목록 끝은 마지막 활성 행을 따라갑니다. 연결된 목록의 검토도 함께 적용됩니다.",
-            )
-          : ""}
+        )}
       </p>
+      {preset.parts ? (
+        <p>
+          {t(
+            "목록 끝은 마지막 활성 행을 따라갑니다. 연결된 목록의 검토도 함께 적용됩니다.",
+          )}
+        </p>
+      ) : null}
       {gates.map((g, i) => {
         const index = options.findIndex(
           (o) =>
@@ -84,7 +86,7 @@ export function Gates({ preset, library, list, change }) {
         );
         const update = (next) => change({ gates: gates.with(i, next) });
         return (
-          <div key={i}>
+          <div className="pq-gate" key={i}>
             <input
               aria-label={i + 1 + t("번 검토 이름")}
               maxLength={80}

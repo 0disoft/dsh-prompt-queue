@@ -1,3 +1,4 @@
+import { Notes } from "./notes.jsx";
 import { t } from "./i18n.js";
 import { taskLabel, nextReview } from "./progress.js";
 import { useState } from "react";
@@ -31,7 +32,7 @@ function evidenceLabel(code) {
 }
 
 function RecoveryTarget({ state, omitted }) {
-  const [next, ...rest] = state.pending;
+  const [next] = state.pending;
   return (
     <section className="pq-recovery-target">
       {omitted > 0 && (
@@ -56,20 +57,6 @@ function RecoveryTarget({ state, omitted }) {
           <small>{taskLabel(next) || t("추가 지시")}</small>
           <p className="pq-recovery-text">{next.text}</p>
           <small>{nextReview(null, state.pending)}</small>
-          {rest.length > 0 && (
-            <details>
-              <summary>
-                {t("이후 대기")} · {rest.length}
-              </summary>
-              <ol>
-                {rest.map((row) => (
-                  <li key={row.key}>
-                    {taskLabel(row)} {row.review && row.reviewName} · {row.text}
-                  </li>
-                ))}
-              </ol>
-            </details>
-          )}
         </>
       )}
     </section>
@@ -84,6 +71,7 @@ export function Restore({ record, queue, id, refresh, setSaving }) {
   const { current, pending, name, completed, total, skipped } = state;
   const choices = recoveryPreview(record);
   const projected = choices[0]?.state;
+  const rest = projected ? projected.pending.slice(1) : pending;
   async function choose(action) {
     if (
       action === "discard" &&
@@ -125,12 +113,12 @@ export function Restore({ record, queue, id, refresh, setSaving }) {
         {pending.length}
       </p>
       {current && (
-        <details open>
-          <summary>
+        <article>
+          <strong>
             {t("직전 요청 ·")} {taskLabel(current)}
-          </summary>
+          </strong>
           <p className="pq-recovery-text">{current.text}</p>
-        </details>
+        </article>
       )}
       <p>
         {
@@ -165,26 +153,12 @@ export function Restore({ record, queue, id, refresh, setSaving }) {
           state={projected}
           omitted={projected.autoSkipped - (state.autoSkipped ?? 0)}
         />
-      ) : (
-        <details>
-          <summary>
-            {t("남은 메시지")} {pending.length}
-            {t("개")}
-          </summary>
-          <ol>
-            {pending.map((row) => (
-              <li key={row.key}>
-                {taskLabel(row)} {row.review && row.reviewName} · {row.text}
-              </li>
-            ))}
-          </ol>
-        </details>
-      )}
-      <p>
+      ) : null}
+      <Notes>
         {t(
           "다른 창에서 실행 중이면 해당 창에서 계속하세요. 복구하면 이전 실행의 다음 전송이 차단됩니다.",
         )}
-      </p>
+      </Notes>
       {busy && (
         <p role="status">
           {choice === "discard"
@@ -232,6 +206,29 @@ export function Restore({ record, queue, id, refresh, setSaving }) {
           )}
         </div>
       </fieldset>
+      {(!projected || rest.length > 0) && (
+        <article className="pq-remaining">
+          <strong>
+            {projected ? (
+              <>
+                {t("이후 대기")} · {rest.length}
+              </>
+            ) : (
+              <>
+                {t("남은 메시지")} {rest.length}
+                {t("개")}
+              </>
+            )}
+          </strong>
+          <ol>
+            {rest.map((row) => (
+              <li key={row.key}>
+                {taskLabel(row)} {row.review && row.reviewName} · {row.text}
+              </li>
+            ))}
+          </ol>
+        </article>
+      )}
     </main>
   );
 }

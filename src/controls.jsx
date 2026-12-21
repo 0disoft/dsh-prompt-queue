@@ -62,18 +62,10 @@ export function Controls({ run, queue, sessionId: id }) {
       {active && (
         <>
           <small>
-            {current && taskLabel(current)}{" "}
             {run.waitingReview && t("검토 중 · ") + run.waitingReview}
           </small>
           <small>{nextReview(current, pending)}</small>
-          {current && (
-            <details>
-              <summary>
-                {t("현재 턴 ·")} {current.text.slice(0, 48)}
-              </summary>
-              <p>{current.text}</p>
-            </details>
-          )}
+
           {review && (
             <p>
               {t(
@@ -81,7 +73,7 @@ export function Controls({ run, queue, sessionId: id }) {
               )}
             </p>
           )}
-          <div>
+          <div className="pq-run-actions">
             {reason ? (
               <button
                 className="start"
@@ -119,6 +111,14 @@ export function Controls({ run, queue, sessionId: id }) {
               {t("남은 전송 중단")}
             </button>
           </div>
+          {current && (
+            <article className="pq-current">
+              <strong>
+                {t("현재 턴 ·")} {taskLabel(current) || t("추가 지시")}
+              </strong>
+              <p>{current.text}</p>
+            </article>
+          )}
           {draft ? (
             <section>
               <b>{draft.key ? t("대기 메시지 편집") : t("다음 순서에 삽입")}</b>
@@ -144,10 +144,10 @@ export function Controls({ run, queue, sessionId: id }) {
             </section>
           ) : (
             !!pending.length && (
-              <details className="pq-pending" open={!!reason}>
-                <summary>
+              <section className="pq-pending">
+                <strong>
                   {t("남은 메시지 관리 ·")} {pending.length}
-                </summary>
+                </strong>
                 {pending.map((item, i) => (
                   <Pending
                     key={item.key}
@@ -159,7 +159,7 @@ export function Controls({ run, queue, sessionId: id }) {
                     edit={edit}
                   />
                 ))}
-              </details>
+              </section>
             )
           )}
         </>
@@ -170,15 +170,13 @@ export function Controls({ run, queue, sessionId: id }) {
 const Pending = memo(function Pending({ item, i, lastIndex, id, queue, edit }) {
   const act = (action) => queue.change(id, item.key, action);
   return (
-    <section>
-      <details>
-        <summary>
-          {i + 1}. {item.detached ? t("[조건부 반복 제외] ") : ""}
-          {taskLabel(item)} {item.review && item.reviewName} ·{" "}
-          {item.text.slice(0, 60)}
-        </summary>
-        <p>{item.text}</p>
-      </details>
+    <article>
+      <strong>
+        {i + 1}. {item.detached ? t("[조건부 반복 제외] ") : ""}
+        {taskLabel(item) || t("추가 지시")} {item.review && item.reviewName}
+      </strong>
+      <p>{item.text}</p>
+
       <div>
         <label>
           <input
@@ -205,6 +203,6 @@ const Pending = memo(function Pending({ item, i, lastIndex, id, queue, edit }) {
         <button onClick={() => edit(item)}>{t("수정")}</button>
         <button onClick={() => act("skip")}>{t("건너뛰기")}</button>
       </div>
-    </section>
+    </article>
   );
 });
