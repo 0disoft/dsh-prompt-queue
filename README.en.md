@@ -1,54 +1,195 @@
-# DSH Prompt Queue 0.13
+# DSH Prompt Queue
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-Queue reusable prompts in one DeepSeek Harness 0.3.0-rc.4 web session. Each message starts a separate turn after the previous turn finishes. Use a regular idle session. TUI and subagents are unsupported.
+A web client plugin for DeepSeek Harness `0.3.0-rc.4`. It sends multiple prompts sequentially in a single regular session, waiting until each message finishes as its own completed turn and the session returns to idle before sending the next one.
 
-## v0.24 · Prompt Queue
+> TUI and subagents are not supported.
 
-DSH checks now report settings access, input substitution, interrupted run recovery, cancellation and legacy list loading per installation. Support remains pinned to 0.3.0-rc.4. Web checks do not certify the desktop UI.
+## Features
 
-Run summaries are off by default. Select A and B to compare completed, manually skipped, automatically skipped and unfinished steps and elapsed time (B − A) locally. Equal step counts allow comparison by position. Tasks may differ and elapsed time may include waits and reviews. Refreshing or disabling retention clears the selection.
-
-When two windows edit different rows of one list, review the proposed combined list and row numbers before saving. You can still choose either version. Overlapping edits or changes to order, review points, variable declarations, linked sources or combinations require a manual choice. A newer save triggers another comparison.
-
-After interruption, open **PQ** in the same session. Check the evidence for the previous request, projected counts, automatic skips, review holds and next message. If completion is uncertain, check your work before marking it complete or skipped. Neither choice resends the previous request. Resume or approve separately to send the next message.
-
-Enable **Run inputs** on a row and insert `{{input.place}}`. Enter asks for each name once across a combination. Preview the result before running. Values are literal and stay out of lists, exports and summaries. Running sends the final text to the model and stores it in plain text for recovery. Avoid secrets. Only exports with input declarations use JSON v2. Structure sharing omits declarations.
-
-**Share structure only** exports the selection. **Share all structures** includes every list and combination. These files reveal order, repetitions, enabled status, links and review positions. They omit names, text, original IDs, variable substitution and early stopping. Import assigns numbered names. Fill each shared source once and each direct row, including disabled rows. Preview, add and save.
-
-Quick run reuses search results while you move with the arrow keys. When editing long lists, the editor reuses byte counts for unchanged text and recalculates the plan when linked sources or review points change.
-
-Expand **Impact** in the shared source editor to compare saved and edited text in the current draft order. Check active lists and combinations, changed turns and review points. New sources show all active uses. When opened from a row, **Detach as copy** copies the edit into that row. Confirm to restore the saved shared text. Title edits remain, and combinations still use that list.
-
-Use ↶ Undo and ↷ Redo for unsaved edits. Typing in one field counts as one edit, as does a batch import. Ctrl+Z in text fields stays native. History stays in memory while the editor is open (up to 20 edits and 8 MiB serialized), clears on successful save and leaves running queues unchanged.
-
-Select a step or focus it with Tab to see its full title and up to two lines of text. Quick run shows the first enabled step, maximum turns and review status.
-
-Open **Settings → Prompt Queue** to manage lists. Pick a list, select one step and change its prompt or repeat count. Expand **Review points** or **List settings** for advanced controls. Save before leaving. In a conversation, open **PQ**, type to filter, use ↑/↓ to select, and press Enter to run. Select **Preview** to inspect messages first. **Manage lists** opens the same editor inside PQ.
-
-## Start a run
-
-1. Click **PQ** beside the composer. **Automatic · DSH** follows the host language when you open the panel, then the browser if unavailable. Unsupported languages fall back to English. A manual selection is remembered locally.
-2. Pick a list or choose **＋ New list**. Draft a park walk or book club invitation in six turns. Try **Polish the wording** for six edits or **Explore alternatives** for 15 variations. A combined example runs 21 turns.
-3. Use **Preview** to check every message before running. The examples ask for text in chat. Your saved prompts stay local to the profile until you send or export them.
-4. Start the run in the target session. Closing the panel keeps the queue running. **Stop remaining prompts** prevents the next send. **Cancel current turn** also asks DSH to interrupt the active turn.
-
-## Lists and recovery
-
-- A linked source updates every row using it. Detach a copy to edit independently. Enable variables for `{{step}}` and `{{repeat_index}}`, the original row and repeat numbers starting at 1.
-- A review point pauses until approval. For 3–5 repeats, early stop skips remaining repeats after two consecutive clean reports from the model. Check the findings yourself.
-- **Save** writes all lists as plain text in the DSH profile. Avoid secrets. Changing language never rewrites saved text. Use **Import and export JSON → Add default lists**, inspect the copies, then add and save them. Standard v1 exports include linked text and paths.
-- Limits are 100 turns, 2 MiB of lists and 8 MiB per run. After a reload, open PQ and check the last request before recovering. PQ does not resend uncertain requests. Optional summaries retain up to 20 runs without prompts or replies.
+- **Lists and sequences**: Reusable prompt lists, a shared source library, and ordered combinations of lists
+- **Quick run**: Search, pin, access recent items, and launch runs from the **PQ** panel beside the composer
+- **Dynamic values and conditional repeats**: `{{step}}`, `{{repeat_index}}`, runtime inputs (`{{input.<name>}}`), and early stopping after two consecutive clean reports
+- **Review gates and run control**: Saved approval pauses, editing/inserting remaining prompts mid-run, stopping remaining prompts, and cancelling the active turn
+- **Recovery and conflict merging**: SQLite-backed run recovery, Web Locks multi-window execution guard, and row-level merge proposals for save conflicts
+- **Sharing and summaries**: JSON v1/v2 and structure-only JSON import/export, plus optional run summary retention with A/B comparison
+- **Localized UI**: English, Korean, Simplified Chinese, Hindi, Spanish, and French
 
 ## Install
 
-Use Node.js 22.13+ and npm. Restart the web profile after installing. Remove with `dsh plugin --profile web remove @0disoft/dsh-prompt-queue`. Saved lists remain.
+Requirements: Node.js `22.13+`, npm, DeepSeek Harness `0.3.0-rc.4`
 
 ```sh
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.1.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.2.tgz
 ```
+
+Restart the web profile after installation. To remove the plugin (saved lists are kept):
+
+```sh
+dsh plugin --profile web remove @0disoft/dsh-prompt-queue
+```
+
+## Quick Start
+
+1. In a regular idle session with no pending messages, open **PQ** beside the composer.
+2. Select a default list or choose **New list** to enter a name, prompt text, and repeat count. **Save** writes to `prompt-queue/presets.json` in the DSH profile.
+3. Open **Preview** to verify the order and final text, then click **N turns · Run**. Unsaved edits are applied to the current run.
+4. Closing the panel keeps the queue running. Use **Stop remaining prompts** to prevent subsequent sends, or **Cancel current turn** to also request cancellation of the active turn.
+
+### Default Lists
+
+| Name | Max turns | Contents |
+|---|---:|---|
+| Park walk invitation | 6 | Walk invitation draft → questions and answers → final invitation |
+| Book club invitation | 6 | Book club draft → questions and answers → final invitation |
+| Polish the wording | 6 | Title, opening, key details, plain language, closing, one-line summary |
+| Explore alternatives | 15 | 5 title variations and 2 variations for each remaining step |
+| Park walk with variations | 21 | Park walk invitation → Explore alternatives |
+| Book club with variations | 21 | Book club invitation → Explore alternatives |
+
+## Editing Lists and Quick Run
+
+- **Quick run (`PQ`)**: Filters by list/sequence name and shared source titles. Use `↑`/`↓` to select and `Enter` to run (opens the input step first when run inputs are enabled). Pressing `Enter` during IME composition does not trigger selection. Click **Preview** to inspect messages before sending.
+- **Pins and recent runs**: Saved lists can be pinned to the top with **Pin list**. Lists whose first message is accepted by DSH appear under **Recent runs** (up to 8 IDs, excluding pinned items).
+- **Management view (`Settings → Prompt Queue` / `Manage lists`)**: Select a list on the left and edit one step at a time on the right. Configure pauses under **Review points** and duplicate or delete under **List settings**. Nothing is sent from Settings.
+- **Shared source library**: Promote an inline row with **Save as source** to reuse it across rows. Use **Detach as copy** to edit a row independently. Open **Impact · active links** to compare draft changes, affected active lists/sequences, changed turns, and review positions. Deleting a source lets you keep independent copies or replace it with another source.
+- **Sequences**: Use **New sequence** and **＋ Link list** to chain regular lists (lists can be repeated; sequences cannot be nested). Remove all references from sequences before deleting a linked list.
+- **Row controls and preview**: Reorder rows with arrows and uncheck to skip an entire row (disabled rows still require valid text and repeat counts). **Preview** supports one-off edits to individual repeated turns; these edits are cleared when running or returning to the editor.
+- **Undo / Redo**: Use ↶/↷ for unsaved edits in the editor. Continuous typing in one field and batch imports each count as one step; native `Ctrl+Z` still works inside text fields. History stays in memory while the editor is open (up to 20 edits, 8 MiB serialized) and clears on successful save.
+- **Language**: Select **Automatic · DSH** or a supported language at the top of PQ. Automatic mode checks the DSH language when opening the panel (falling back to the browser language); unsupported languages fall back to English. Manual choices persist in the browser and lock during active runs or recovery. Changing language never translates saved lists or recovery messages. To add default lists in another language, switch language and use **Manage lists → Import and export JSON → Add default lists**.
+
+## Variables, Run Inputs, and Conditional Repeats
+
+### Static Variables
+
+Enable **Use variables** on a row to substitute these 1-based tokens (no other variables are interpreted):
+
+- `{{step}}`: Row number within the regular list (including disabled rows)
+- `{{repeat_index}}`: Repeat iteration number within that row
+
+### Run Inputs
+
+Enable **Run inputs** on a row and place tokens such as `{{input.place}}` in the text.
+
+- Names must start with a letter or `_`, followed by letters, combining marks, digits, `_`, or `-` (max 64 characters, case-sensitive).
+- Each name is requested once across an entire sequence, in the order: input → preview → run.
+- Tokens inside supplied values are not substituted again.
+- Supplied values are excluded from lists, exports, and summaries, but the rendered prompt is sent to the model and stored in plain text in `runs.sqlite` for recovery. Do not enter secrets.
+- Only exports containing rows with run inputs enabled are written as JSON v2.
+
+### Conditional Early Stopping
+
+On rows with 3–5 repeats, enable **Stop after two consecutive clean results** (applies to sequences as well; appended instructions appear in preview).
+
+- A turn counts as clean only when it completes normally and the **last line** of its final assistant response is exactly `{"pq_result":"none"}`.
+- `{"pq_result":"found"}`, malformed output, cancellations, other turns, tool calls, code fences, and responses containing conflicting markers do not count as clean.
+- Two consecutive clean results skip only the remaining consecutive repeats of that row, stopping before review points, inserted prompts, or one-off edited messages.
+- Counts are never shared across rows or sequence steps, and manually marking an uncertain previous request complete does not count as clean.
+
+## Review Points and Run Control
+
+- **Saved review points**: Add review points to regular lists or sequences to pause before approval on future runs. **End of list** in a sequence tracks the last enabled row of that linked list, while row ends track repeat counts. If a linked list, row, or fixed iteration is removed or disabled, reassign or delete the review point. Multiple reviews on the same turn are approved together, and a review after the final turn completes automatically.
+- **In-flight controls**:
+  - **Pause / Resume**: Lets the active turn finish while holding the next submission.
+  - **Approve and continue**: Sends the next prompt waiting at a review point.
+  - **Manage remaining messages**: Reorder, edit, skip, or toggle reviews on unsent rows, and use **Insert next prompt** to prepend a prompt. Editing automatically pauses the queue. Skipped rows still count toward the 100-turn limit.
+  - **Stop remaining prompts**: Discards the remaining queue.
+  - **Cancel current turn**: Confirms the active turn belongs to PQ, requests cancellation from DSH, and stops remaining sends (already applied changes are not reverted).
+- **External input handling**: If another pending message is detected in DSH, auto-advance pauses until the session returns to idle. If request ownership becomes unclear or another input mixes into the current turn, the run stops.
+
+## Recovery and Save Conflicts
+
+### Run Recovery
+
+1. After reloading the app or page, open **PQ** in the **same profile and session**.
+2. If a saved run exists, review the evidence for the previous request, projected completed/skipped/pending counts, automatic skips, review holds, and the next prompt text.
+3. If the request is still running, wait for it to finish and click **Recheck history**. If completion is uncertain, check the conversation and actual results before choosing **Mark previous request complete** or **Skip previous request** (neither resends the previous request).
+4. Click **Recover run**, then **Resume** or **Approve and continue** to send remaining messages. **Discard record** deletes only the saved run record.
+
+Windows in the same browser and origin block concurrent runs using Web Locks. Explicitly recovering from another browser or port causes the previous window's next save or submission to fail ownership checks (without automatically cancelling an active DSH request).
+
+### Save Conflicts
+
+When multiple windows edit the same profile, the first save becomes the latest version. Subsequent conflicting saves open **Resolve save conflicts**:
+
+- If only different rows in the same list changed, a merged proposal is shown under **Preview combined list**.
+- Overlapping row edits or changes to order, review points, variable declarations, linked sources, or sequences require choosing between your draft and the latest saved copy.
+- Missing references or duplicate names block saving. Use **Save a full copy of my draft** to add your entire draft under new IDs (subject to the same size limits). If another save arrives during review, the comparison restarts from the new baseline.
+
+## Import, Export, and Run Summaries
+
+### JSON Import and Export
+
+| Format | Identifier (`format`) | Included | Excluded |
+|---|---|---|---|
+| Prompt Queue JSON v1 / v2 | `dsh-prompt-queue` | Selected lists with dependencies, or everything (`v2` when run inputs are declared) | Run history, profile metadata, supplied input values |
+| Structure-only JSON v1 | `dsh-prompt-queue-structure` | Order, repeat counts, enabled status, source links, review positions | Names, prompt text, original IDs, variable/input declarations, early stop |
+
+- Imports are previewed before **Add to lists → Save**. Items are added as independent copies with numbered names on collisions and never auto-run.
+- Structure-only imports assign numbered names; fill each shared source once and every inline row (including disabled rows) before saving.
+
+### Run Summaries
+
+**Keep run summaries** under **Run summaries** at the top of PQ is off by default. When enabled, up to the 20 most recent runs started afterward are retained.
+
+- Stored: initial step order, stop reason, completed/manually skipped/automatically skipped/unfinished counts, elapsed time (including waits and recovery), and conditional repeat outcome codes
+- Excluded: prompts, replies, file paths, tokens, list names, and session IDs
+- Disabling retention and confirming deletion clears active and stored summaries (recovery records and presets remain).
+- Select two records as `A` and `B` to compute `B − A` locally. Equal step counts also show position-by-position comparisons. Reloading or disabling retention clears the selection.
+
+## Storage and Limits
+
+### Profile Storage (`prompt-queue/`)
+
+| File | Purpose | Notes |
+|---|---|---|
+| `presets.json` | Lists, shared sources, sequences, and review points | Plain text |
+| `presets.v1.backup.json` | Automatic backup created before the first save of a legacy v1 file | Plain text; save is rejected if an existing backup differs from the source |
+| `presets.lock.sqlite` | Serializes conflict checks and file replacement per profile | Not used by external editors or older hosts |
+| `runs.sqlite` | Recovery checkpoints and optional run summary tables | Recovery prompts stored in plain text (cleared on completion, stop, or discard) |
+| `preferences.sqlite` | Pinned and recent run IDs | Excluded from JSON backups |
+
+### Limits
+
+| Item | Limit |
+|---|---|
+| Turns per run | 100 (including skipped rows) |
+| Profile file / JSON import file | 2 MiB |
+| Shared sources per file | 2,000 |
+| Lists + sequences per file | 500 |
+| Run save request body (UTF-8 JSON) | 8 MiB |
+| Editor undo / redo history | 20 edits / 8 MiB serialized (in memory) |
+| Retained run summaries | 20 most recent |
+| Recent runs shown | 8 most recent |
+
+When starting a run, duplicate prompt bodies are sent once; subsequent updates send deltas against the host-acknowledged state (older hosts use full saves). Exceeding the run limit reports the first offending position and the minimum byte overflow.
+
+## Limitations
+
+- Submission checks require receipt confirmation, a matching user message for the request ID, normal turn completion, and idle state. Turn completion does not guarantee the model's work succeeded.
+- Conditional early stopping relies on the model's report and cannot guarantee the absence of defects.
+- Automatic retry and exactly-once execution are not guaranteed. Network interruptions may leave DSH acceptance and local persistence out of sync.
+- No new requests are sent while the client is closed. Requests already sent may continue running in DSH.
+- Runs stop if required session, event, cancel, or request ID contracts are missing, or if the final message structure for a conditional turn cannot be verified.
+- New sends are blocked when storage or Web Locks are unavailable.
+- `presets.json`, `presets.v1.backup.json`, active records in `runs.sqlite`, and JSON v1/v2 exports store prompts in plain text. Avoid storing or entering secrets.
+- Composer slots and event contracts can change across DSH versions. Web checks do not certify the desktop UI.
+
+## Development and Verification
+
+```sh
+npm test                   # Build and run unit tests
+npm run benchmark:storage  # Measure 15/21/100-turn save requests and bytes (enforces 699,209-byte cap at 21 turns)
+npm run smoke              # Install into a temporary web profile and run mock-model E2E checks (DSH + Chrome required)
+npm run benchmark          # Run storage, preview p95, session notification, and queue/recovery checks
+```
+
+Host check environment variables and flags:
+
+- `DSH_HOST_DIR`: Path to the baseline DSH installation (defaults to the standard Windows path)
+- `DSH_CANDIDATE_DIR`: Path to a separate candidate DSH installation (tested with the same `.tgz` SHA-256 in a fresh temporary profile per host)
+- `npm run smoke -- --require-candidate`: Requires both baseline and candidate checks to pass (automatically enforced when `engines.dsh` differs from baseline). Results are written to `dist/host-checks.json`; passing candidate checks does not change the pinned support version automatically.

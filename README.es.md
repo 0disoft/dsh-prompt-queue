@@ -1,54 +1,195 @@
-# DSH Prompt Queue 0.13
+# DSH Prompt Queue
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-Envía instrucciones en orden en una sesión web de DeepSeek Harness 0.3.0-rc.4. Cada mensaje espera a que termine el turno anterior. Usa una sesión normal sin actividad. No admite TUI ni subagentes.
+Plugin de cliente web para DeepSeek Harness `0.3.0-rc.4`. Envía varios prompts en orden dentro de una sola sesión normal, esperando a que cada mensaje termine como un turno independiente y la sesión vuelva a quedar inactiva antes de enviar el siguiente.
 
-## v0.24 · Prompt Queue
+> TUI y subagentes no están soportados.
 
-Las pruebas de DSH verifican por instalación el acceso a ajustes, la sustitución de entradas, la recuperación, la cancelación y la lectura de listas antiguas. Se mantiene la compatibilidad con 0.3.0-rc.4. La interfaz de escritorio se verifica por separado.
+## Funciones principales
 
-Los resúmenes están desactivados por defecto. Elige A y B para comparar localmente pasos completados, omitidos manual o automáticamente, sin terminar y tiempo (B − A). Si hay tantos pasos en A como en B, puedes compararlos por posición. Las tareas pueden diferir y el tiempo puede incluir esperas y revisiones. Actualizar o desactivar el historial borra la selección.
-
-Si dos ventanas editan filas distintas de una lista, revisa la combinación propuesta y los números de fila antes de guardar. También puedes elegir una sola versión. Si cambia la misma fila, el orden, las revisiones, las variables, las fuentes vinculadas o las combinaciones, elige manualmente. Un nuevo guardado exige otra comparación.
-
-Tras una interrupción, abre **PQ** en la misma sesión. Comprueba el historial disponible, los recuentos previstos, los saltos automáticos, las revisiones y el siguiente mensaje. Si hay dudas, comprueba el resultado antes de marcar la solicitud como completada u omitida. Ninguna opción la reenvía. Reanuda o aprueba por separado para continuar.
-
-Activa **Datos de ejecución** en la fila y escribe `{{input.place}}`. Enter pide cada nombre una vez por combinación. Revisa antes de ejecutar. Los valores literales no se guardan en listas, exportaciones ni resúmenes. El texto final se envía al modelo y se guarda sin cifrar para la recuperación. Evita los secretos. Solo las exportaciones con declaraciones usan JSON v2. Las estructuras las omiten.
-
-**Compartir solo la estructura** exporta la selección. **Compartir todas las estructuras** exporta todas las listas y combinaciones. Se ven el orden, las repeticiones, el estado activo, los vínculos y las revisiones. Se excluyen nombres, textos, ID originales, sustitución de variables y cierre anticipado. Al importar se asignan nombres numerados. Completa cada fuente una vez y cada fila independiente, incluso las inactivas. Revisa, añade y guarda.
-
-La ejecución rápida reutiliza los resultados al navegar con las flechas. Al editar listas largas se reutiliza el tamaño en bytes del texto sin cambios y se recalcula el plan si cambian las fuentes vinculadas o los puntos de revisión.
-
-Abre **Impacto** para comparar el texto guardado con el editado en el orden del borrador. Verás listas y combinaciones activas, turnos modificados y revisiones. Las fuentes nuevas muestran todos los usos activos. Desde una fila puedes separar una copia y, tras confirmar, restaurar el texto compartido guardado. Se mantienen los cambios de título y las combinaciones siguen usando la lista.
-
-Usa ↶ Deshacer y ↷ Rehacer antes de guardar. Escribir en un campo o importar un lote cuenta como una operación. Ctrl+Z conserva su función nativa. El historial se mantiene en memoria mientras el editor esté abierto (20 cambios y 8 MiB serializados como máximo). Se borra al guardar correctamente y no afecta a la cola en curso.
-
-Selecciona un paso o usa Tab para ver su título completo y hasta dos líneas de texto. La ejecución rápida muestra el primer paso activo, el máximo de turnos y si hay revisiones.
-
-En **Settings → Prompt Queue**, elige una lista y edita un paso y sus repeticiones. Abre **Puntos de revisión** o **Ajustes de lista** para más opciones. Guarda los cambios. En una conversación, abre **PQ**, busca, elige con ↑/↓ y pulsa Enter para ejecutar. Usa **Vista previa** para revisar antes de enviar o **Gestionar listas** para editar.
-
-## Iniciar una ejecución
-
-1. Pulsa **PQ** junto al cuadro de entrada. **Automático · DSH** consulta el idioma de DSH al abrir el panel y, si no está disponible, el del navegador. Los idiomas no admitidos usan inglés. La selección manual se recuerda localmente.
-2. Elige una lista o **＋ Nueva lista**. Crea una invitación a un paseo o al club de lectura en seis turnos. Prueba seis mejoras o 15 variantes. Cada ejemplo combinado tiene 21 turnos.
-3. Comprueba cada mensaje en **Vista previa**. Los ejemplos piden texto en el chat. Tus instrucciones se guardan en el perfil local hasta que las envíes o exportes.
-4. Inicia la ejecución en la sesión de destino. Cerrar el panel no la detiene. **Detener envíos pendientes** impide el siguiente envío. **Cancelar turno actual** también solicita a DSH que interrumpa el turno activo.
-
-## Listas y recuperación
-
-- Editar una fuente compartida afecta a todas las filas vinculadas. Separa una copia para editarla por su cuenta. Activa las variables `{{step}}` y `{{repeat_index}}` para usar los números de fila original y repetición, desde 1.
-- Un punto de revisión pausa la cola hasta tu aprobación. Con 3–5 repeticiones, la parada anticipada omite las restantes tras dos respuestas consecutivas sin hallazgos. Verifica los resultados del modelo.
-- **Guardar** escribe las listas en texto plano en el perfil DSH. Evita secretos. Cambiar el idioma conserva los textos guardados. En **Importar y exportar JSON → Añadir listas predeterminadas**, revisa las copias, añádelas y guarda. Las exportaciones estándar v1 incluyen fuentes y rutas.
-- Límites de 100 turnos, 2 MiB para listas y 8 MiB por ejecución. Al recargar, abre PQ y comprueba la última solicitud antes de recuperar. No se reenvían solicitudes dudosas. Los resúmenes opcionales conservan hasta 20 ejecuciones sin instrucciones ni respuestas.
+- **Listas y secuencias**: Listas reutilizables, biblioteca de fuentes compartidas y combinaciones ordenadas de listas
+- **Ejecución rápida**: Busca, fija, accede a ejecuciones recientes y lanza colas desde el panel **PQ** junto al editor de mensajes
+- **Valores dinámicos y parada condicional**: `{{step}}`, `{{repeat_index}}`, entradas en ejecución (`{{input.<name>}}`) y parada anticipada tras dos informes sin hallazgos consecutivos
+- **Puntos de revisión y control**: Pausas de aprobación guardadas, edición o inserción de mensajes pendientes, detención de envíos restantes y cancelación del turno actual
+- **Recuperación y fusión de conflictos**: Recuperación respaldada por SQLite, bloqueo multi-ventana mediante Web Locks y propuestas de fusión por fila ante conflictos al guardar
+- **Compartir y resúmenes**: Importación/exportación en JSON v1/v2 y JSON solo de estructura, además de resúmenes opcionales con comparación A/B
+- **Interfaz multilingüe**: Español, inglés, coreano, chino simplificado, hindi y francés
 
 ## Instalación
 
-Usa Node.js 22.13+ y npm. Reinicia el perfil web después de instalar. Desinstala con `dsh plugin --profile web remove @0disoft/dsh-prompt-queue`. Se conservan las listas.
+Requisitos: Node.js `22.13+`, npm, DeepSeek Harness `0.3.0-rc.4`
 
 ```sh
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.1.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.2.tgz
 ```
+
+Reinicia el perfil web después de instalar. Para desinstalar (las listas guardadas se conservan):
+
+```sh
+dsh plugin --profile web remove @0disoft/dsh-prompt-queue
+```
+
+## Inicio rápido
+
+1. En una sesión normal sin mensajes pendientes, abre **PQ** junto al editor.
+2. Elige una lista predeterminada o pulsa **Nueva lista** para indicar nombre, texto y repeticiones. **Guardar** escribe en `prompt-queue/presets.json` dentro del perfil de DSH.
+3. Abre **Vista previa** para comprobar el orden y el texto final y pulsa **N turnos · Ejecutar**. Los cambios sin guardar también se aplican a la ejecución actual.
+4. Cerrar el panel mantiene la cola en marcha. Usa **Detener envíos pendientes** para frenar el siguiente envío, o **Cancelar turno actual** para pedir además la cancelación del turno en curso.
+
+### Listas predeterminadas
+
+| Nombre | Turnos máx. | Contenido |
+|---|---:|---|
+| Invitación a un paseo | 6 | Borrador → preguntas y respuestas → invitación final |
+| Invitación al club de lectura | 6 | Borrador del club → preguntas y respuestas → invitación final |
+| Pulir el texto | 6 | Título, apertura, datos clave, lenguaje sencillo, cierre, resumen breve |
+| Explorar alternativas | 15 | 5 variantes de título y 2 por cada uno de los demás pasos |
+| Paseo con variantes | 21 | Invitación a un paseo → Explorar alternativas |
+| Club de lectura con variantes | 21 | Invitación al club de lectura → Explorar alternativas |
+
+## Edición de listas y ejecución rápida
+
+- **Ejecución rápida (`PQ`)**: Filtra por nombre de lista/secuencia y títulos de fuentes compartidas. Muévete con `↑`/`↓` y pulsa `Enter` para ejecutar (si hay datos de ejecución, pide primero los valores). Pulsar `Enter` durante la composición IME no selecciona elementos. Pulsa **Vista previa** para revisar antes de enviar.
+- **Fijadas y recientes**: Fija listas guardadas con **Fijar lista**. Cuando DSH acepta el primer mensaje de una lista guardada, aparece en **Recientes** (máximo 8, sin duplicar fijadas).
+- **Gestión (`Settings → Prompt Queue` / `Gestionar listas`)**: Selecciona una lista a la izquierda y edita un paso cada vez a la derecha. Configura pausas en **Puntos de revisión** y duplica o elimina en **Ajustes de lista**. No se envía nada desde la configuración.
+- **Fuentes compartidas**: Usa **Guardar como fuente** para reutilizar una fila en varias listas. **Separar como copia** permite editar una fila de forma independiente. **Impacto · vínculos activos** compara los cambios del borrador frente a lo guardado, mostrando listas/secuencias afectadas, turnos modificados y posiciones de revisión. Al eliminar una fuente puedes conservar copias independientes o reemplazarla por otra.
+- **Secuencias**: Con **Nueva secuencia** y **＋ Vincular lista** encadenas listas normales (se pueden repetir listas; no se pueden anidar secuencias). Quita la referencia en las secuencias antes de eliminar una lista vinculada.
+- **Filas y vista previa**: Reordena con flechas y desmarca para omitir una fila completa (las filas desactivadas siguen exigiendo texto y repeticiones válidos). **Vista previa** permite editar una única repetición de forma puntual; el cambio se limpia al ejecutar o volver al editor.
+- **Deshacer / Rehacer**: Usa ↶/↷ para cambios sin guardar. Escribir seguido en un campo o importar un lote cuenta como un solo paso; `Ctrl+Z` mantiene su comportamiento nativo en los campos de texto. El historial permanece en memoria mientras el editor está abierto (hasta 20 cambios, 8 MiB serializados) y se borra al guardar.
+- **Idioma**: Elige **Automático · DSH** o un idioma soportado en la parte superior de PQ. En modo automático se lee el idioma de DSH al abrir el panel (o el del navegador si falla); los idiomas no soportados usan inglés. La selección manual se guarda en el navegador y se bloquea durante ejecuciones o recuperaciones. Cambiar el idioma no traduce listas guardadas ni mensajes en recuperación. Para añadir las listas por defecto en otro idioma, cambia el idioma y usa **Gestionar listas → Importar y exportar JSON → Añadir listas predeterminadas**.
+
+## Variables, datos de ejecución y parada condicional
+
+### Variables estáticas
+
+Activa **Usar variables** en una fila para sustituir estos marcadores (base 1; no se interpretan otras variables):
+
+- `{{step}}`: Número de fila dentro de la lista normal (incluye filas desactivadas)
+- `{{repeat_index}}`: Número de repetición dentro de esa fila
+
+### Datos de ejecución
+
+Activa **Datos de ejecución** en una fila y añade marcadores como `{{input.place}}` en el texto.
+
+- El nombre debe empezar por letra o `_` y seguir con letras, marcas combinatorias, dígitos, `_` o `-` (máx. 64 caracteres, sensible a mayúsculas).
+- Cada nombre se solicita una sola vez en toda la secuencia, siguiendo el orden: entrada → vista previa → ejecución.
+- Los marcadores dentro de los valores introducidos no se vuelven a sustituir.
+- Los valores no se guardan en listas, exportaciones ni resúmenes, pero el texto final se envía al modelo y se guarda en texto plano en `runs.sqlite` para recuperación. No introduzcas secretos.
+- Solo las exportaciones que incluyen filas con datos de ejecución usan JSON v2.
+
+### Parada condicional por repetición
+
+En filas de 3 a 5 repeticiones puedes activar **Parar tras dos resultados sin hallazgos** (aplicable también a secuencias; la vista previa muestra la instrucción añadida).
+
+- Un turno cuenta como sin hallazgos solo si termina normalmente y la **última línea** de la respuesta final del asistente es exactamente `{"pq_result":"none"}`.
+- No cuentan `{"pq_result":"found"}`, errores de formato, cancelaciones, otros turnos, llamadas a herramientas, bloques de código ni respuestas con marcadores contradictorios.
+- Dos resultados consecutivos sin hallazgos omiten solo las repeticiones restantes seguidas de esa fila, deteniéndose antes de puntos de revisión, inserciones o mensajes editados puntualmente.
+- El contador no se comparte entre filas ni pasos de secuencia, y marcar manualmente una solicitud incierta como completada no cuenta como sin hallazgos.
+
+## Puntos de revisión y control de ejecución
+
+- **Puntos de revisión guardados**: Añade pausas en listas o secuencias para aprobar antes de continuar en futuras ejecuciones. **Fin de lista** en una secuencia sigue a la última fila activa de esa lista vinculada, y el final de fila sigue al número de repeticiones. Si se elimina o desactiva el destino o una repetición concreta, reasigna o elimina el punto. Varias revisiones en el mismo turno se aprueban juntas; tras el último turno finaliza automáticamente.
+- **Control en curso**:
+  - **Pausar / Reanudar**: Deja terminar el turno actual y retiene el siguiente envío.
+  - **Aprobar y continuar**: Envía el siguiente mensaje detenido en un punto de revisión.
+  - **Gestionar pendientes**: Reordena, edita, omite o cambia revisiones de filas aún no enviadas, y añade un mensaje al inicio con **Insertar siguiente instrucción**. Editar pausa automáticamente la cola. Las filas omitidas cuentan para el límite de 100 turnos.
+  - **Detener envíos pendientes**: Descarta la cola restante.
+  - **Cancelar turno actual**: Comprueba que el turno activo pertenece a PQ, pide cancelación a DSH y detiene los envíos restantes (no revierte cambios ya aplicados).
+- **Entrada externa**: Si se detecta otro mensaje pendiente en DSH, el avance automático queda retenido hasta que vuelva a estar inactivo. Si la propiedad de la solicitud no es clara o se mezcla otra entrada en el turno actual, la ejecución se detiene.
+
+## Recuperación y conflictos de guardado
+
+### Recuperación de ejecuciones
+
+1. Tras recargar la aplicación o la página, abre **PQ** en el **mismo perfil y la misma sesión**.
+2. Si existe una ejecución guardada, revisa la evidencia de la solicitud anterior, los conteos previstos (completados, omitidos, pendientes), las omisiones automáticas, las pausas de revisión y el próximo mensaje.
+3. Si la solicitud sigue en curso, espera a que termine y pulsa **Revisar historial**. Si el resultado es incierto, comprueba la conversación y los efectos reales antes de elegir **Marcar la solicitud anterior como completada** u **Omitir solicitud anterior** (ninguna reenvía la solicitud anterior).
+4. Pulsa **Recuperar ejecución** y después **Reanudar** o **Aprobar y continuar** para enviar lo pendiente. **Descartar registro** borra únicamente el registro guardado.
+
+Varias ventanas del mismo navegador y origen bloquean ejecuciones simultáneas con Web Locks. Recuperar explícitamente desde otro navegador o puerto hace que el siguiente guardado o envío de la ventana anterior falle la comprobación de propiedad (sin cancelar automáticamente la solicitud activa en DSH).
+
+### Conflictos de guardado
+
+Si varias ventanas editan el mismo perfil, el primero que guarda define la última versión. El siguiente guardado conflictivo abre **Resolver conflictos**:
+
+- Cuando solo cambiaron filas distintas de la misma lista, se propone una combinación en **Vista previa de la lista combinada**.
+- Los cambios solapados o las modificaciones de orden, puntos de revisión, declaraciones de variables, fuentes vinculadas o secuencias requieren elegir entre tu borrador y la última versión guardada.
+- Las referencias rotas o los nombres duplicados bloquean el guardado. **Guardar copia completa** añade tu borrador entero con nuevos ID (bajo los mismos límites de tamaño). Si ocurre otro guardado durante la revisión, se vuelve a comparar con la nueva base.
+
+## Importación, exportación y resúmenes
+
+### Importación y exportación JSON
+
+| Formato | Identificador (`format`) | Incluye | Excluye |
+|---|---|---|---|
+| Prompt Queue JSON v1 / v2 | `dsh-prompt-queue` | Listas seleccionadas y dependencias, o todo (`v2` si declara datos de ejecución) | Historial de ejecuciones, metadatos del perfil, valores de entrada |
+| JSON solo de estructura v1 | `dsh-prompt-queue-structure` | Orden, repeticiones, estado activo, vínculos a fuentes, posiciones de revisión | Nombres, texto, ID originales, declaraciones de variables/entradas, parada condicional |
+
+- La importación muestra vista previa antes de **Añadir a listas → Guardar**. Se crean copias independientes, se numeran nombres repetidos y nunca se ejecuta automáticamente.
+- Al importar solo estructura se generan nombres numerados; debes rellenar cada fuente compartida una vez y cada fila directa (incluidas las desactivadas).
+
+### Resúmenes de ejecución
+
+**Guardar resúmenes** dentro de **Resúmenes** en la parte superior de PQ está desactivado por defecto. Al activarlo se guardan hasta las 20 ejecuciones más recientes iniciadas a partir de ese momento.
+
+- Incluye: orden inicial de pasos, motivo de cierre, conteos (completados, omitidos manualmente, omitidos automáticamente, sin terminar), tiempo transcurrido (con esperas y recuperación) y códigos de resultado condicional
+- Excluye: prompts, respuestas, rutas, tokens, nombres de lista e ID de sesión
+- Desactivar y confirmar el borrado elimina los resúmenes activos y guardados (los registros de recuperación y presets se mantienen).
+- Seleccionar dos registros como `A` y `B` calcula `B − A` localmente. Con igual número de pasos se muestra también la comparación por posición. Recargar o desactivar limpia la selección.
+
+## Almacenamiento y límites
+
+### Archivos del perfil (`prompt-queue/`)
+
+| Archivo | Uso | Notas |
+|---|---|---|
+| `presets.json` | Listas, fuentes compartidas, secuencias y puntos de revisión | Texto plano |
+| `presets.v1.backup.json` | Copia automática previa al primer guardado de un archivo v1 antiguo | Texto plano; rechaza guardar si difiere del origen |
+| `presets.lock.sqlite` | Serializa la comprobación de conflictos y sustitución del archivo | Editores externos u hosts antiguos no usan este bloqueo |
+| `runs.sqlite` | Puntos de control de recuperación y tablas opcionales de resúmenes | Prompts en texto plano (se vacían al finalizar, detener o descartar) |
+| `preferences.sqlite` | ID fijados y recientes | Excluido de respaldos JSON |
+
+### Límites
+
+| Elemento | Límite |
+|---|---|
+| Turnos por ejecución | 100 (incluidas filas omitidas) |
+| Archivo de perfil / importación JSON | 2 MiB |
+| Fuentes compartidas por archivo | 2.000 |
+| Listas + secuencias por archivo | 500 |
+| Petición de guardado de ejecución (UTF-8 JSON) | 8 MiB |
+| Historial deshacer / rehacer del editor | 20 cambios / 8 MiB serializados (en memoria) |
+| Resúmenes guardados | Últimos 20 |
+| Ejecuciones recientes mostradas | Últimas 8 |
+
+Al iniciar una ejecución, los cuerpos duplicados se envían una sola vez; las actualizaciones siguientes envían solo diferencias respecto al estado confirmado por el host (los hosts antiguos guardan el estado completo). Si se excede el límite se indica la primera posición afectada y el exceso mínimo en bytes.
+
+## Limitaciones
+
+- Cada envío espera confirmación de recepción, mensaje de usuario con el mismo ID de solicitud, cierre normal del turno y estado inactivo. Un turno completado no garantiza que el trabajo del modelo sea correcto.
+- La parada condicional depende del informe del modelo y no garantiza ausencia de defectos.
+- No se garantizan reintentos automáticos ni ejecución exactamente una vez (exactly-once). Un corte de red puede desincronizar la aceptación en DSH y el guardado local.
+- Mientras el cliente está cerrado no se envían nuevas solicitudes; las ya enviadas pueden seguir ejecutándose en DSH.
+- La ejecución se detiene si faltan los contratos requeridos de sesión, eventos, cancelación o ID de solicitud, o si no puede verificarse la estructura del mensaje final en un turno condicional.
+- Los nuevos envíos se bloquean si el almacenamiento o Web Locks no están disponibles.
+- `presets.json`, `presets.v1.backup.json`, los registros activos en `runs.sqlite` y las exportaciones JSON v1/v2 guardan prompts en texto plano. No guardes ni introduzcas secretos.
+- Los espacios del editor y contratos de eventos pueden cambiar según la versión de DSH. Las comprobaciones web no certifican la interfaz de escritorio.
+
+## Desarrollo y verificación
+
+```sh
+npm test                   # Compilación y pruebas unitarias
+npm run benchmark:storage  # Mide solicitudes y bytes en 15/21/100 turnos (tope de 699.209 bytes en 21 turnos)
+npm run smoke              # Instala en un perfil web temporal y ejecuta E2E con modelo simulado (DSH + Chrome)
+npm run benchmark          # Ejecuta pruebas de almacenamiento, p95 de vista previa, notificaciones y cola/recuperación
+```
+
+Variables y opciones de verificación por host:
+
+- `DSH_HOST_DIR`: Ruta de instalación base de DSH (por defecto usa la ruta estándar de Windows)
+- `DSH_CANDIDATE_DIR`: Ruta de una instalación candidata independiente (valida el mismo `.tgz` por SHA-256 en perfiles temporales separados)
+- `npm run smoke -- --require-candidate`: Exige aprobar tanto la base como la candidata (se exige automáticamente si `engines.dsh` difiere de la base). Los resultados se guardan en `dist/host-checks.json`; aprobar una candidata no cambia automáticamente la versión soportada.

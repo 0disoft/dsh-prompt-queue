@@ -1,54 +1,195 @@
-# DSH Prompt Queue 0.13
+# DSH Prompt Queue
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-Envoyez des consignes en série dans une même session web de DeepSeek Harness 0.3.0-rc.4. Chaque message attend la fin du tour précédent. Utilisez une session normale au repos. Le mode TUI et les sous-agents ne sont pas pris en charge.
+Plugin client web pour DeepSeek Harness `0.3.0-rc.4`. Il envoie plusieurs prompts dans l’ordre au sein d’une même session standard, en attendant que chaque message se termine comme un tour indépendant et que la session redevienne inactive avant d’envoyer le suivant.
 
-## v0.24 · Prompt Queue
+> TUI et les sous-agents ne sont pas pris en charge.
 
-Les contrôles DSH vérifient les paramètres, la substitution des entrées, la reprise, l’annulation et la lecture des anciennes listes pour chaque installation. Seule la version 0.3.0-rc.4 reste prise en charge. L’interface de bureau se vérifie séparément.
+## Fonctionnalités
 
-La conservation des résumés est désactivée par défaut. Choisissez A et B pour comparer localement les étapes terminées, ignorées manuellement ou automatiquement, inachevées et la durée (B − A). À nombre égal, comparez les étapes par position. Les tâches peuvent différer et la durée peut inclure les attentes et vérifications. Actualiser ou désactiver la conservation efface la sélection.
-
-Si deux fenêtres modifient des lignes différentes, vérifiez la liste combinée et les numéros de ligne avant de sauvegarder. Vous pouvez aussi choisir une seule version. Les modifications communes, de l’ordre, des validations, des variables, des sources liées ou des combinaisons nécessitent un choix manuel. Tout nouvel enregistrement relance la comparaison.
-
-Après une interruption, ouvrez **PQ** dans la même session. Vérifiez les indices disponibles, les compteurs prévus, les répétitions ignorées, les validations et le prochain message. En cas de doute, vérifiez le résultat avant de marquer la demande comme terminée ou ignorée. Aucun choix ne la renvoie. Reprenez ou validez ensuite pour continuer.
-
-Activez **Saisie au lancement** sur une ligne et ajoutez `{{input.place}}`. Entrée demande chaque valeur une seule fois par combinaison. Vérifiez avant de lancer. Les valeurs littérales restent hors des listes, exports et résumés. Le texte final est envoyé au modèle et conservé en clair pour la reprise. Évitez les secrets. Seuls les exports avec des déclarations utilisent JSON v2. Les structures les excluent.
-
-**Partager la structure seule** exporte la sélection. **Partager toutes les structures** inclut toutes les listes et combinaisons. Ordre, répétitions, activation, liens et points de validation restent visibles. Noms, textes, identifiants d’origine, substitution de variables et arrêt anticipé sont exclus. L’import attribue des noms numérotés. Renseignez chaque source une fois et chaque ligne indépendante, même inactive. Vérifiez, ajoutez et enregistrez.
-
-L’exécution rapide réutilise les résultats lors de la navigation avec les flèches. Pour les longues listes, l’éditeur réutilise la taille en octets des textes inchangés et recalcule le plan si une source liée ou une validation change.
-
-Ouvrez **Impact** pour comparer le texte enregistré et le texte modifié selon l’ordre du brouillon. Vérifiez les listes et combinaisons actives, les tours modifiés et les validations. Une nouvelle source affiche tous ses usages actifs. Depuis une ligne, détachez une copie et confirmez le rétablissement du texte partagé enregistré. Le titre modifié reste en place et les combinaisons utilisent toujours la liste.
-
-Utilisez ↶ Annuler la modification et ↷ Rétablir avant l’enregistrement. La saisie dans un champ ou un import groupé compte pour une modification. Ctrl+Z reste natif. L’historique reste en mémoire pendant l’édition (20 modifications et 8 Mio sérialisés au maximum). Il est effacé après un enregistrement réussi et ne modifie pas la file en cours.
-
-Sélectionnez une étape ou utilisez Tab pour voir le titre complet et jusqu’à deux lignes de texte. L’exécution rapide indique la première étape active, le nombre maximal de tours et la présence de validations.
-
-Dans **Settings → Prompt Queue**, choisissez une liste et modifiez une étape et ses répétitions. Ouvrez **Points de contrôle** ou **Réglages de liste** pour les autres options. Enregistrez avant de quitter. Dans la conversation, ouvrez **PQ**, recherchez, sélectionnez avec ↑/↓ et appuyez sur Entrée pour lancer. Utilisez **Aperçu** pour vérifier ou **Gérer les listes** pour modifier.
-
-## Lancer une exécution
-
-1. Cliquez sur **PQ** près du champ de saisie. À l’ouverture, **Automatique · DSH** suit la langue de DSH puis celle du navigateur si nécessaire. L’anglais sert de repli. Le choix manuel est mémorisé localement.
-2. Choisissez une liste ou **＋ Nouvelle liste**. Rédigez une invitation à une balade ou au club de lecture en six tours. Essayez six retouches ou 15 variantes. Un exemple combiné comprend 21 tours.
-3. Vérifiez chaque message dans **Aperçu**. Les exemples demandent du texte dans la conversation. Vos consignes restent dans le profil local jusqu’à leur envoi ou exportation.
-4. Lancez la file dans la session cible. Fermer le panneau ne l’arrête pas. **Arrêter les envois restants** empêche le prochain envoi. **Annuler le tour en cours** demande aussi à DSH d’interrompre ce tour.
-
-## Listes et reprise
-
-- Une source partagée modifie toutes les lignes liées. Détachez une copie pour la modifier séparément. Activez les variables `{{step}}` et `{{repeat_index}}` pour insérer les numéros de ligne initiale et de répétition, à partir de 1.
-- Un point de contrôle attend votre validation. Pour 3 à 5 répétitions, l’arrêt anticipé ignore les suivantes après deux réponses consécutives sans anomalie signalée. Vérifiez les conclusions du modèle.
-- **Enregistrer** écrit les listes en clair dans le profil DSH. Évitez les secrets. Changer de langue préserve les textes enregistrés. Ouvrez **Importer et exporter en JSON → Ajouter les listes par défaut**, vérifiez les copies, ajoutez-les et enregistrez. Les exports v1 classiques incluent les sources et les chemins.
-- Limites de 100 tours, 2 MiB pour les listes et 8 MiB par exécution. Après actualisation, ouvrez PQ et vérifiez la dernière demande avant la reprise. Les demandes incertaines ne sont pas renvoyées. Les résumés facultatifs conservent jusqu’à 20 exécutions sans consignes ni réponses.
+- **Listes et séquences** : Listes de prompts réutilisables, bibliothèque de sources partagées et séquences ordonnées de listes
+- **Exécution rapide** : Recherche, épinglage, accès aux exécutions récentes et lancement depuis le panneau **PQ** près de la zone de saisie
+- **Valeurs dynamiques et arrêt conditionnel** : `{{step}}`, `{{repeat_index}}`, saisies au lancement (`{{input.<name>}}`) et arrêt anticipé après deux réponses consécutives sans anomalie
+- **Points de contrôle et pilotage** : Pauses de validation enregistrées, édition/insertion des messages restants, arrêt des envois suivants et annulation du tour en cours
+- **Reprise et fusion des conflits** : Reprise basée sur SQLite, blocage multi-fenêtre via Web Locks et proposition de fusion ligne par ligne en cas de conflit d’enregistrement
+- **Partage et résumés** : Import/export JSON v1/v2 et JSON structure seule, résumés d’exécution optionnels avec comparaison A/B
+- **Interface multilingue** : Français, anglais, coréen, chinois simplifié, hindi et espagnol
 
 ## Installation
 
-Utilisez Node.js 22.13+ et npm. Redémarrez le profil web après installation. La commande `dsh plugin --profile web remove @0disoft/dsh-prompt-queue` désinstalle le module et conserve les listes.
+Prérequis : Node.js `22.13+`, npm, DeepSeek Harness `0.3.0-rc.4`
 
 ```sh
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.1.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.2.tgz
 ```
+
+Redémarrez le profil web après l’installation. Pour désinstaller (les listes enregistrées sont conservées) :
+
+```sh
+dsh plugin --profile web remove @0disoft/dsh-prompt-queue
+```
+
+## Démarrage rapide
+
+1. Dans une session standard sans message en attente, ouvrez **PQ** près de la zone de saisie.
+2. Choisissez une liste par défaut ou cliquez sur **Nouvelle liste** pour saisir le nom, le texte et le nombre de répétitions. **Enregistrer** écrit dans `prompt-queue/presets.json` du profil DSH.
+3. Ouvrez **Aperçu** pour vérifier l’ordre et le texte final, puis cliquez sur **N tours · Lancer**. Les modifications non enregistrées s’appliquent aussi à l’exécution en cours.
+4. Fermer le panneau laisse la file active. Utilisez **Arrêter les envois restants** pour bloquer les envois suivants, ou **Annuler le tour en cours** pour demander aussi l’interruption du tour actif.
+
+### Listes par défaut
+
+| Nom | Tours max. | Contenu |
+|---|---:|---|
+| Invitation à une balade | 6 | Brouillon → questions et réponses → invitation finale |
+| Invitation au club de lecture | 6 | Brouillon du club → questions et réponses → invitation finale |
+| Améliorer le texte | 6 | Titre, introduction, informations clés, langage simple, conclusion, résumé en une phrase |
+| Explorer des variantes | 15 | 5 variantes de titre et 2 variantes pour chaque autre étape |
+| Balade et variantes | 21 | Invitation à une balade → Explorer des variantes |
+| Club de lecture et variantes | 21 | Invitation au club de lecture → Explorer des variantes |
+
+## Édition des listes et exécution rapide
+
+- **Exécution rapide (`PQ`)** : Filtre par nom de liste/séquence et titre de source partagée. Utilisez `↑`/`↓` pour choisir et `Entrée` pour lancer (ouvre d’abord la saisie si des variables de lancement sont actives). Pendant la composition IME, `Entrée` ne sélectionne pas d’élément. Cliquez sur **Aperçu** pour vérifier avant l’envoi.
+- **Épinglées et récentes** : Épinglez les listes enregistrées via **Épingler la liste**. Une fois le premier message accepté par DSH, la liste apparaît dans **Exécutions récentes** (8 max., hors listes épinglées).
+- **Gestion (`Settings → Prompt Queue` / `Gérer les listes`)** : Sélectionnez une liste à gauche et modifiez une étape à la fois à droite. Réglez les pauses dans **Points de contrôle** et dupliquez/supprimez dans **Réglages de liste**. Aucun envoi n’est effectué depuis les paramètres.
+- **Sources partagées** : Enregistrez une ligne directe avec **Créer une source** pour la réutiliser ailleurs. **Détacher une copie** permet de modifier une ligne indépendamment. **Impact · liens actifs** compare le brouillon au texte enregistré (listes/séquences actives affectées, tours modifiés, points de contrôle). Lors de la suppression d’une source, vous pouvez garder des copies indépendantes ou la remplacer.
+- **Séquences** : **Nouvelle séquence** et **＋ Lier une liste** enchaînent des listes standard (réutilisation possible, pas d’imbrication de séquences). Retirez les références des séquences avant de supprimer une liste liée.
+- **Lignes et aperçu** : Réordonnez avec les flèches et décochez pour ignorer une ligne entière (les lignes désactivées nécessitent toujours un texte et un nombre valides). **Aperçu** permet une retouche ponctuelle sur une répétition ; elle disparaît au lancement ou au retour à l’éditeur.
+- **Annuler / Rétablir** : Utilisez ↶/↷ pour les modifications non enregistrées. La saisie continue dans un champ et un import groupé comptent chacun pour une étape ; `Ctrl+Z` reste natif dans les champs texte. L’historique reste en mémoire tant que l’éditeur est ouvert (20 actions, 8 MiB sérialisés) et se vide à l’enregistrement.
+- **Langue** : Choisissez **Automatique · DSH** ou une langue prise en charge en haut de PQ. Le mode automatique lit la langue de DSH à l’ouverture du panneau (ou celle du navigateur si indisponible) ; les langues non prises en charge basculent vers l’anglais. Le choix manuel est mémorisé dans le navigateur et verrouillé pendant une exécution ou une reprise. Changer de langue ne traduit pas les listes enregistrées ni les messages en attente de reprise. Pour ajouter les listes par défaut d’une autre langue, changez de langue puis passez par **Gérer les listes → Importer et exporter en JSON → Ajouter les listes par défaut**.
+
+## Variables, saisie au lancement et arrêt conditionnel
+
+### Variables statiques
+
+Activez **Utiliser les variables** sur une ligne pour remplacer ces jetons (indexation à partir de 1 ; aucune autre variable n’est interprétée) :
+
+- `{{step}}` : Numéro de la ligne dans la liste standard (lignes désactivées incluses)
+- `{{repeat_index}}` : Numéro de répétition de la ligne
+
+### Saisie au lancement
+
+Activez **Saisie au lancement** sur une ligne et placez des jetons comme `{{input.place}}` dans le texte.
+
+- Le nom commence par une lettre ou `_`, puis lettres, diacritiques combinatoires, chiffres, `_` ou `-` (64 caractères max., sensible à la casse).
+- Un même nom n’est demandé qu’une fois pour toute la séquence : saisie → aperçu → exécution.
+- Les jetons présents dans les valeurs saisies ne sont pas réévalués.
+- Les valeurs ne sont pas conservées dans les listes, exports ou résumés, mais le texte final est envoyé au modèle et stocké en clair dans `runs.sqlite` pour la reprise. N’y saisissez aucun secret.
+- Seuls les exports contenant des lignes avec saisie au lancement utilisent JSON v2.
+
+### Arrêt conditionnel
+
+Sur les lignes de 3 à 5 répétitions, activez **Arrêter après deux réponses sans résultat** (également applicable aux séquences ; l’instruction ajoutée apparaît dans l’aperçu).
+
+- Un tour compte comme sans résultat uniquement s’il se termine normalement et que la **dernière ligne** de la réponse finale de l’assistant est exactement `{"pq_result":"none"}`.
+- `{"pq_result":"found"}`, un format invalide, une interruption, un autre tour, un appel d’outil, un bloc de code ou des marqueurs contradictoires sont exclus.
+- Deux résultats consécutifs sans anomalie ignorent uniquement les répétitions restantes contiguës de cette ligne, en s’arrêtant avant les points de contrôle, insertions ou messages modifiés ponctuellement.
+- Les compteurs ne sont pas partagés entre lignes ou étapes de séquence ; marquer manuellement une demande incertaine comme terminée ne compte pas comme sans résultat.
+
+## Points de contrôle et pilotage
+
+- **Points de contrôle enregistrés** : Ajoutez des pauses sur les listes ou séquences pour valider avant de poursuivre lors des prochaines exécutions. Dans une séquence, **Fin de liste** suit la dernière ligne active de la liste liée, et une fin de ligne suit le nombre de répétitions. Si la cible ou l’itération fixe est supprimée/désactivée, redéfinissez ou supprimez le point. Plusieurs contrôles sur le même tour sont validés ensemble ; après le dernier tour, l’exécution se termine automatiquement.
+- **Commandes en cours d’exécution** :
+  - **Pause / Reprendre** : Laisse le tour en cours se terminer et retient l’envoi suivant.
+  - **Valider et continuer** : Envoie le message suivant arrêté à un point de contrôle.
+  - **Gérer les messages restants** : Réordonne, modifie, ignore ou active/désactive des contrôles sur les lignes non envoyées, et ajoute un prompt en tête via **Insérer la prochaine consigne**. L’édition met automatiquement la file en pause. Les lignes ignorées comptent dans la limite de 100 tours.
+  - **Arrêter les envois restants** : Vide la file restante.
+  - **Annuler le tour en cours** : Vérifie que le tour actif appartient à PQ, demande l’annulation à DSH et arrête les envois suivants (ne révoque pas les changements déjà appliqués).
+- **Entrée externe** : Si un autre message en attente est détecté dans DSH, la progression automatique s’arrête jusqu’au retour à l’inactivité. Si la propriété de la requête devient incertaine ou qu’une autre entrée se mêle au tour actif, l’exécution s’interrompt.
+
+## Reprise et conflits d’enregistrement
+
+### Reprise d’exécution
+
+1. Après rechargement de l’application ou de la page, ouvrez **PQ** dans le **même profil et la même session**.
+2. Si une exécution est enregistrée, vérifiez les preuves de la demande précédente, les compteurs prévus (terminés, ignorés, en attente), les sauts automatiques, les pauses et le prochain message.
+3. Si la requête est encore active, attendez la fin puis cliquez sur **Revérifier l’historique**. En cas de doute, vérifiez la conversation et le résultat réel avant de choisir **Marquer la demande précédente comme terminée** ou **Ignorer la demande précédente** (aucune des deux ne renvoie la requête).
+4. Cliquez sur **Récupérer l’exécution**, puis **Reprendre** ou **Valider et continuer** pour envoyer la suite. **Supprimer la sauvegarde** efface uniquement l’enregistrement sauvegardé.
+
+Les fenêtres d’un même navigateur et d’une même origine empêchent les exécutions concurrentes via Web Locks. Une reprise explicite depuis un autre navigateur ou port bloque la sauvegarde ou l’envoi suivant de l’ancienne fenêtre lors du contrôle de propriété (sans annuler automatiquement la requête DSH active).
+
+### Conflits d’enregistrement
+
+Quand plusieurs fenêtres modifient le même profil, la première sauvegarde devient la référence. Les suivantes ouvrent **Résoudre les conflits** :
+
+- Si seules des lignes différentes d’une même liste ont changé, une fusion est proposée dans **Aperçu de la liste combinée**.
+- Les conflits sur une même ligne, l’ordre, les points de contrôle, les déclarations de variables, les sources liées ou les séquences demandent un choix entre votre brouillon et la dernière sauvegarde.
+- Les références manquantes ou noms dupliqués bloquent l’enregistrement. **Enregistrer une copie intégrale** ajoute votre brouillon complet sous de nouveaux ID (mêmes limites de taille). Si un autre enregistrement survient pendant la revue, la comparaison repart sur la nouvelle base.
+
+## Import, export et résumés
+
+### Import et export JSON
+
+| Format | Identifiant (`format`) | Inclus | Exclu |
+|---|---|---|---|
+| Prompt Queue JSON v1 / v2 | `dsh-prompt-queue` | Listes sélectionnées et dépendances, ou tout (`v2` si saisie au lancement présente) | Historique d’exécutions, métadonnées du profil, valeurs saisies |
+| JSON structure seule v1 | `dsh-prompt-queue-structure` | Ordre, répétitions, activation, liens vers les sources, positions de contrôle | Noms, texte, ID d’origine, déclarations de variables/saisies, arrêt conditionnel |
+
+- L’import affiche un aperçu avant **Ajouter aux listes → Enregistrer**. Les éléments sont ajoutés comme copies indépendantes avec numérotation en cas de collision et ne s’exécutent jamais automatiquement.
+- L’import de structure génère des noms numérotés ; chaque source partagée doit être remplie une fois et chaque ligne directe (même désactivée) individuellement.
+
+### Résumés d’exécution
+
+**Conserver les résumés** dans **Résumés** (en haut de PQ) est désactivé par défaut. Une fois activé, jusqu’à 20 exécutions démarrées ensuite sont conservées.
+
+- Inclus : ordre initial des étapes, motif d’arrêt, compteurs (terminées, ignorées manuellement, ignorées automatiquement, inachevées), durée écoulée (attentes et reprises incluses) et codes de résultat conditionnel
+- Exclus : prompts, réponses, chemins de fichiers, jetons, noms de liste et ID de session
+- Désactiver et confirmer la suppression efface les résumés en cours et enregistrés (les sauvegardes de reprise et presets restent intacts).
+- Sélectionner deux entrées `A` et `B` calcule `B − A` localement. Si le nombre d’étapes est identique, une comparaison position par position est affichée. Recharger ou désactiver réinitialise la sélection.
+
+## Stockage et limites
+
+### Fichiers du profil (`prompt-queue/`)
+
+| Fichier | Rôle | Remarques |
+|---|---|---|
+| `presets.json` | Listes, sources partagées, séquences et points de contrôle | Texte en clair |
+| `presets.v1.backup.json` | Sauvegarde automatique avant le premier enregistrement d’un fichier v1 | Texte en clair ; refuse la sauvegarde si une copie existante diffère |
+| `presets.lock.sqlite` | Sérialise la détection de conflit et le remplacement du fichier | Non utilisé par les éditeurs externes ou anciens hôtes |
+| `runs.sqlite` | Sauvegardes de reprise et tables optionnelles de résumés | Prompts en clair (effacés à la fin, à l’arrêt ou à la suppression) |
+| `preferences.sqlite` | ID épinglés et récents | Exclu des sauvegardes JSON |
+
+### Limites
+
+| Élément | Limite |
+|---|---|
+| Tours par exécution | 100 (lignes ignorées comprises) |
+| Fichier de profil / import JSON | 2 MiB |
+| Sources partagées par fichier | 2 000 |
+| Listes + séquences par fichier | 500 |
+| Requête de sauvegarde d’exécution (UTF-8 JSON) | 8 MiB |
+| Historique annuler / rétablir | 20 actions / 8 MiB sérialisés (mémoire) |
+| Résumés conservés | 20 derniers |
+| Exécutions récentes affichées | 8 dernières |
+
+Au démarrage, les textes dupliqués ne sont envoyés qu’une fois ; les sauvegardes suivantes ne transmettent que les différences par rapport à l’état confirmé par l’hôte (les anciens hôtes envoient l’état complet). En cas de dépassement, la première position en cause et le surplus minimal en octets sont indiqués.
+
+## Limitations
+
+- Chaque envoi attend l’accusé de réception, le message utilisateur correspondant à l’ID de requête, la fin normale du tour et l’état inactif. La fin d’un tour ne garantit pas la réussite de la tâche du modèle.
+- L’arrêt conditionnel dépend de la réponse du modèle et ne garantit pas l’absence de défauts.
+- Ni la réexécution automatique ni l’exécution exactement une fois (*exactly-once*) ne sont garanties. Une coupure réseau peut désynchroniser l’acceptation DSH et la sauvegarde locale.
+- Aucun nouvel envoi n’a lieu lorsque le client est fermé ; une requête déjà transmise peut se poursuivre dans DSH.
+- L’exécution s’arrête si les contrats de session, d’événement, d’annulation ou d’ID de requête manquent, ou si la structure finale d’un tour conditionnel est invérifiable.
+- Tout nouvel envoi est bloqué si le stockage ou Web Locks sont indisponibles.
+- `presets.json`, `presets.v1.backup.json`, les exécutions actives dans `runs.sqlite` et les exports JSON v1/v2 stockent les prompts en clair. Évitez tout secret.
+- Les emplacements de saisie et contrats d’événements peuvent changer selon la version de DSH. Les vérifications web ne valident pas l’interface de bureau.
+
+## Développement et vérification
+
+```sh
+npm test                   # Build et tests unitaires
+npm run benchmark:storage  # Mesure les requêtes et octets sur 15/21/100 tours (plafond de 699 209 octets à 21 tours)
+npm run smoke              # Installe dans un profil web temporaire avec modèle simulé (DSH + Chrome requis)
+npm run benchmark          # Stockage, p95 d’aperçu, notifications de session et tests file/reprise
+```
+
+Variables d’environnement et options de vérification des hôtes :
+
+- `DSH_HOST_DIR` : Dossier d’installation DSH de référence (par défaut le chemin Windows standard)
+- `DSH_CANDIDATE_DIR` : Dossier d’une installation candidate distincte (vérifie le même `.tgz` via SHA-256 dans un profil temporaire dédié)
+- `npm run smoke -- --require-candidate` : Exige la réussite des deux installations (imposé automatiquement si `engines.dsh` diffère de la référence). Les résultats sont écrits dans `dist/host-checks.json` ; valider une candidate ne modifie pas automatiquement la version prise en charge.
