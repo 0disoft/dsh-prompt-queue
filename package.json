@@ -3,6 +3,12 @@
   "version": "0.24.0",
   "description": "Reusable prompt workflows for DeepSeek Harness",
   "type": "module",
+  "author": "0disoft",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/0disoft/dsh-prompt-queue.git"
+  },
+  "homepage": "https://github.com/0disoft/dsh-prompt-queue",
   "license": "UNLICENSED",
   "engines": {
     "dsh": "0.3.0-rc.4"
