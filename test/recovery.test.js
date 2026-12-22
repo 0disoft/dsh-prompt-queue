@@ -2103,3 +2103,54 @@ for (const blocker of [
     );
   });
 }
+
+test("live batch checkpoints survive restart at 100 pending plus a current turn", async (t) => {
+  const db = setup(t),
+    h = host(),
+    q = createQueue(h.sessions, db.store());
+  db.history("enable");
+  const run = q.start("s", preset, [0]);
+  await tick();
+  assert.equal(
+    q.append("s", { name: "saved", rows: [{ text: "after", repeat: 99 }] }),
+    true,
+  );
+  assert.equal(q.get("s").free, 0);
+  assert.equal(q.append("s", preset), false);
+  await tick();
+  const live = (await db.store().read("s")).state;
+  assert.equal(live.total, 101);
+  assert.equal(live.pending.length, 100);
+  assert.equal(live.pending.at(-1).batchName, "saved");
+  h.begin();
+  h.end();
+  await tick();
+  q.dispose();
+  await run;
+  db.reopen();
+  const next = createQueue(h.sessions, db.store());
+  const record = await next.inspect("s");
+  assert.equal(record.state.pending.length, 100);
+  assert.equal(record.state.completed, 1);
+  const done = next.recover("s", record);
+  await tick();
+  assert.equal(next.get("s").reason, "검토 대기");
+  assert.equal(next.append("s", preset), false);
+  assert.equal(
+    next.change("s", record.state.pending[1].key, "removeBatch"),
+    true,
+  );
+  assert.equal(next.append("s", preset), true);
+  next.resume("s");
+  await tick();
+  for (let i = 0; i < 3; i++) {
+    h.begin();
+    h.end();
+    await tick();
+  }
+  const result = await done;
+  assert.equal(result.completed, 4);
+  assert.equal(result.skipped, 99);
+  assert.equal(db.history().items[0].total, 103);
+  assert.equal(await next.inspect("s"), null);
+});

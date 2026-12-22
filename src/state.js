@@ -88,6 +88,15 @@ function finishTurn(state, skip, none) {
   };
 }
 
+// A prepared submission may still be returned to the front before the RPC.
+export function freeTurns(state) {
+  return (
+    MAX_TURNS -
+    state.pending.length -
+    Number(!!state.current && state.phase === "prepared")
+  );
+}
+
 function edit(state, { action, key, value, nextKey }) {
   if (state.cancelling) return state;
   const index = state.pending.findIndex((x) => x.key === key);
@@ -99,7 +108,7 @@ function edit(state, { action, key, value, nextKey }) {
     case "edit":
       if (typeof value !== "string" || !value.trim()) return state;
       if (action === "insert") {
-        if (state.total >= MAX_TURNS) return state;
+        if (freeTurns(state) <= 0) return state;
         pending.unshift({ key: nextKey, text: value, review: false });
         return { ...state, pending, total: state.total + 1 };
       }
@@ -110,6 +119,36 @@ function edit(state, { action, key, value, nextKey }) {
         ...(row.group ? { detached: true } : {}),
       };
       break;
+    case "batchUp":
+    case "batchDown": {
+      if (!row.batch) return state;
+      // Move a contiguous block without regrouping turns manually interleaved by the user.
+      let first = index,
+        last = index + 1;
+      while (first > 0 && pending[first - 1].batch === row.batch) first--;
+      while (last < pending.length && pending[last].batch === row.batch) last++;
+      const up = action === "batchUp";
+      const other = pending[up ? first - 1 : last];
+      if (!other?.batch) return state;
+      let dest = up ? first - 1 : last;
+      if (up)
+        while (dest > 0 && pending[dest - 1].batch === other.batch) dest--;
+      else
+        while (dest < pending.length && pending[dest].batch === other.batch)
+          dest++;
+      const block = pending.splice(first, last - first);
+      pending.splice(up ? dest : dest - block.length, 0, ...block);
+      break;
+    }
+    case "removeBatch": {
+      if (!row.batch) return state;
+      const rest = pending.filter((x) => x.batch !== row.batch);
+      return {
+        ...state,
+        pending: rest,
+        skipped: state.skipped + pending.length - rest.length,
+      };
+    }
     case "skip":
       pending.splice(index, 1);
       return { ...state, pending, skipped: state.skipped + 1 };
@@ -138,6 +177,19 @@ export function canResume({ reason, cancelling, current }) {
 export function transition(state, event) {
   if (state.terminal) return state;
   switch (event.type) {
+    case "append": {
+      if (
+        state.cancelling ||
+        !event.items.length ||
+        event.items.length > freeTurns(state)
+      )
+        return state;
+      return {
+        ...state,
+        pending: [...state.pending, ...event.items],
+        total: state.total + event.items.length,
+      };
+    }
     case "change":
       return edit(state, event);
     case "hold":

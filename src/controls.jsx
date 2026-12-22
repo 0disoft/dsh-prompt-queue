@@ -1,10 +1,12 @@
+import { AppendDialog } from "./append.jsx";
 import { t } from "./i18n.js";
 import { canResume } from "./state.js";
 import { HOLD, MAX_TURNS } from "./wire.js";
 import { taskLabel, nextReview } from "./progress.js";
 import { memo, useCallback, useState } from "react";
 
-export function Controls({ run, queue, sessionId: id }) {
+export function Controls({ run, queue, sessionId: id, loadLists }) {
+  const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState(null);
   const [error, say] = useState("");
   const {
@@ -43,8 +45,8 @@ export function Controls({ run, queue, sessionId: id }) {
   return (
     <section className="pq-run" data-live={active}>
       <div role="status">
-        <b>{run.name}</b> {completed}/{total} ·{" "}
-        {status === "완료" ? t(status) : status}
+        <b>{current?.batchName ?? pending[0]?.batchName ?? run.name}</b>{" "}
+        {completed}/{total} · {status === "완료" ? t(status) : status}
       </div>
       <progress value={completed + skipped} max={total} />
       <div className="pq-run-meta">
@@ -73,7 +75,20 @@ export function Controls({ run, queue, sessionId: id }) {
               )}
             </p>
           )}
+          {adding && (
+            <AppendDialog
+              {...{ run, id, queue, loadLists }}
+              close={() => setAdding(false)}
+            />
+          )}
           <div className="pq-run-actions">
+            <button
+              className="pq-link"
+              disabled={!run.canAppend || !!draft}
+              onClick={() => setAdding(true)}
+            >
+              {t("대기열에 추가")}
+            </button>
             {reason ? (
               <button
                 className="start"
@@ -91,7 +106,7 @@ export function Controls({ run, queue, sessionId: id }) {
               </button>
             )}
             <button
-              disabled={cancelling || !!draft || total >= MAX_TURNS}
+              disabled={cancelling || !!draft || run.free <= 0}
               onClick={() => edit()}
             >
               {t("다음 지시 삽입")}
@@ -112,6 +127,52 @@ export function Controls({ run, queue, sessionId: id }) {
               {t("남은 전송 중단")}
             </button>
           </div>
+          {!!pending.some((item) => item.batch) && (
+            <div className="pq-batches">
+              {pending.map((item, i) => {
+                if (!item.batch || pending[i - 1]?.batch === item.batch)
+                  return null;
+                let end = i + 1;
+                while (
+                  end < pending.length &&
+                  pending[end].batch === item.batch
+                )
+                  end++;
+                const act = (action) => queue.change(id, item.key, action);
+                return (
+                  <div className="pq-batch" key={item.key}>
+                    <b>
+                      {item.batchName} · {end - i}
+                      {t("턴")}
+                    </b>
+                    <button
+                      aria-label={t("대기 ") + (i + 1) + t("번째 목록 위로")}
+                      disabled={!pending[i - 1]?.batch || cancelling}
+                      onClick={() => act("batchUp")}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      aria-label={t("대기 ") + (i + 1) + t("번째 목록 아래로")}
+                      disabled={!pending[end]?.batch || cancelling}
+                      onClick={() => act("batchDown")}
+                    >
+                      ↓
+                    </button>
+                    <button
+                      disabled={cancelling}
+                      onClick={() => {
+                        if (confirm(t("이 예약의 남은 턴을 모두 제거할까요?")))
+                          act("removeBatch");
+                      }}
+                    >
+                      {t("예약 제거")}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {current && (
             <article className="pq-current">
               <strong>
@@ -153,6 +214,7 @@ export function Controls({ run, queue, sessionId: id }) {
                   <Pending
                     key={item.key}
                     item={item}
+                    first={!!item.batch && item.batch !== pending[i - 1]?.batch}
                     i={i}
                     lastIndex={pending.length - 1}
                     id={id}
@@ -168,10 +230,19 @@ export function Controls({ run, queue, sessionId: id }) {
     </section>
   );
 }
-const Pending = memo(function Pending({ item, i, lastIndex, id, queue, edit }) {
+const Pending = memo(function Pending({
+  item,
+  first,
+  i,
+  lastIndex,
+  id,
+  queue,
+  edit,
+}) {
   const act = (action) => queue.change(id, item.key, action);
   return (
     <article>
+      {first && <b>{item.batchName}</b>}
       <strong>
         {i + 1}. {item.detached ? t("[조건부 반복 제외] ") : ""}
         {taskLabel(item) || t("추가 지시")} {item.review && item.reviewName}

@@ -285,6 +285,7 @@ function Composer({ sessionId, queue, hostLanguage }) {
         {run && !record && !problem && (
           <Controls
             key={run.active ? "live" : "end"}
+            loadLists={loadLists}
             run={run}
             queue={queue}
             sessionId={sessionId}

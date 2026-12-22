@@ -24,7 +24,7 @@ Requisitos: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.25.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.26.0.tgz
 ```
 
 Reinicia el perfil web después de instalar. Para desinstalar (las listas guardadas se conservan):
@@ -96,7 +96,8 @@ En filas de 3 a 5 repeticiones puedes activar **Parar tras dos resultados sin ha
 - **Control en curso**:
   - **Pausar / Reanudar**: Deja terminar el turno actual y retiene el siguiente envío.
   - **Aprobar y continuar**: Envía el siguiente mensaje detenido en un punto de revisión.
-  - **Gestionar pendientes**: Reordena, edita, omite o cambia revisiones de filas aún no enviadas, y añade un mensaje al inicio con **Insertar siguiente instrucción**. Editar pausa automáticamente la cola. Las filas omitidas cuentan para el límite de 100 turnos.
+  - **Gestionar pendientes**: Reordena, edita, omite o cambia revisiones de filas aún no enviadas, y añade un mensaje al inicio con **Insertar siguiente instrucción**. Editar pausa automáticamente la cola.
+  - **Añadir a la cola** — Añade una lista o secuencia guardada durante la ejecución. Solo cuentan los turnos pendientes. Si el lote supera el espacio disponible o el límite de 8 MiB, no se añade ningún turno. Puedes mover o quitar lotes. Se conservan las revisiones y la recuperación.
   - **Detener envíos pendientes**: Descarta la cola restante.
   - **Cancelar turno actual**: Comprueba que el turno activo pertenece a PQ, pide cancelación a DSH y detiene los envíos restantes (no revierte cambios ya aplicados).
 - **Entrada externa**: Si se detecta otro mensaje pendiente en DSH, el avance automático queda retenido hasta que vuelva a estar inactivo. Si la propiedad de la solicitud no es clara o se mezcla otra entrada en el turno actual, la ejecución se detiene.
@@ -157,7 +158,7 @@ Si varias ventanas editan el mismo perfil, el primero que guarda define la últi
 
 | Elemento | Límite |
 |---|---|
-| Turnos por ejecución | 100 (incluidas filas omitidas) |
+| Turnos pendientes | 100 |
 | Archivo de perfil / importación JSON | 2 MiB |
 | Fuentes compartidas por archivo | 2.000 |
 | Listas + secuencias por archivo | 500 |

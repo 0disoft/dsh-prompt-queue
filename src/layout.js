@@ -931,6 +931,13 @@ dialog.pq-window:has(>.pq-preview,>.pq-source,>.pq-fill,>.pq-restore){width:min(
 }
 .pq-window:has(.pq-run[data-live=true])>.pq-run{max-height:72dvh;border-bottom:0}
 .pq-window:has(.pq-run[data-live=true])>:is(main,footer,small){display:none}
+.pq-window .pq-append select{display:block;width:100%}
+.pq-window .pq-append ol{max-height:30vh;overflow:auto;white-space:pre-wrap}
+.pq-window .pq-append .pq-actions{margin-top:16px}
+.pq-window .pq-batches{margin:12px 0 18px}
+.pq-window .pq-batch{display:flex;align-items:center;gap:6px;margin:4px 0}
+.pq-window .pq-batch b{flex:1;overflow-wrap:anywhere;font-size:var(--pq-fs-sm)}
+.pq-window .pq-batch button{padding:4px 8px}
 .pq-window .pq-run progress{height:6px;margin:var(--pq-sp-2) 0}
 .pq-window .pq-run-meta{
   display:flex;

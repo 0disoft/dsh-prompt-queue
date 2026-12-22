@@ -6,14 +6,15 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 const string = (x) => typeof x === "string" && x.trim().length > 0;
-const count = (x) => Number.isInteger(x) && x >= 0 && x <= MAX_TURNS;
+const count = (x) => Number.isSafeInteger(x) && x >= 0;
 function valid(state) {
   if (
     !state ||
     state.version !== 1 ||
     !string(state.runId) ||
     !string(state.name) ||
-    !Array.isArray(state.pending)
+    !Array.isArray(state.pending) ||
+    state.pending.length > MAX_TURNS
   )
     return false;
   const items = state.current
@@ -31,6 +32,8 @@ function valid(state) {
         Number.isSafeInteger(x.key) &&
         x.key > 0 &&
         string(x.text) &&
+        (x.batch === undefined ||
+          (count(x.batch) && x.batch > 0 && string(x.batchName))) &&
         typeof x.review === "boolean" &&
         (x.group === undefined || (count(x.group) && x.group > 0)),
     ) &&

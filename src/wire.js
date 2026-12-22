@@ -132,6 +132,10 @@ export function measureRun(
             after: undefined,
           },
         });
+  // Live queues can outlast one plan. Reserve space for cumulative counters.
+  const counterReserve = target
+    ? 5 * (String(max).length - String(MAX_TURNS).length)
+    : 0;
   let size = prepared;
   let content = 0;
   let index = 0;
@@ -144,7 +148,10 @@ export function measureRun(
     }
     const metadata = { ...item, text: "", key: item.key ?? max, review: false };
     content += jsonBytes(metadata) - 2 + bytes + (index > 1 ? 1 : 0);
-    size = content + Math.max(prepared, paused + (index > 0 ? 1 : 0));
+    size =
+      content +
+      counterReserve +
+      Math.max(prepared, paused + (index > 0 ? 1 : 0));
     index++;
     if (size > RUN_LIMIT)
       enforce(

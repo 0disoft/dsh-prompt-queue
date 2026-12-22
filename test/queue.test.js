@@ -706,3 +706,108 @@ test("unfilled input plans never submit; a confirmed preview is sent verbatim", 
   await run;
   f.verify();
 });
+
+const batchPlan = (name, repeat) => ({ name, rows: [{ text: name, repeat }] });
+test("four 22-turn cycles leave 87 pending; reject a fifth atomically, allow exactly 13", async () => {
+  const f = fixture(),
+    q = f.queue,
+    plan = batchPlan("cycle", 22);
+  const done = q.start("s", plan);
+  await tick();
+  for (let i = 0; i < 3; i++) assert.equal(q.append("s", plan), true);
+  const before = q.get("s");
+  assert.equal(before.total, 88);
+  assert.equal(before.pending.length, 87);
+  assert.equal(before.free, 13);
+  assert.equal(q.append("s", plan), false);
+  assert.deepEqual(q.get("s").pending, before.pending);
+  assert.equal(q.get("s").total, 88);
+  assert.match(q.get("s").notice, /13.*22/);
+  assert.equal(q.append("s", batchPlan("fill", 13)), true);
+  assert.equal(q.get("s").pending.length, 100);
+  assert.equal(q.append("s", batchPlan("extra", 1)), false);
+  assert.equal(q.change("s", null, "insert", "extra"), false);
+  await completeTurn(f);
+  assert.equal(q.get("s").free, 1);
+  assert.equal(q.append("s", batchPlan("last", 1)), true);
+  for (let i = 0; i < 101; i++) await completeTurn(f);
+  assert.equal((await done).completed, 102);
+  assert.deepEqual(
+    f.requests.map((x) => x.part.text),
+    [...Array(88).fill("cycle"), ...Array(13).fill("fill"), "last"],
+  );
+  assert.equal(q.append("s", plan), false);
+  f.verify();
+});
+test("moves and removes only the chosen occurrence, without changing active turn", async () => {
+  const f = fixture(),
+    q = f.queue;
+  const done = q.start("s", batchPlan("first", 1));
+  await tick();
+  for (const name of ["A", "B", "A"])
+    assert.ok(q.append("s", batchPlan(name, 2)));
+  const [a, , b, , , last] = q.get("s").pending;
+  assert.ok(q.change("s", b.key, "batchUp"));
+  assert.ok(q.change("s", b.key, "batchDown"));
+  assert.ok(q.change("s", last.key, "batchUp"));
+  assert.ok(q.change("s", a.key, "removeBatch"));
+  assert.deepEqual(
+    q.get("s").pending.map((x) => x.batch),
+    [last.batch, last.batch, b.batch, b.batch],
+  );
+  for (let i = 0; i < 5; i++) await completeTurn(f);
+  assert.equal((await done).skipped, 2);
+  assert.deepEqual(
+    f.requests.map((x) => x.part.text),
+    ["first", "A", "A", "B", "B"],
+  );
+  f.verify();
+});
+test("conditional early termination cannot cross appended plan boundaries", async () => {
+  const f = fixture(),
+    plan = {
+      name: "scan",
+      rows: [{ text: "scan", repeat: 3, earlyStop: true }],
+    };
+  const done = f.queue.start("s", plan);
+  await tick();
+  assert.ok(f.queue.append("s", plan));
+  await reportTurn(f, found);
+  await reportTurn(f, found);
+  await reportTurn(f, empty);
+  await reportTurn(f, empty);
+  assert.equal(f.queue.get("s").autoSkipped, 0);
+  await reportTurn(f, empty);
+  assert.equal((await done).autoSkipped, 1);
+  f.verify();
+});
+test("an oversized combined checkpoint or invalid input rejects the entire append", async () => {
+  const f = fixture(),
+    plan = batchPlan("base", 2);
+  plan.rows[0].text = "x".repeat(1500000);
+  const done = f.queue.start("s", plan);
+  await tick();
+  const before = f.queue.get("s");
+  assert.equal(
+    f.queue.append("s", {
+      name: "huge",
+      rows: [{ text: "y".repeat(1000000), repeat: 6 }],
+    }),
+    false,
+  );
+  assert.match(f.queue.get("s").notice, /8 MiB/);
+  assert.equal(
+    f.queue.append("s", {
+      name: "bad",
+      rows: [
+        { text: "ok", repeat: 1 },
+        { text: "", repeat: 1 },
+      ],
+    }),
+    false,
+  );
+  assert.deepEqual(f.queue.get("s").pending, before.pending);
+  f.queue.stop("s");
+  await done;
+  f.verify();
+});

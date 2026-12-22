@@ -954,6 +954,36 @@ try {
   assert.equal(starts, 2);
   assert.deepEqual(lastStart.bodies, [expected]);
   mark("inputs");
+  // Hold a real run at review while adding the same saved sequence repeatedly.
+  await field.fill("Test");
+  await settings
+    .getByRole("option", { name: /^Test\s/ })
+    .first()
+    .click();
+  await settings
+    .locator(".pq-quick + footer")
+    .getByText("미리보기", { exact: true })
+    .click();
+  await settings.getByLabel("1턴 후 검토").check();
+  await settings.getByText("3턴 실행", { exact: true }).click();
+  await settings
+    .getByText("검토 대기", { exact: true })
+    .waitFor({ timeout: 45000 });
+  await settings
+    .getByRole("button", { name: "대기열에 추가", exact: true })
+    .click();
+  const append = settings.locator(".pq-append[open]");
+  // The row merge test expanded major-full. The other sequence is still 21.
+  await append.locator("select").selectOption("minor-full");
+  const add = append.getByRole("button", { name: "21턴 추가", exact: true });
+  for (let i = 0; i < 4; i++) await add.click();
+  assert.ok(await add.isDisabled());
+  await append.getByText("대기 86턴 · 추가 가능 14턴").waitFor();
+  await append.getByRole("button", { name: "닫기", exact: true }).click();
+  assert.equal(await settings.locator(".pq-batch").count(), 4);
+  assert.equal(await settings.locator(".pq-pending article").count(), 86);
+  await settings.getByText("남은 전송 중단", { exact: true }).click();
+  await settings.locator(".pq-run[data-live=false]").waitFor();
   await settings.close();
   const plugins = await context.newPage();
   await plugins.goto(url);

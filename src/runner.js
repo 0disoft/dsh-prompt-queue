@@ -1,6 +1,6 @@
 import { t } from "./i18n.js";
 import { asError, cleanupReport, waitForCancellation } from "./failures.js";
-import { initialState, transition, checkpoint } from "./state.js";
+import { initialState, transition, checkpoint, freeTurns } from "./state.js";
 import { HOLD, measureRun } from "./wire.js";
 import { compilePlan } from "./presets.js";
 
@@ -278,7 +278,8 @@ export function createQueue(sessions, store) {
     if (saved)
       serial = Math.max(
         serial,
-        ...saved.pending.map((x) => x.key),
+        ...saved.pending.map((x) => Math.max(x.key, x.batch ?? 0)),
+        saved.current?.batch ?? 0,
         saved.current?.key ?? 0,
       );
     let pending;
@@ -366,6 +367,12 @@ export function createQueue(sessions, store) {
         status,
         notice,
         active: true,
+        free: freeTurns(state),
+        canAppend:
+          !signal.aborted &&
+          !cancelling &&
+          !!(current || pending.length) &&
+          (!store || !!handle),
         canCancel: !!cancelTurn && !cancelling,
         cancelling,
       };
@@ -395,6 +402,68 @@ export function createQueue(sessions, store) {
       persist();
       publish();
       wake?.();
+    }
+    function append(preset) {
+      if (
+        signal.aborted ||
+        state.terminal ||
+        state.cancelling ||
+        (!state.current && !state.pending.length) ||
+        (store && !handle)
+      )
+        return false;
+      try {
+        const plan = compilePlan(preset, { session: id });
+        const slots = freeTurns(state);
+        if (plan.items.length > slots)
+          throw Error(
+            t(
+              "남은 자리 {}턴 · 필요한 자리 {}턴. 일부만 추가하지 않습니다.",
+              slots,
+              plan.items.length,
+            ),
+          );
+        // Group numbers start at one for each compiled plan. Allocate new
+        // numbers beyond all live groups, including a recovered prior result.
+        let group = Math.max(
+          state.prior ?? 0,
+          state.current?.group ?? 0,
+          ...state.pending.map((x) => x.group ?? 0),
+        );
+        const groups = new Map();
+        const batch = serial + 1;
+        const items = plan.items.map((item, i) => {
+          if (item.group && !groups.has(item.group))
+            groups.set(item.group, ++group);
+          return {
+            ...item,
+            key: batch + i,
+            batch,
+            batchName: plan.name,
+            ...(item.group ? { group: groups.get(item.group) } : {}),
+          };
+        });
+        const next = transition(state, { type: "append", items });
+        if (next === state) return false;
+        measureRun(
+          name,
+          next.current ? [next.current, ...next.pending] : next.pending,
+          id,
+          undefined,
+          plan.name,
+          next.waitingReview,
+        );
+        serial += items.length;
+        state = next;
+      } catch (e) {
+        notice = e.message;
+        publish();
+        return false;
+      }
+      notice = "";
+      persist();
+      publish();
+      return true;
     }
     function change(key, action, value) {
       if (signal.aborted) return false;
@@ -485,6 +554,7 @@ export function createQueue(sessions, store) {
     }
     Object.assign(run, {
       controller,
+      append,
       hold,
       resume,
       change,
@@ -608,7 +678,7 @@ export function createQueue(sessions, store) {
           : t("중지 · ") + asError(e, t("DSH 요청 실패")).message,
       });
     } finally {
-      run.change = run.hold = run.resume = run.cancel = undefined;
+      run.append = run.change = run.hold = run.resume = run.cancel = undefined;
       const cleanup = cleanupReport();
       let summaryWarning = "";
       for (const unsubscribe of subscriptions)
@@ -676,6 +746,7 @@ export function createQueue(sessions, store) {
   return {
     start: (id, preset, reviews, onAccepted) =>
       start(id, preset, reviews, { onAccepted }),
+    append: (id, preset) => runs.get(id)?.append?.(preset) ?? false,
     stop,
     pause,
     resume,

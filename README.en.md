@@ -24,7 +24,7 @@ Requirements: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.25.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.26.0.tgz
 ```
 
 Restart the web profile after installation. To remove the plugin (saved lists are kept):
@@ -96,7 +96,8 @@ On rows with 3–5 repeats, enable **Stop after two consecutive clean results** 
 - **In-flight controls**:
   - **Pause / Resume**: Lets the active turn finish while holding the next submission.
   - **Approve and continue**: Sends the next prompt waiting at a review point.
-  - **Manage remaining messages**: Reorder, edit, skip, or toggle reviews on unsent rows, and use **Insert next prompt** to prepend a prompt. Editing automatically pauses the queue. Skipped rows still count toward the 100-turn limit.
+  - **Manage remaining messages**: Reorder, edit, skip, or toggle reviews on unsent rows, and use **Insert next prompt** to prepend a prompt. Editing automatically pauses the queue.
+  - **Add to queue** — Append a saved list or sequence during a run. Only unsent turns count. If the entire batch cannot fit in the queue or the 8 MiB checkpoint, nothing is added. Four 22-turn sequences leave 87 pending after the first send, so another 22 cannot fit. Reorder or remove queued batches. Reviews and recovery stay in the same run.
   - **Stop remaining prompts**: Discards the remaining queue.
   - **Cancel current turn**: Confirms the active turn belongs to PQ, requests cancellation from DSH, and stops remaining sends (already applied changes are not reverted).
 - **External input handling**: If another pending message is detected in DSH, auto-advance pauses until the session returns to idle. If request ownership becomes unclear or another input mixes into the current turn, the run stops.
@@ -157,7 +158,7 @@ When multiple windows edit the same profile, the first save becomes the latest v
 
 | Item | Limit |
 |---|---|
-| Turns per run | 100 (including skipped rows) |
+| Pending turns | 100 |
 | Profile file / JSON import file | 2 MiB |
 | Shared sources per file | 2,000 |
 | Lists + sequences per file | 500 |

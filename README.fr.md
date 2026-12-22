@@ -24,7 +24,7 @@ Prérequis : Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.25.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.26.0.tgz
 ```
 
 Redémarrez le profil web après l’installation. Pour désinstaller (les listes enregistrées sont conservées) :
@@ -96,7 +96,8 @@ Sur les lignes de 3 à 5 répétitions, activez **Arrêter après deux réponses
 - **Commandes en cours d’exécution** :
   - **Pause / Reprendre** : Laisse le tour en cours se terminer et retient l’envoi suivant.
   - **Valider et continuer** : Envoie le message suivant arrêté à un point de contrôle.
-  - **Gérer les messages restants** : Réordonne, modifie, ignore ou active/désactive des contrôles sur les lignes non envoyées, et ajoute un prompt en tête via **Insérer la prochaine consigne**. L’édition met automatiquement la file en pause. Les lignes ignorées comptent dans la limite de 100 tours.
+  - **Gérer les messages restants** : Réordonne, modifie, ignore ou active/désactive des contrôles sur les lignes non envoyées, et ajoute un prompt en tête via **Insérer la prochaine consigne**. L’édition met automatiquement la file en pause.
+  - **Ajouter à la file** — Ajoutez une liste ou une séquence enregistrée pendant l’exécution. Seuls les tours en attente comptent. Si le lot dépasse la capacité restante ou la limite de 8 Mio, aucun tour n’est ajouté. Vous pouvez déplacer ou retirer un lot. Les contrôles et la reprise restent actifs.
   - **Arrêter les envois restants** : Vide la file restante.
   - **Annuler le tour en cours** : Vérifie que le tour actif appartient à PQ, demande l’annulation à DSH et arrête les envois suivants (ne révoque pas les changements déjà appliqués).
 - **Entrée externe** : Si un autre message en attente est détecté dans DSH, la progression automatique s’arrête jusqu’au retour à l’inactivité. Si la propriété de la requête devient incertaine ou qu’une autre entrée se mêle au tour actif, l’exécution s’interrompt.
@@ -157,7 +158,7 @@ Quand plusieurs fenêtres modifient le même profil, la première sauvegarde dev
 
 | Élément | Limite |
 |---|---|
-| Tours par exécution | 100 (lignes ignorées comprises) |
+| Tours en attente | 100 |
 | Fichier de profil / import JSON | 2 MiB |
 | Sources partagées par fichier | 2 000 |
 | Listes + séquences par fichier | 500 |
