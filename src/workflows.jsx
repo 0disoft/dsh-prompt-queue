@@ -1,3 +1,4 @@
+import { SourceButton } from "./finder.jsx";
 import { Notes } from "./notes.jsx";
 import { t } from "./i18n.js";
 import { useId, useState, useRef } from "react";
@@ -13,30 +14,55 @@ import {
 } from "./transfer.js";
 import { starterLists } from "./starter.js";
 
-export function Parts({ parts, partIds, list, change, count }) {
+export function Parts({ parts, partIds, list, sources, change, count }) {
+  function append(part) {
+    change({
+      partIds: [...partIds, crypto.randomUUID()],
+      parts: [...parts, part],
+    });
+  }
+  // Option values must not collide with arbitrary IDs from older profiles.
+  const listIds = new Set(list.map((p) => p.id));
+  function option(ref) {
+    let key = "prompt:" + ref;
+    while (listIds.has(key)) key = ":" + key;
+    return key;
+  }
   return (
     <>
       <p>
-        {t("연결된 목록의 최신 저장 또는 편집 내용을 순서대로 실행합니다.")}
+        {t(
+          "프롬프트와 목록을 원하는 순서로 연결하세요. 원문을 수정하면 연결된 모든 조합에 반영됩니다.",
+        )}
       </p>
       {parts.map((id, i) => (
         <div className="pq-parts-row" key={i}>
           <select
             aria-label={i + 1 + t("번째 목록")}
-            value={id}
-            onChange={(e) =>
+            value={id.ref ? option(id.ref) : id}
+            onChange={(e) => {
+              const ref = e.target.selectedOptions[0].dataset.ref;
               change({
                 partIds: partIds.with(i, crypto.randomUUID()),
-                parts: parts.with(i, e.target.value),
-              })
-            }
+                parts: parts.with(i, ref ? { ref } : e.target.value),
+              });
+            }}
           >
-            {list.map((p) => (
-              <option key={p.id} value={p.id}>
-                {i + 1}. {p.name} · {count(p)}
-                {t("턴")}
-              </option>
-            ))}
+            <optgroup label={t("목록")}>
+              {list.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {i + 1}. {p.name} · {count(p)}
+                  {t("턴")}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label={t("프롬프트")}>
+              {sources.map((s) => (
+                <option key={s.id} data-ref={s.id} value={option(s.id)}>
+                  {i + 1}. {t("프롬프트")} · {s.title}
+                </option>
+              ))}
+            </optgroup>
           </select>
           <button
             aria-label={i + 1 + t("번째 목록 위로")}
@@ -64,7 +90,6 @@ export function Parts({ parts, partIds, list, change, count }) {
           </button>
           <button
             className="pq-danger"
-            disabled={parts.length === 1}
             onClick={() =>
               change({
                 partIds: partIds.toSpliced(i, 1),
@@ -76,15 +101,15 @@ export function Parts({ parts, partIds, list, change, count }) {
           </button>
         </div>
       ))}
-      <button
+      <SourceButton
+        label={t("＋ 프롬프트 연결")}
         disabled={parts.length >= 100}
-        onClick={() =>
-          change({
-            partIds: [...partIds, crypto.randomUUID()],
-            parts: [...parts, list[0].id],
-          })
-        }
+        sources={sources}
+        choose={(ref) => append({ ref })}
       >
+        {t("＋ 프롬프트 연결")}
+      </SourceButton>
+      <button disabled={parts.length >= 100} onClick={() => append(list[0].id)}>
         {t("＋ 목록 연결")}
       </button>
     </>

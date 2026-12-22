@@ -422,7 +422,59 @@ try {
     await page.getByLabel("목록 이름", { exact: true }).inputValue(),
     "공원 산책 안내와 대안 (2)",
   );
+  await click("＋ 새 프롬프트");
+  await page.getByLabel("원문 이름", { exact: true }).fill("Closing note");
+  await page
+    .getByLabel("공유 원문", { exact: true })
+    .fill("End with a short summary.");
+  await click("목록으로");
   await click("＋ 새 조합");
+  await click("＋ 프롬프트 연결");
+  await page.getByLabel("원문 제목 검색", { exact: true }).fill("Closing note");
+  await page
+    .locator(".pq-picker[open]")
+    .getByRole("option", { name: /Closing note/ })
+    .click();
+  await page.getByText("1턴 실행", { exact: true }).waitFor();
+  await click("＋ 목록 연결");
+  await page.getByLabel("2번째 목록", { exact: true }).selectOption("major");
+  await page.getByText("7턴 실행", { exact: true }).waitFor();
+  await click("저장");
+  await page.getByText("DSH 프로필에 저장했습니다.").waitFor();
+  await page.reload();
+  await page
+    .locator('[title="Prompt Queue"]')
+    .first()
+    .click({ timeout: 20000 });
+  await manage();
+  await click("새 조합 7");
+  assert.match(
+    await page
+      .locator(".pq-parts-row select")
+      .first()
+      .evaluate((el) => el.selectedOptions[0].textContent),
+    /Closing note/,
+  );
+  await page
+    .getByRole("button", { name: "프롬프트 보관함", exact: true })
+    .click();
+  await page.getByLabel("원문 제목 검색", { exact: true }).fill("Closing note");
+  await page
+    .locator(".pq-picker[open]")
+    .getByRole("option", { name: /Closing note/ })
+    .click();
+  assert.ok(
+    await page
+      .getByRole("button", { name: "프롬프트 삭제", exact: true })
+      .isDisabled(),
+  );
+  await click("목록으로");
+  await page
+    .locator(".pq-parts-row")
+    .first()
+    .getByText("제거", { exact: true })
+    .click();
+
   await click("＋ 목록 연결");
   await checkDropdown(page.getByLabel("1번째 목록", { exact: true }));
   await page.getByLabel("1번째 목록", { exact: true }).selectOption("major");

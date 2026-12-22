@@ -37,6 +37,9 @@ function SourceEditor({
     [doc.list, doc.combos, source.id],
   );
   const used = usage.entries;
+  const linked = doc.combos.filter((p) =>
+    p.parts.some((part) => part.ref === source.id),
+  );
   function detach() {
     if (
       saved &&
@@ -61,9 +64,13 @@ function SourceEditor({
   function remove() {
     if (
       !confirm(
-        t("원문을 삭제하고 연결된 행을 ") +
-          (replacement ? t("다른 원문으로 교체") : t("독립 사본으로 분리")) +
-          t("할까요?"),
+        !used.length
+          ? t("이 프롬프트를 삭제할까요?")
+          : t("원문을 삭제하고 연결된 행을 ") +
+              (replacement
+                ? t("다른 원문으로 교체")
+                : t("독립 사본으로 분리")) +
+              t("할까요?"),
       )
     )
       return;
@@ -72,15 +79,19 @@ function SourceEditor({
   return (
     <>
       <div className="pq-source-header">
-        <strong>{t("공유 원문 편집")}</strong>
+        <strong>
+          {!saved && !used.length ? t("새 프롬프트") : t("공유 원문 편집")}
+        </strong>
         <button onClick={back}>{t("목록으로")}</button>
       </div>
       <input
+        placeholder={t("프롬프트 이름")}
         aria-label={t("원문 이름")}
         value={source.title}
         onChange={(e) => change({ title: e.target.value })}
       />
       <textarea
+        placeholder={t("프롬프트")}
         aria-label={t("공유 원문")}
         rows={9}
         value={source.text}
@@ -93,24 +104,35 @@ function SourceEditor({
             {t("사본으로 분리")}
           </button>
         )}
+        {linked.length > 0 && (
+          <p>
+            {t("사용 중인 조합 ·")} {linked.map((p) => p.name).join(", ")}.{" "}
+            {t("삭제하려면 연결을 해제하거나 대체 프롬프트를 선택하세요.")}
+          </p>
+        )}
         {!!used.length && (
           <SourceButton
             label={t("삭제 시 처리")}
             sources={doc.library}
             exclude={source.id}
-            empty={t("독립 사본으로 유지")}
+            empty={linked.length ? undefined : t("독립 사본으로 유지")}
             choose={setReplacement}
           >
             {doc.library.find((x) => x.id === replacement)?.title ??
-              t("독립 사본으로 유지")}
+              (linked.length
+                ? t("대체 프롬프트 선택")
+                : t("독립 사본으로 유지"))}
           </SourceButton>
         )}
         <button
           className="pq-danger"
-          disabled={!!used.length && !replacement && !source.text.trim()}
+          disabled={
+            !replacement &&
+            (linked.length > 0 || (!!used.length && !source.text.trim()))
+          }
           onClick={remove}
         >
-          {t("원문 삭제")}
+          {t("프롬프트 삭제")}
         </button>
       </div>
     </>
@@ -512,6 +534,13 @@ export function Editor({
       target,
     );
   }
+  function addPrompt() {
+    const source = { id: crypto.randomUUID(), title: "", text: "" };
+    update(
+      { ...doc, library: [source, ...doc.library] },
+      { sourceId: source.id, rowId: null },
+    );
+  }
   function add(copy, combo = false) {
     const id = crypto.randomUUID();
     const useParts = copy ? !!preset.parts : combo;
@@ -524,10 +553,8 @@ export function Editor({
     while (all.some((p) => p.name === name)) name += t(" 사본");
     const content = useParts
       ? {
-          partIds: copy ? preset.partIds : [crypto.randomUUID()],
-          parts: copy
-            ? preset.parts
-            : [preset.rows ? preset.id : doc.list[0].id],
+          partIds: copy ? preset.partIds : [],
+          parts: copy ? preset.parts : [],
         }
       : { rows: copy ? preset.rows : [blank()] };
     update(
@@ -791,18 +818,21 @@ export function Editor({
                     select={select}
                     prefs={prefs}
                   />
-                  <button className="pq-create" onClick={() => add(false)}>
+                  <button className="pq-create" onClick={addPrompt}>
+                    {t("＋ 새 프롬프트")}
+                  </button>
+                  <button className="pq-link" onClick={() => add(false)}>
                     {t("＋ 새 목록")}
                   </button>
                   <button className="pq-link" onClick={() => add(false, true)}>
                     {t("＋ 새 조합")}
                   </button>
                   <SourceButton
-                    label={t("원문 라이브러리")}
+                    label={t("프롬프트 보관함")}
                     sources={doc.library}
                     choose={editSource}
                   >
-                    {t("원문 라이브러리 ·")} {library.size}
+                    {t("프롬프트 보관함")} · {library.size}
                   </SourceButton>
                   <Transfer
                     sessionId={sessionId}
@@ -851,6 +881,34 @@ export function Editor({
                     >
                       {pinned ? t("고정 해제") : t("목록 고정")}
                     </button>
+                    <button
+                      className="pq-danger"
+                      disabled={
+                        !!users.length ||
+                        (!preset.parts && doc.list.length === 1)
+                      }
+                      onClick={() => {
+                        if (
+                          !confirm(
+                            preset.parts
+                              ? t(
+                                  "이 조합을 삭제할까요? 연결된 프롬프트와 목록은 남습니다.",
+                                )
+                              : t(
+                                  "이 목록을 삭제할까요? 공유 원문은 남습니다.",
+                                ),
+                          )
+                        )
+                          return;
+                        const next = doc[group].filter((p) => p !== preset);
+                        update(
+                          { ...doc, [group]: next },
+                          { id: next[0]?.id ?? doc.list[0].id, rowId: null },
+                        );
+                      }}
+                    >
+                      {preset.parts ? t("조합 삭제") : t("목록 삭제")}
+                    </button>
                   </>
                 )}
               </div>
@@ -871,6 +929,7 @@ export function Editor({
                   partIds={preset.partIds}
                   parts={preset.parts}
                   list={doc.list}
+                  sources={doc.library}
                   count={count}
                   change={change}
                 />
@@ -892,7 +951,7 @@ export function Editor({
               />
               {!selected && (
                 <section className="pq-tools">
-                  <strong>{t("목록 설정")}</strong>
+                  <strong>{preset.parts ? t("조합") : t("목록 설정")}</strong>
                   {users.length > 0 && (
                     <p>
                       {t("사용 중인 조합 ·")}{" "}
@@ -901,28 +960,8 @@ export function Editor({
                     </p>
                   )}
                   <div>
-                    <button onClick={() => add(true)}>{t("목록 복제")}</button>
-                    <button
-                      className="pq-danger"
-                      disabled={
-                        !!users.length ||
-                        (!preset.parts && doc.list.length === 1)
-                      }
-                      onClick={() => {
-                        if (
-                          !confirm(
-                            t("이 목록을 삭제할까요? 공유 원문은 남습니다."),
-                          )
-                        )
-                          return;
-                        const next = doc[group].filter((p) => p !== preset);
-                        update(
-                          { ...doc, [group]: next },
-                          { id: next[0]?.id ?? doc.list[0].id, rowId: null },
-                        );
-                      }}
-                    >
-                      {t("목록 삭제")}
+                    <button onClick={() => add(true)}>
+                      {preset.parts ? t("조합 복제") : t("목록 복제")}
                     </button>
                   </div>
                 </section>
@@ -948,10 +987,7 @@ export function Editor({
           </div>
         )}
         {(error || !writable || dirty.current) && (
-          <small
-            className="pq-footer-status"
-            role={error ? "alert" : "status"}
-          >
+          <small className="pq-footer-status" role={error ? "alert" : "status"}>
             {error ||
               (!writable
                 ? t("저장소를 열 수 없어 기본 목록만 불러왔습니다.")

@@ -161,6 +161,20 @@ function reviewed(preset, rows) {
   return { name: preset.name, rows };
 }
 
+// Existing string parts refer to lists. Direct references use one stable row
+// per occurrence so review targets survive reordering and source edits.
+export function partPreset(part, library, list) {
+  if (typeof part === "string") return list?.get(part);
+  if (!part || typeof part.ref !== "string" || Object.keys(part).length !== 1)
+    return;
+  const source = library.get(part.ref);
+  if (source)
+    return {
+      name: source.title,
+      rows: [{ rowId: "r0", ref: part.ref, repeat: 1 }],
+    };
+}
+
 export function resolvePreset(preset, library, list) {
   if ("parts" in preset) {
     if (
@@ -169,7 +183,7 @@ export function resolvePreset(preset, library, list) {
       !preset.parts.length ||
       preset.parts.length > 100
     )
-      throw Error(t("조합에는 1~100개 목록이 필요합니다."));
+      throw Error(t("조합에 프롬프트나 목록을 1~100개 연결하세요."));
     if (preset.partIds !== undefined) {
       if (
         !Array.isArray(preset.partIds) ||
@@ -180,9 +194,9 @@ export function resolvePreset(preset, library, list) {
     }
     const rows = [];
     for (const [part, id] of preset.parts.entries()) {
-      const child = list?.get(id);
+      const child = partPreset(id, library, list);
       if (!child || "parts" in child)
-        throw Error(t("조합에는 일반 목록만 연결할 수 있습니다."));
+        throw Error(t("연결된 목록이나 프롬프트를 찾을 수 없습니다."));
       rows.push(
         ...resolvePreset(child, library).rows.map((row) => ({
           ...row,
@@ -242,13 +256,13 @@ export function resolvePreset(preset, library, list) {
   return reviewed(preset, rows);
 }
 
-export function validate(doc) {
+export function validate(doc, { portable = false } = {}) {
   if (
     doc.schema !== 2 ||
     typeof doc.revision !== "string" ||
     !Array.isArray(doc.library) ||
     !Array.isArray(doc.list) ||
-    !doc.list.length
+    (!doc.list.length && !(portable && doc.combos?.length))
   )
     throw Error(t("지원하지 않는 저장 형식입니다."));
   unique(doc.library.map((x) => x.id));
@@ -280,6 +294,8 @@ export function removeSource(doc, id, replacement) {
   const source = doc.library.find((x) => x.id === id);
   if (
     !source ||
+    (!replacement &&
+      doc.combos.some((p) => p.parts.some((part) => part?.ref === id))) ||
     replacement === id ||
     (replacement && !doc.library.some((x) => x.id === replacement))
   )
@@ -287,6 +303,16 @@ export function removeSource(doc, id, replacement) {
   return {
     ...doc,
     library: doc.library.filter((x) => x.id !== id),
+    combos: doc.combos.map((p) =>
+      p.parts.some((part) => part?.ref === id)
+        ? {
+            ...p,
+            parts: p.parts.map((part) =>
+              part?.ref === id ? { ref: replacement } : part,
+            ),
+          }
+        : p,
+    ),
     list: doc.list.map((p) => ({
       ...p,
       rows: p.rows.map((row) => {

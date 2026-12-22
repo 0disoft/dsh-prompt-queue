@@ -74,7 +74,7 @@ function shape(data) {
     list: data.list,
     combos: data.combos,
   };
-  validate(doc);
+  validate(doc, { portable: true });
   return identify(doc);
 }
 export function checkPlans(doc, session) {
@@ -105,6 +105,7 @@ function scope(doc, selected) {
     (p) => selected === undefined || p.id === selected || used.has(p.id),
   );
   const refs = new Set(list.flatMap((p) => p.rows.map((r) => r.ref)));
+  for (const part of used) if (part?.ref) refs.add(part.ref);
   const sources = doc.library.filter(
     (x) => selected === undefined || refs.has(x.id),
   );
@@ -183,7 +184,9 @@ export function encode(doc, selected, session) {
       name: p.name,
       gates: gates(p),
       partIds: p.partIds,
-      parts: p.parts.map((id) => ids.get(id)),
+      parts: p.parts.map((id) =>
+        typeof id === "string" ? ids.get(id) : { ref: links.get(id.ref) },
+      ),
     })),
   };
   const text = JSON.stringify(data);
@@ -207,7 +210,7 @@ export function prepareImport(doc, text, session) {
 
 export function completeStructure(doc, structure, values, session) {
   const filled = fillStructure(structure, values);
-  validate(filled);
+  validate(filled, { portable: true });
   return stage(doc, filled, session);
 }
 
@@ -247,7 +250,9 @@ function stage(doc, incoming, session) {
     name: rename(p.name),
     gates: p.gates,
     partIds: p.partIds,
-    parts: p.parts.map((id) => ids.get(id)),
+    parts: p.parts.map((id) =>
+      typeof id === "string" ? ids.get(id) : { ref: links.get(id.ref) },
+    ),
   }));
   const merged = {
     ...doc,

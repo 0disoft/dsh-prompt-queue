@@ -65,7 +65,17 @@ export function Finder({ entries, preset, select, prefs }) {
             {recent.map(button)}
           </section>
         )}
-        {results.slice(0, limit).map(button)}
+        {[false, true].map((combo) => {
+          const ids = results
+            .slice(0, limit)
+            .filter((id) => !!entries.get(id).preset.parts === combo);
+          return ids.length ? (
+            <section key={String(combo)}>
+              <strong>{combo ? t("조합") : t("목록")}</strong>
+              {ids.map(button)}
+            </section>
+          ) : null;
+        })}
         {results.length > limit && (
           <button onClick={() => setLimit((n) => n + 32)}>
             {t("더 보기 ·")} {results.length - limit}
@@ -78,12 +88,13 @@ export function Finder({ entries, preset, select, prefs }) {
   );
 }
 
-export function SourceButton({ label, children, ...props }) {
+export function SourceButton({ label, children, disabled, ...props }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef(null);
   return (
     <>
       <button
+        disabled={disabled}
         ref={trigger}
         aria-label={label}
         aria-haspopup="dialog"

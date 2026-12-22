@@ -24,7 +24,7 @@ Requirements: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.4.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.25.0.tgz
 ```
 
 Restart the web profile after installation. To remove the plugin (saved lists are kept):
@@ -57,7 +57,7 @@ dsh plugin --profile web remove @0disoft/dsh-prompt-queue
 - **Pins and recent runs**: Saved lists can be pinned to the top with **Pin list**. Lists whose first message is accepted by DSH appear under **Recent runs** (up to 8 IDs, excluding pinned items).
 - **Management view (`Settings → Prompt Queue` / `Manage lists`)**: Select a list on the left and edit one step at a time on the right. Configure pauses under **Review points** and duplicate or delete under **List settings**. Nothing is sent from Settings.
 - **Shared source library**: Promote an inline row with **Save as source** to reuse it across rows. Use **Detach as copy** to edit a row independently. Open **Impact · active links** to compare draft changes, affected active lists/sequences, changed turns, and review positions. Deleting a source lets you keep independent copies or replace it with another source.
-- **Sequences**: Use **New sequence** and **＋ Link list** to chain regular lists (lists can be repeated; sequences cannot be nested). Remove all references from sequences before deleting a linked list.
+- **Prompts and sequences** — Use **＋ New prompt** to save a name and text without creating a list. In **New sequence**, use **＋ Link prompt** and **＋ Link list** in any order. You can repeat either item. Sequences cannot contain other sequences. Removing a step keeps its original. Unlink or replace directly linked prompts before deleting them.
 - **Row controls and preview**: Reorder rows with arrows and uncheck to skip an entire row (disabled rows still require valid text and repeat counts). **Preview** supports one-off edits to individual repeated turns; these edits are cleared when running or returning to the editor.
 - **Undo / Redo**: Use ↶/↷ for unsaved edits in the editor. Continuous typing in one field and batch imports each count as one step; native `Ctrl+Z` still works inside text fields. History stays in memory while the editor is open (up to 20 edits, 8 MiB serialized) and clears on successful save.
 - **Language**: Select **Automatic · DSH** or a supported language at the top of PQ. Automatic mode checks the DSH language when opening the panel (falling back to the browser language); unsupported languages fall back to English. Manual choices persist in the browser and lock during active runs or recovery. Changing language never translates saved lists or recovery messages. To add default lists in another language, switch language and use **Manage lists → Import and export JSON → Add default lists**.

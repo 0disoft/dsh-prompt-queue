@@ -8,13 +8,18 @@ const labels = { library: "원문", list: "목록", combos: "조합" };
 function describe(value, doc) {
   if (!value) return t("없음 또는 삭제됨");
   if (value.text !== undefined) return value.title + "\n" + value.text;
-  const heading = value.name + "\n" + describeGates(value, doc.list);
+  const heading =
+    value.name + "\n" + describeGates(value, doc.list, doc.library);
   if (value.parts)
     return (
       heading +
       "\n" +
       value.parts
-        .map((id) => doc.list.find((p) => p.id === id)?.name ?? id)
+        .map((id) =>
+          id.ref
+            ? (doc.library.find((x) => x.id === id.ref)?.title ?? id.ref)
+            : (doc.list.find((p) => p.id === id)?.name ?? id),
+        )
         .join(" → ")
     );
   return (
@@ -94,7 +99,9 @@ export function Conflicts({ diff, sessionId, cancel, submit, busy, error }) {
             <section key={c.key}>
               <b>
                 {t(labels[c.kind])} · {value.title ?? value.name}{" "}
-                {c.side ? "" : (
+                {c.side ? (
+                  ""
+                ) : (
                   <span className="pq-conflict-mark">{t(" · 충돌")}</span>
                 )}
               </b>

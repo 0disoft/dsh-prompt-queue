@@ -1,4 +1,4 @@
-import { resolvePreset } from "./library.js";
+import { resolvePreset, partPreset } from "./library.js";
 import { describePlan } from "./presets.js";
 
 // Count each linked preset once. Repeated parts are expanded only on demand.
@@ -17,10 +17,10 @@ export function sourceUsage(lists, combos, sourceId) {
   }
   const direct = entries.filter((x) => x.active).length;
   for (const preset of combos) {
-    if (preset.parts.some((id) => links.has(id)))
+    if (preset.parts.some((id) => id.ref === sourceId || links.has(id)))
       add(
         preset,
-        preset.parts.some((id) => links.get(id)),
+        preset.parts.some((id) => id.ref === sourceId || links.get(id)),
       );
   }
   return {
@@ -37,7 +37,9 @@ export function compareTurns(preset, library, list, source, saved, session) {
   const options = { session };
   const items = describePlan(plan, options).items;
   const target = ({ part, row }) => {
-    const child = preset.parts ? list.get(preset.parts[part - 1]) : preset;
+    const child = preset.parts
+      ? partPreset(preset.parts[part - 1], library, list)
+      : preset;
     return child.rows[row - 1].ref === source.id;
   };
   let before;

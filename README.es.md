@@ -24,7 +24,7 @@ Requisitos: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.4.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.25.0.tgz
 ```
 
 Reinicia el perfil web después de instalar. Para desinstalar (las listas guardadas se conservan):
@@ -57,7 +57,7 @@ dsh plugin --profile web remove @0disoft/dsh-prompt-queue
 - **Fijadas y recientes**: Fija listas guardadas con **Fijar lista**. Cuando DSH acepta el primer mensaje de una lista guardada, aparece en **Recientes** (máximo 8, sin duplicar fijadas).
 - **Gestión (`Settings → Prompt Queue` / `Gestionar listas`)**: Selecciona una lista a la izquierda y edita un paso cada vez a la derecha. Configura pausas en **Puntos de revisión** y duplica o elimina en **Ajustes de lista**. No se envía nada desde la configuración.
 - **Fuentes compartidas**: Usa **Guardar como fuente** para reutilizar una fila en varias listas. **Separar como copia** permite editar una fila de forma independiente. **Impacto · vínculos activos** compara los cambios del borrador frente a lo guardado, mostrando listas/secuencias afectadas, turnos modificados y posiciones de revisión. Al eliminar una fuente puedes conservar copias independientes o reemplazarla por otra.
-- **Secuencias**: Con **Nueva secuencia** y **＋ Vincular lista** encadenas listas normales (se pueden repetir listas; no se pueden anidar secuencias). Quita la referencia en las secuencias antes de eliminar una lista vinculada.
+- **Prompts y secuencias** — Guarda el nombre y el texto con **＋ Nuevo prompt** sin crear una lista. En **Nueva secuencia**, alterna **＋ Vincular prompt** y **＋ Vincular lista** en cualquier orden. Se pueden repetir elementos, pero no anidar secuencias. Quitar un paso conserva el original. Antes de eliminar un prompt vinculado directamente, desvincúlalo o reemplázalo.
 - **Filas y vista previa**: Reordena con flechas y desmarca para omitir una fila completa (las filas desactivadas siguen exigiendo texto y repeticiones válidos). **Vista previa** permite editar una única repetición de forma puntual; el cambio se limpia al ejecutar o volver al editor.
 - **Deshacer / Rehacer**: Usa ↶/↷ para cambios sin guardar. Escribir seguido en un campo o importar un lote cuenta como un solo paso; `Ctrl+Z` mantiene su comportamiento nativo en los campos de texto. El historial permanece en memoria mientras el editor está abierto (hasta 20 cambios, 8 MiB serializados) y se borra al guardar.
 - **Idioma**: Elige **Automático · DSH** o un idioma soportado en la parte superior de PQ. En modo automático se lee el idioma de DSH al abrir el panel (o el del navegador si falla); los idiomas no soportados usan inglés. La selección manual se guarda en el navegador y se bloquea durante ejecuciones o recuperaciones. Cambiar el idioma no traduce listas guardadas ni mensajes en recuperación. Para añadir las listas por defecto en otro idioma, cambia el idioma y usa **Gestionar listas → Importar y exportar JSON → Añadir listas predeterminadas**.

@@ -14,7 +14,9 @@ export function createCatalog() {
     const entries = new Map();
     for (const preset of [...doc.list, ...doc.combos]) {
       const dependencies = preset.parts
-        ? preset.parts.map((id) => entries.get(id))
+        ? preset.parts.map((id) =>
+            typeof id === "string" ? entries.get(id) : library.get(id.ref),
+          )
         : preset.rows.map((row) => library.get(row.ref));
       let entry = cache.get(preset);
       if (
@@ -23,7 +25,9 @@ export function createCatalog() {
         dependencies.some((dep, i) => dep !== entry.dependencies[i])
       ) {
         const titles = preset.parts
-          ? []
+          ? dependencies
+              .filter((dep) => dep?.title)
+              .map((source) => normalize(source.title))
           : dependencies
               .filter(Boolean)
               .map((source) => normalize(source.title));

@@ -30,13 +30,19 @@ export function structure(scope) {
   const { list, combos } = identify(scope);
   const ids = new Map(list.map((p, i) => [p.id, i]));
   const refs = new Map();
+  function refIndex(ref) {
+    if (!refs.has(ref)) refs.set(ref, refs.size);
+    return refs.get(ref);
+  }
   function gates(p) {
     return p.gates?.map((g) => {
       const part = p.parts
         ? index(p.partIds.indexOf(g.partId), p.parts.length)
         : undefined;
       const child = p.parts
-        ? list[index(ids.get(p.parts[part]), list.length)]
+        ? p.parts[part]?.ref
+          ? { rows: [{ rowId: "r0" }] }
+          : list[index(ids.get(p.parts[part]), list.length)]
         : p;
       if (g.partEnd === true) return { part, partEnd: true };
       return {
@@ -51,7 +57,7 @@ export function structure(scope) {
   }
   const lists = list.map((p) => ({
     rows: p.rows.map((r) => {
-      if (r.ref !== undefined && !refs.has(r.ref)) refs.set(r.ref, refs.size);
+      if (r.ref !== undefined) refIndex(r.ref);
       return {
         ref: refs.get(r.ref),
         repeat: r.repeat,
@@ -60,13 +66,20 @@ export function structure(scope) {
     }),
     gates: gates(p),
   }));
+  const parts = combos.map((p) =>
+    p.parts.map((id) =>
+      typeof id === "string"
+        ? index(ids.get(id), list.length)
+        : { ref: refIndex(id.ref) },
+    ),
+  );
   return {
     format: structureFormat,
     version: 1,
     sources: refs.size,
     list: lists,
-    combos: combos.map((p) => ({
-      parts: p.parts.map((id) => index(ids.get(id), list.length)),
+    combos: combos.map((p, i) => ({
+      parts: parts[i],
       gates: gates(p),
     })),
   };
@@ -142,7 +155,7 @@ export function readStructure(data) {
     });
     return { id: "p" + i, name, rows, gates: gates(p) };
   });
-  requireValid(uses.every((rows) => rows.length > 0));
+
   const doc = {
     schema: 2,
     revision: "",
@@ -150,7 +163,13 @@ export function readStructure(data) {
     list,
     combos: combos.map((p, i) => {
       keys(p, ["parts", "gates"]);
-      const parts = array(p.parts).map((n) => list[index(n, list.length)].id);
+      const parts = array(p.parts).map((n, j) => {
+        if (typeof n === "number") return list[index(n, list.length)].id;
+        keys(n, ["ref"]);
+        const ref = library[index(n.ref, count)].id;
+        uses[n.ref].push(t("조합") + " " + (i + 1) + " · " + (j + 1));
+        return { ref };
+      });
       const partIds = parts.map((_, j) => "a" + j);
       return {
         id: "c" + i,
@@ -161,7 +180,8 @@ export function readStructure(data) {
       };
     }),
   };
-  validate(doc);
+  requireValid(uses.every((rows) => rows.length > 0));
+  validate(doc, { portable: true });
   return { labels, doc, uses };
 }
 

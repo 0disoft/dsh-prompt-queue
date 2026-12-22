@@ -24,7 +24,7 @@ Prérequis : Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.4.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.25.0.tgz
 ```
 
 Redémarrez le profil web après l’installation. Pour désinstaller (les listes enregistrées sont conservées) :
@@ -57,7 +57,7 @@ dsh plugin --profile web remove @0disoft/dsh-prompt-queue
 - **Épinglées et récentes** : Épinglez les listes enregistrées via **Épingler la liste**. Une fois le premier message accepté par DSH, la liste apparaît dans **Exécutions récentes** (8 max., hors listes épinglées).
 - **Gestion (`Settings → Prompt Queue` / `Gérer les listes`)** : Sélectionnez une liste à gauche et modifiez une étape à la fois à droite. Réglez les pauses dans **Points de contrôle** et dupliquez/supprimez dans **Réglages de liste**. Aucun envoi n’est effectué depuis les paramètres.
 - **Sources partagées** : Enregistrez une ligne directe avec **Créer une source** pour la réutiliser ailleurs. **Détacher une copie** permet de modifier une ligne indépendamment. **Impact · liens actifs** compare le brouillon au texte enregistré (listes/séquences actives affectées, tours modifiés, points de contrôle). Lors de la suppression d’une source, vous pouvez garder des copies indépendantes ou la remplacer.
-- **Séquences** : **Nouvelle séquence** et **＋ Lier une liste** enchaînent des listes standard (réutilisation possible, pas d’imbrication de séquences). Retirez les références des séquences avant de supprimer une liste liée.
+- **Prompts et séquences** — Avec **＋ Nouveau prompt**, enregistrez un nom et un texte sans créer de liste. Dans **Nouvelle séquence**, utilisez **＋ Lier un prompt** et **＋ Lier une liste** dans l’ordre souhaité. Vous pouvez répéter des éléments sans imbriquer de séquences. Retirer une étape conserve l’original. Dissociez ou remplacez un prompt lié directement avant de le supprimer.
 - **Lignes et aperçu** : Réordonnez avec les flèches et décochez pour ignorer une ligne entière (les lignes désactivées nécessitent toujours un texte et un nombre valides). **Aperçu** permet une retouche ponctuelle sur une répétition ; elle disparaît au lancement ou au retour à l’éditeur.
 - **Annuler / Rétablir** : Utilisez ↶/↷ pour les modifications non enregistrées. La saisie continue dans un champ et un import groupé comptent chacun pour une étape ; `Ctrl+Z` reste natif dans les champs texte. L’historique reste en mémoire tant que l’éditeur est ouvert (20 actions, 8 MiB sérialisés) et se vide à l’enregistrement.
 - **Langue** : Choisissez **Automatique · DSH** ou une langue prise en charge en haut de PQ. Le mode automatique lit la langue de DSH à l’ouverture du panneau (ou celle du navigateur si indisponible) ; les langues non prises en charge basculent vers l’anglais. Le choix manuel est mémorisé dans le navigateur et verrouillé pendant une exécution ou une reprise. Changer de langue ne traduit pas les listes enregistrées ni les messages en attente de reprise. Pour ajouter les listes par défaut d’une autre langue, changez de langue puis passez par **Gérer les listes → Importer et exporter en JSON → Ajouter les listes par défaut**.
