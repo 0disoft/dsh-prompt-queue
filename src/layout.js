@@ -436,6 +436,13 @@ export const layout = `
   gap:var(--pq-sp-1);
 }
 .pq-window .pq-side>*{flex:none}
+.pq-window .pq-removal{overflow-wrap:anywhere;max-height:75dvh}
+.pq-window .pq-removal p,.pq-window .pq-removal ul,.pq-window .pq-removal dl{margin:10px 0 18px}
+.pq-window .pq-removal li{margin-bottom:6px}
+.pq-window .pq-removal dt{font-weight:600;margin:12px 0 3px}
+.pq-window .pq-removal dd{margin:0;color:var(--pq-mid);line-height:1.6}
+.pq-window .pq-removal .pq-actions{justify-content:flex-end;flex-wrap:wrap}
+.pq-window .pq-side>button.pq-danger{color:var(--pq-danger);background:none}
 .pq-window .pq-side>input{
   font-size:var(--pq-fs-sm);
   background:var(--pq-bg);

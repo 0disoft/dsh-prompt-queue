@@ -24,7 +24,7 @@ Requirements: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.26.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.27.0.tgz
 ```
 
 Restart the web profile after installation. To remove the plugin (saved lists are kept):
@@ -53,6 +53,7 @@ dsh plugin --profile web remove @0disoft/dsh-prompt-queue
 
 ## Editing Lists and Quick Run
 
+- **Delete list** shows the affected sequences and review points. Unlinking also deletes any sequence left empty. **Delete all default examples** preserves custom and imported items, edited examples and their dependencies. You can delete the last list and undo before saving.
 - **Quick run (`PQ`)**: Filters by list/sequence name and shared source titles. Use `↑`/`↓` to select and `Enter` to run (opens the input step first when run inputs are enabled). Pressing `Enter` during IME composition does not trigger selection. Click **Preview** to inspect messages before sending.
 - **Pins and recent runs**: Saved lists can be pinned to the top with **Pin list**. Lists whose first message is accepted by DSH appear under **Recent runs** (up to 8 IDs, excluding pinned items).
 - **Management view (`Settings → Prompt Queue` / `Manage lists`)**: Select a list on the left and edit one step at a time on the right. Configure pauses under **Review points** and duplicate or delete under **List settings**. Nothing is sent from Settings.

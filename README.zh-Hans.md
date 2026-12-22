@@ -24,7 +24,7 @@ DeepSeek Harness `>=0.3.0-rc.4` 的 Web 客户端插件。在单个普通会话�
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.26.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.27.0.tgz
 ```
 
 安装后请重启 Web 配置文件。卸载命令如下（已保存的列表会保留）：
@@ -53,6 +53,7 @@ dsh plugin --profile web remove @0disoft/dsh-prompt-queue
 
 ## 列表编辑与快速运行
 
+- **删除列表**前可查看受影响的组合与审核点。解除关联后为空的组合也会删除。**删除全部默认示例**保留自建项目、导入的项目、已修改的示例及其引用的内容。允许删除最后一个列表，保存前可以撤销。
 - **快速运行（`PQ`）**：按列表/组合名称和共享源文本标题搜索。使用 `↑`/`↓` 选择并按 `Enter` 运行（启用运行输入时先进入输入步骤）。输入法组合期间按 `Enter` 不会触发选择。发送前可点击 **预览** 检查内容。
 - **置顶与最近运行**：已保存列表可通过 **置顶列表** 固定在顶部。首条消息被 DSH 接收后，会记入 **最近运行**（最多 8 条，不包含已置顶项）。
 - **管理界面（`Settings → Prompt Queue` / `管理列表`）**：左侧选择列表，右侧逐个编辑步骤。在 **审核点** 配置暂停位置，在 **列表设置** 中复制或删除。设置界面不会发送消息。

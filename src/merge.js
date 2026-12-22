@@ -5,7 +5,7 @@ import { validate } from "./library.js";
 import { encode, prepareImport, checkPlans } from "./transfer.js";
 
 const kinds = ["library", "list", "combos"];
-function equal(a, b) {
+export function equal(a, b) {
   if (a === b) return true;
   if (
     !a ||

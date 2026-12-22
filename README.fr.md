@@ -24,7 +24,7 @@ Prérequis : Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.26.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.27.0.tgz
 ```
 
 Redémarrez le profil web après l’installation. Pour désinstaller (les listes enregistrées sont conservées) :
@@ -53,6 +53,7 @@ dsh plugin --profile web remove @0disoft/dsh-prompt-queue
 
 ## Édition des listes et exécution rapide
 
+- **Supprimer la liste** indique les séquences et contrôles concernés. Les séquences devenues vides sont supprimées. **Supprimer tous les exemples par défaut** conserve vos éléments, les imports, les exemples modifiés et leurs dépendances. Vous pouvez supprimer la dernière liste et annuler avant d’enregistrer.
 - **Exécution rapide (`PQ`)** : Filtre par nom de liste/séquence et titre de source partagée. Utilisez `↑`/`↓` pour choisir et `Entrée` pour lancer (ouvre d’abord la saisie si des variables de lancement sont actives). Pendant la composition IME, `Entrée` ne sélectionne pas d’élément. Cliquez sur **Aperçu** pour vérifier avant l’envoi.
 - **Épinglées et récentes** : Épinglez les listes enregistrées via **Épingler la liste**. Une fois le premier message accepté par DSH, la liste apparaît dans **Exécutions récentes** (8 max., hors listes épinglées).
 - **Gestion (`Settings → Prompt Queue` / `Gérer les listes`)** : Sélectionnez une liste à gauche et modifiez une étape à la fois à droite. Réglez les pauses dans **Points de contrôle** et dupliquez/supprimez dans **Réglages de liste**. Aucun envoi n’est effectué depuis les paramètres.

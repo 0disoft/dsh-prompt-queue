@@ -203,6 +203,45 @@ try {
       );
   }
   const click = (t) => page.getByText(t, { exact: true }).first().click();
+  const removal = page.locator(".pq-removal[open]");
+  const undoRemoval = page.getByRole("button", {
+    name: "되돌리기",
+    exact: true,
+  });
+  await click("목록 삭제");
+  await removal.getByText("공원 산책 안내와 대안", { exact: true }).waitFor();
+  await removal.getByText("연결 해제 후 삭제", { exact: true }).click();
+  await page.getByText("공원 산책 안내와 대안 15", { exact: true }).waitFor();
+  await undoRemoval.click();
+  await click("목록 삭제");
+  await removal.getByText("연결된 조합도 모두 삭제", { exact: true }).click();
+  assert.equal(
+    await page.getByText("공원 산책 안내와 대안 21", { exact: true }).count(),
+    0,
+  );
+  await undoRemoval.click();
+  await click("기본 예제 전체 삭제");
+  await removal.getByText("삭제", { exact: true }).click();
+  await page.getByText("목록이 없습니다.", { exact: true }).waitFor();
+  assert.equal(await page.locator(".pq-side .pq-results button").count(), 0);
+  await click("＋ 새 프롬프트");
+  await page.getByLabel("원문 이름", { exact: true }).fill("Personal note");
+  await page
+    .getByLabel("공유 원문", { exact: true })
+    .fill("Reply in one sentence.");
+  await click("목록으로");
+  await click("기본 예제 전체 삭제");
+  await removal
+    .getByText("삭제할 기본 예제가 없습니다.", { exact: true })
+    .waitFor();
+  await removal.getByText("취소", { exact: true }).click();
+  // The next checks use the original, unsaved starter profile.
+  await page.reload();
+  await page
+    .locator('[title="Prompt Queue"]')
+    .first()
+    .click({ timeout: 20000 });
+  await manage();
   async function measurePreview(count) {
     if (!process.argv.includes("--benchmark")) return;
     const values = await page

@@ -13,6 +13,12 @@ export function starterLists(doc = initial()) {
   return initial(undefined, pack);
 }
 
+export function starterPacks() {
+  return [
+    initial(),
+    ...Array.from(examples.values(), (pack) => initial(undefined, pack)),
+  ];
+}
 const examples = new Map(
   Object.entries({
     en: {

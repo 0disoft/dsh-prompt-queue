@@ -256,13 +256,12 @@ export function resolvePreset(preset, library, list) {
   return reviewed(preset, rows);
 }
 
-export function validate(doc, { portable = false } = {}) {
+export function validate(doc) {
   if (
     doc.schema !== 2 ||
     typeof doc.revision !== "string" ||
     !Array.isArray(doc.library) ||
-    !Array.isArray(doc.list) ||
-    (!doc.list.length && !(portable && doc.combos?.length))
+    !Array.isArray(doc.list)
   )
     throw Error(t("지원하지 않는 저장 형식입니다."));
   unique(doc.library.map((x) => x.id));

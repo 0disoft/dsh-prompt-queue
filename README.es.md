@@ -24,7 +24,7 @@ Requisitos: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.26.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.27.0.tgz
 ```
 
 Reinicia el perfil web después de instalar. Para desinstalar (las listas guardadas se conservan):
@@ -53,6 +53,7 @@ dsh plugin --profile web remove @0disoft/dsh-prompt-queue
 
 ## Edición de listas y ejecución rápida
 
+- **Eliminar lista** muestra las secuencias y revisiones afectadas. Al desvincular se eliminan las secuencias que quedan vacías. **Eliminar todos los ejemplos predeterminados** conserva los elementos propios e importados, los ejemplos editados y sus dependencias. Puedes eliminar la última lista y deshacer antes de guardar.
 - **Ejecución rápida (`PQ`)**: Filtra por nombre de lista/secuencia y títulos de fuentes compartidas. Muévete con `↑`/`↓` y pulsa `Enter` para ejecutar (si hay datos de ejecución, pide primero los valores). Pulsar `Enter` durante la composición IME no selecciona elementos. Pulsa **Vista previa** para revisar antes de enviar.
 - **Fijadas y recientes**: Fija listas guardadas con **Fijar lista**. Cuando DSH acepta el primer mensaje de una lista guardada, aparece en **Recientes** (máximo 8, sin duplicar fijadas).
 - **Gestión (`Settings → Prompt Queue` / `Gestionar listas`)**: Selecciona una lista a la izquierda y edita un paso cada vez a la derecha. Configura pausas en **Puntos de revisión** y duplica o elimina en **Ajustes de lista**. No se envía nada desde la configuración.

@@ -1,3 +1,4 @@
+import { DeleteButton } from "./delete-button.jsx";
 import { currentLanguage, t } from "./i18n.js";
 import { MAX_TURNS } from "./wire.js";
 import { Quick, Icon, StepList } from "./navigation.jsx";
@@ -99,7 +100,7 @@ function SourceEditor({
       />
       <Impact {...{ usage, library, list, source, saved, session }} />
       <div className="pq-source-actions">
-        {preset.rows?.[index]?.ref === source.id && (
+        {preset?.rows?.[index]?.ref === source.id && (
           <button onClick={detach} disabled={!source.text.trim()}>
             {t("사본으로 분리")}
           </button>
@@ -456,7 +457,7 @@ export function Editor({
   }
   const all = [...doc.list, ...doc.combos];
   const preset = all.find((p) => p.id === id);
-  const group = preset.parts ? "combos" : "list";
+  const group = preset?.parts ? "combos" : "list";
 
   const users = doc.combos.filter((x) => x.parts.includes(id));
   if (diff)
@@ -628,7 +629,7 @@ export function Editor({
     setReviews(undefined);
     show(null);
   }
-  if (!managing && !preview && !sourceId)
+  if (preset && !managing && !preview && !sourceId)
     return (
       <>
         <Quick
@@ -669,23 +670,24 @@ export function Editor({
         {toastNode}
       </>
     );
-  try {
-    plan = selectedPlan(
-      entries.get(id),
-      library,
-      listMap,
-      sessionId,
-      reviews,
-      preview,
-    );
-    items = plan.items;
-  } catch (e) {
-    error = e.message;
-  }
+  if (preset)
+    try {
+      plan = selectedPlan(
+        entries.get(id),
+        library,
+        listMap,
+        sessionId,
+        reviews,
+        preview,
+      );
+      items = plan.items;
+    } catch (e) {
+      error = e.message;
+    }
   const pinned = prefs?.pinned?.includes(id);
   const index = edits.current.rowIndex;
-  const selected = preset.rows?.[index];
-  const addButton = !preset.parts && (
+  const selected = preset?.rows?.[index];
+  const addButton = preset && !preset.parts && (
     <button
       className="pq-link"
       disabled={preset.rows.length >= 100}
@@ -834,6 +836,7 @@ export function Editor({
                   >
                     {t("프롬프트 보관함")} · {library.size}
                   </SourceButton>
+                  <DeleteButton doc={doc} update={update} />
                   <Transfer
                     sessionId={sessionId}
                     doc={doc}
@@ -851,120 +854,111 @@ export function Editor({
               )}
             </aside>
             <article className="pq-pane" key={selected?.rowId ?? "overview"}>
-              <div className="pq-title">
-                {selected ? (
-                  <>
-                    <input
-                      aria-label={t("목록 이름")}
-                      placeholder={t("목록 이름")}
-                      value={preset.name}
-                      onChange={(e) => change({ name: e.target.value })}
-                    />
-                    <strong>
-                      {t("단계 편집")} · {index + 1} / {preset.rows.length}
-                    </strong>
-                  </>
-                ) : (
-                  <>
-                    <input
-                      aria-label={t("목록 이름")}
-                      placeholder={t("목록 이름")}
-                      value={preset.name}
-                      onChange={(e) => change({ name: e.target.value })}
-                    />
-                    <button
-                      className="pq-pin"
-                      disabled={!writable || pinning}
-                      onClick={() =>
-                        preference(pinned ? "unpin" : "pin", preset.id)
-                      }
-                    >
-                      {pinned ? t("고정 해제") : t("목록 고정")}
-                    </button>
-                    <button
-                      className="pq-danger"
-                      disabled={
-                        !!users.length ||
-                        (!preset.parts && doc.list.length === 1)
-                      }
-                      onClick={() => {
-                        if (
-                          !confirm(
-                            preset.parts
-                              ? t(
-                                  "이 조합을 삭제할까요? 연결된 프롬프트와 목록은 남습니다.",
-                                )
-                              : t(
-                                  "이 목록을 삭제할까요? 공유 원문은 남습니다.",
-                                ),
-                          )
-                        )
-                          return;
-                        const next = doc[group].filter((p) => p !== preset);
-                        update(
-                          { ...doc, [group]: next },
-                          { id: next[0]?.id ?? doc.list[0].id, rowId: null },
-                        );
-                      }}
-                    >
-                      {preset.parts ? t("조합 삭제") : t("목록 삭제")}
-                    </button>
-                  </>
-                )}
-              </div>
-              {selected ? (
-                <Row
-                  sources={doc.library}
-                  key={selected.rowId}
-                  row={selected}
-                  i={index}
-                  rows={preset.rows}
-                  setRows={(rows) => change({ rows })}
-                  library={library}
-                  editSource={editSource}
-                  promote={() => promote(index)}
-                />
-              ) : preset.parts ? (
-                <Parts
-                  partIds={preset.partIds}
-                  parts={preset.parts}
-                  list={doc.list}
-                  sources={doc.library}
-                  count={count}
-                  change={change}
-                />
+              {!preset ? (
+                <>
+                  <strong>{t("목록이 없습니다.")}</strong>
+                  <p>
+                    {t(
+                      "새 목록이나 조합을 만들거나 JSON에서 기본 목록을 추가하세요.",
+                    )}
+                  </p>
+                </>
               ) : (
                 <>
-                  <StepList
+                  <div className="pq-title">
+                    {selected ? (
+                      <>
+                        <input
+                          aria-label={t("목록 이름")}
+                          placeholder={t("목록 이름")}
+                          value={preset.name}
+                          onChange={(e) => change({ name: e.target.value })}
+                        />
+                        <strong>
+                          {t("단계 편집")} · {index + 1} / {preset.rows.length}
+                        </strong>
+                      </>
+                    ) : (
+                      <>
+                        <input
+                          aria-label={t("목록 이름")}
+                          placeholder={t("목록 이름")}
+                          value={preset.name}
+                          onChange={(e) => change({ name: e.target.value })}
+                        />
+                        <button
+                          className="pq-pin"
+                          disabled={!writable || pinning}
+                          onClick={() =>
+                            preference(pinned ? "unpin" : "pin", preset.id)
+                          }
+                        >
+                          {pinned ? t("고정 해제") : t("목록 고정")}
+                        </button>
+                        <DeleteButton
+                          doc={doc}
+                          preset={preset}
+                          update={update}
+                        />
+                      </>
+                    )}
+                  </div>
+                  {selected ? (
+                    <Row
+                      sources={doc.library}
+                      key={selected.rowId}
+                      row={selected}
+                      i={index}
+                      rows={preset.rows}
+                      setRows={(rows) => change({ rows })}
+                      library={library}
+                      editSource={editSource}
+                      promote={() => promote(index)}
+                    />
+                  ) : preset.parts ? (
+                    <Parts
+                      partIds={preset.partIds}
+                      parts={preset.parts}
+                      list={doc.list}
+                      sources={doc.library}
+                      count={count}
+                      change={change}
+                    />
+                  ) : (
+                    <>
+                      <StepList
+                        preset={preset}
+                        library={library}
+                        choose={focusRow}
+                      />
+                      {addButton}
+                    </>
+                  )}
+                  <Gates
                     preset={preset}
                     library={library}
-                    choose={focusRow}
+                    list={listMap}
+                    change={change}
                   />
-                  {addButton}
-                </>
-              )}
-              <Gates
-                preset={preset}
-                library={library}
-                list={listMap}
-                change={change}
-              />
-              {!selected && (
-                <section className="pq-tools">
-                  <strong>{preset.parts ? t("조합") : t("목록 설정")}</strong>
-                  {users.length > 0 && (
-                    <p>
-                      {t("사용 중인 조합 ·")}{" "}
-                      {users.map((x) => x.name).join(", ")}{" "}
-                      {t("· 연결을 해제하면 삭제할 수 있습니다.")}
-                    </p>
+                  {!selected && (
+                    <section className="pq-tools">
+                      <strong>
+                        {preset.parts ? t("조합") : t("목록 설정")}
+                      </strong>
+                      {users.length > 0 && (
+                        <p>
+                          {t("사용 중인 조합 ·")}{" "}
+                          {users.map((x) => x.name).join(", ")}{" "}
+                        </p>
+                      )}
+                      <div>
+                        <button onClick={() => add(true)}>
+                          {preset.parts ? t("조합 복제") : t("목록 복제")}
+                        </button>
+                      </div>
+                    </section>
                   )}
-                  <div>
-                    <button onClick={() => add(true)}>
-                      {preset.parts ? t("조합 복제") : t("목록 복제")}
-                    </button>
-                  </div>
-                </section>
+                </>
               )}
             </article>
           </article>
@@ -997,7 +991,7 @@ export function Editor({
           </small>
         )}
         <div className="pq-actions">
-          {start && managing && !sourceId && (
+          {preset && start && managing && !sourceId && (
             <button
               className="pq-link"
               onClick={() => {
@@ -1047,7 +1041,7 @@ export function Editor({
               {t("저장")}
             </button>
           )}
-          {!sourceId && (
+          {preset && !sourceId && (
             <>
               <button
                 disabled={busy || (!preview && !!error)}

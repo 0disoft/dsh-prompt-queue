@@ -7,8 +7,9 @@ function selection(doc, { id, rowId, sourceId, rowIndex }) {
   const preset =
     doc.list.find((p) => p.id === id) ??
     doc.combos.find((p) => p.id === id) ??
-    doc.list[0];
-  const rows = preset.id === id ? preset.rows : undefined;
+    doc.list[0] ??
+    doc.combos[0];
+  const rows = preset && preset.id === id ? preset.rows : undefined;
   const index = rows?.findIndex((row) => row.rowId === rowId) ?? -1;
   const selected =
     index >= 0
@@ -18,7 +19,7 @@ function selection(doc, { id, rowId, sourceId, rowIndex }) {
         : -1;
   return {
     doc,
-    id: preset.id,
+    id: preset?.id,
     rowId: rows?.[selected]?.rowId ?? null,
     rowIndex: selected,
     sourceId:

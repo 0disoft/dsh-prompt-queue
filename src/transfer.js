@@ -74,7 +74,7 @@ function shape(data) {
     list: data.list,
     combos: data.combos,
   };
-  validate(doc, { portable: true });
+  validate(doc);
   return identify(doc);
 }
 export function checkPlans(doc, session) {
@@ -210,11 +210,21 @@ export function prepareImport(doc, text, session) {
 
 export function completeStructure(doc, structure, values, session) {
   const filled = fillStructure(structure, values);
-  validate(filled, { portable: true });
+  validate(filled);
   return stage(doc, filled, session);
 }
 
-function stage(doc, incoming, session) {
+// Only the built-in restore action receives a namespace. File imports always
+// get unrelated UUIDs, even when a file is an exact copy of a starter pack.
+export function stageExamples(doc, samples, session) {
+  return stage(doc, samples, session, "example:" + crypto.randomUUID() + ":");
+}
+function stage(doc, incoming, session, prefix = "") {
+  const newId = (key) => (prefix ? prefix + key : crypto.randomUUID());
+  const suffix = (before, after) =>
+    prefix && before !== after
+      ? { exampleSuffix: after.slice(before.length) }
+      : {};
   const names = new Set([...doc.list, ...doc.combos].map((x) => x.name));
   const conflicts = [];
   function rename(name) {
@@ -225,29 +235,31 @@ function stage(doc, incoming, session) {
     names.add(next);
     return next;
   }
-  const links = new Map(
-    incoming.library.map((x) => [x.id, crypto.randomUUID()]),
-  );
-  const ids = new Map(incoming.list.map((p) => [p.id, crypto.randomUUID()]));
+  const links = new Map(incoming.library.map((x) => [x.id, newId(x.id)]));
+  const ids = new Map(incoming.list.map((p) => [p.id, newId(p.id)]));
   const titles = new Set(doc.library.map((x) => x.title));
   const library = incoming.library.map((x) => {
     let title = x.title,
       n = 1;
     while (titles.has(title)) title = x.title + " (" + ++n + ")";
     titles.add(title);
-    return { ...x, title, id: links.get(x.id) };
+    return { ...x, title, id: links.get(x.id), ...suffix(x.title, title) };
   });
+  function title(p) {
+    const name = rename(p.name);
+    return { name, ...suffix(p.name, name) };
+  }
   const list = incoming.list.map((p) => ({
     id: ids.get(p.id),
-    name: rename(p.name),
+    ...title(p),
     gates: p.gates,
     rows: p.rows.map((row) =>
       row.ref ? { ...row, ref: links.get(row.ref) } : row,
     ),
   }));
   const combos = incoming.combos.map((p) => ({
-    id: crypto.randomUUID(),
-    name: rename(p.name),
+    id: newId(p.id),
+    ...title(p),
     gates: p.gates,
     partIds: p.partIds,
     parts: p.parts.map((id) =>

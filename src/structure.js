@@ -181,7 +181,7 @@ export function readStructure(data) {
     }),
   };
   requireValid(uses.every((rows) => rows.length > 0));
-  validate(doc, { portable: true });
+  validate(doc);
   return { labels, doc, uses };
 }
 

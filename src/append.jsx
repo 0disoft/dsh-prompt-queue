@@ -24,6 +24,7 @@ export function AppendDialog({ run, loadLists, id, queue, close }) {
         if (!alive) return;
         const data = createCatalog()(initialDoc);
         const choices = [...data.entries.values()];
+        if (!choices.length) return fail(t("목록이 없습니다."));
         select(
           (choices.find((e) => e.preset.name === firstName) ?? choices[0])
             .preset.id,

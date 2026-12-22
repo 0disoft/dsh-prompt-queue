@@ -10,6 +10,7 @@ import {
   exportCounts,
   completeStructure,
   prepareImport,
+  stageExamples,
   limit,
 } from "./transfer.js";
 import { starterLists } from "./starter.js";
@@ -109,7 +110,10 @@ export function Parts({ parts, partIds, list, sources, change, count }) {
       >
         {t("＋ 프롬프트 연결")}
       </SourceButton>
-      <button disabled={parts.length >= 100} onClick={() => append(list[0].id)}>
+      <button
+        disabled={!list.length || parts.length >= 100}
+        onClick={() => append(list[0].id)}
+      >
         {t("＋ 목록 연결")}
       </button>
     </>
@@ -176,10 +180,14 @@ export function Transfer({ sessionId, doc, id, stage, say }) {
             )}
           </Notes>
           <div className="pq-transfer-row">
-            <button className="pq-link" onClick={() => download(id, true)}>
+            <button
+              className="pq-link"
+              disabled={!id}
+              onClick={() => download(id, true)}
+            >
               {t("구조만 공유")}
             </button>
-            <button onClick={() => download(undefined, true)}>
+            <button disabled={!id} onClick={() => download(undefined, true)}>
               {t("전체 구조 공유")}
             </button>
           </div>
@@ -191,8 +199,10 @@ export function Transfer({ sessionId, doc, id, stage, say }) {
             )}
           </Notes>
           <div className="pq-transfer-row">
-            <button onClick={() => download(id)}>{t("선택 내보내기")}</button>
-            {open && <small>{counts(id)}</small>}
+            <button disabled={!id} onClick={() => download(id)}>
+              {t("선택 내보내기")}
+            </button>
+            {open && id && <small>{counts(id)}</small>}
             <button onClick={() => download()}>{t("전체 내보내기")}</button>
             {open && <small>{counts()}</small>}
           </div>
@@ -204,9 +214,9 @@ export function Transfer({ sessionId, doc, id, stage, say }) {
           <button
             onClick={() => {
               try {
-                const json = encode(starterLists(), undefined, sessionId);
+                const result = stageExamples(doc, starterLists(), sessionId);
                 dialog.current.close();
-                stage(prepareImport(doc, json, sessionId), doc);
+                stage(result, doc);
               } catch (e) {
                 report(e instanceof Error ? e.message : String(e));
               }
@@ -311,7 +321,7 @@ export function ImportReview({ sessionId, incoming, accept, cancel, back }) {
         <div className="pq-actions">
           <button onClick={cancel}>{t("가져오기 취소")}</button>
           {back && <button onClick={back}>{t("편집")}</button>}
-          <button className="start" onClick={() => accept(entries[0].id)}>
+          <button className="start" onClick={() => accept(entries[0]?.id)}>
             {t("목록에 추가")}
           </button>
         </div>

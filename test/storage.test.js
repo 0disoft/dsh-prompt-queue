@@ -252,3 +252,14 @@ test("recent IDs are profile-specific, deduplicated and limited to eight", async
   assert.deepEqual((await a(read)).recent, ids.slice(2).reverse());
   assert.deepEqual(await b(read), { pinned: [], recent: [] });
 });
+
+test("an intentionally empty profile remains empty after save and reload", async (t) => {
+  const { call } = await profileServer(t);
+  const doc = await (await call()).json();
+  const empty = { ...doc, list: [], library: [], combos: [] };
+  const response = await call(empty);
+  assert.equal(response.status, 200);
+  const saved = await response.json();
+  assert.deepEqual(saved, { ...empty, revision: saved.revision });
+  assert.deepEqual(await (await call()).json(), saved);
+});
