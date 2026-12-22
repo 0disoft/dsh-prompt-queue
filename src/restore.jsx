@@ -120,7 +120,7 @@ export function Restore({ record, queue, id, refresh, setSaving }) {
           <p className="pq-recovery-text">{current.text}</p>
         </article>
       )}
-      <p>
+      <p className={result === "unknown" ? "pq-restore-status" : undefined}>
         {
           {
             owned: t(
@@ -154,11 +154,13 @@ export function Restore({ record, queue, id, refresh, setSaving }) {
           omitted={projected.autoSkipped - (state.autoSkipped ?? 0)}
         />
       ) : null}
-      <Notes>
-        {t(
-          "다른 창에서 실행 중이면 해당 창에서 계속하세요. 복구하면 이전 실행의 다음 전송이 차단됩니다.",
-        )}
-      </Notes>
+      {result !== "owned" && (
+        <Notes>
+          {t(
+            "다른 창에서 실행 중이면 해당 창에서 계속하세요. 복구하면 이전 실행의 다음 전송이 차단됩니다.",
+          )}
+        </Notes>
+      )}
       {busy && (
         <p role="status">
           {choice === "discard"
@@ -199,10 +201,12 @@ export function Restore({ record, queue, id, refresh, setSaving }) {
             </span>
           </div>
         ))}
-        <div>
+        <div className="pq-restore-actions">
           <button onClick={refresh}>{t("기록 다시 확인")}</button>
           {result !== "owned" && (
-            <button onClick={() => choose("discard")}>{t("기록 폐기")}</button>
+            <button className="pq-danger" onClick={() => choose("discard")}>
+              {t("기록 폐기")}
+            </button>
           )}
         </div>
       </fieldset>

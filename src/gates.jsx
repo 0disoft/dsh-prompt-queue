@@ -112,6 +112,7 @@ export function Gates({ preset, library, list, change }) {
               ))}
             </select>
             <button
+              className="pq-danger"
               aria-label={i + 1 + t("번 검토 삭제")}
               onClick={() => change({ gates: gates.toSpliced(i, 1) })}
             >

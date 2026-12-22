@@ -298,9 +298,9 @@ try {
     "keep this draft",
   );
   await back();
-  await click("표현 대안 모으기 · 15");
+  await click("표현 대안 모으기 15");
   await measurePreview(15);
-  await click("공원 산책 안내와 대안 · 21");
+  await click("공원 산책 안내와 대안 21");
   await measurePreview(21);
   await click("목록 고정");
   await page.getByText("고정 해제", { exact: true }).waitFor();
@@ -324,7 +324,7 @@ try {
   await manage();
   await page
     .locator(".pq-results section")
-    .getByText("공원 산책 안내와 대안 · 21", { exact: true })
+    .getByText("공원 산책 안내와 대안 21", { exact: true })
     .click();
   await page.locator(".pq-target").waitFor();
   await page.getByText(gateSummary, { exact: true }).waitFor();
@@ -394,9 +394,9 @@ try {
     "Walk 1",
   );
   await click("목록에 추가");
-  await page.getByText("조합 1 · 21", { exact: true }).waitFor();
+  await page.getByText("조합 1 21", { exact: true }).waitFor();
   await undo.click();
-  assert.equal(await page.getByText("조합 1 · 21", { exact: true }).count(), 0);
+  assert.equal(await page.getByText("조합 1 21", { exact: true }).count(), 0);
   await page
     .getByRole("button", { name: "JSON 가져오기 · 내보내기", exact: true })
     .click();
@@ -408,12 +408,12 @@ try {
   assert.equal(await page.locator(".pq-window li").count(), 21);
   await click("목록에 추가");
   await page
-    .getByText("공원 산책 안내와 대안 (2) · 21", { exact: true })
+    .getByText("공원 산책 안내와 대안 (2) 21", { exact: true })
     .waitFor();
   await undo.click();
   assert.equal(
     await page
-      .getByText("공원 산책 안내와 대안 (2) · 21", { exact: true })
+      .getByText("공원 산책 안내와 대안 (2) 21", { exact: true })
       .count(),
     0,
   );
@@ -428,7 +428,7 @@ try {
   await page.getByLabel("1번째 목록", { exact: true }).selectOption("major");
   await page.getByLabel("2번째 목록", { exact: true }).selectOption("deep");
   await page.getByText("21턴 실행", { exact: true }).waitFor();
-  await click("표현 다듬기 · 6");
+  await click("표현 다듬기 6");
   await step();
   await page
     .locator(".pq-window")
@@ -461,7 +461,7 @@ try {
   );
   await click("목록으로");
   await back();
-  await click("표현 대안 모으기 · 15");
+  await click("표현 대안 모으기 15");
   await click("미리보기");
   assert.deepEqual(
     await page
@@ -657,20 +657,20 @@ try {
   await manage();
   await page
     .locator(".pq-results section")
-    .getByText("Test · 3", { exact: true })
+    .getByText("Test 3", { exact: true })
     .waitFor();
-  await page.getByText("새 조합 · 21", { exact: true }).waitFor();
+  await page.getByText("새 조합 21", { exact: true }).waitFor();
   await page
-    .getByText("공원 산책 안내와 대안 (2) · 21", { exact: true })
+    .getByText("공원 산책 안내와 대안 (2) 21", { exact: true })
     .waitFor();
-  await click("표현 대안 모으기 · 15");
+  await click("표현 대안 모으기 15");
   await step();
   assert.equal(
     await page.locator(".pq-window textarea").first().inputValue(),
     "Shared check",
   );
   await back();
-  await click("Test · 3");
+  await click("Test 3");
   await step(1);
   assert.equal(
     await page.locator(".pq-window textarea").last().inputValue(),
@@ -690,7 +690,7 @@ try {
   await page
     .locator(".pq-results section")
     .filter({ hasText: "고정" })
-    .getByText("Test · 3", { exact: true })
+    .getByText("Test 3", { exact: true })
     .click();
   await page.getByText("최대 3턴 · 검토 없음", { exact: true }).waitFor();
   assert.ok((await page.locator(".pq-target").textContent()).length > 8);

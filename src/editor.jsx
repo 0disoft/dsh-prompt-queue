@@ -8,7 +8,7 @@ import { summary } from "./progress.js";
 import { Conflicts } from "./conflicts.jsx";
 import { compare } from "./merge.js";
 import { Parts, Transfer, ImportReview, StructureForm } from "./workflows.jsx";
-import { useState, useRef, useMemo } from "react";
+import { useState, useRef, useMemo, useEffect, useCallback } from "react";
 import { RunInputs } from "./run-inputs.jsx";
 import { compilePlan } from "./presets.js";
 import { move, removeSource, resolvePreset, validate } from "./library.js";
@@ -71,7 +71,7 @@ function SourceEditor({
   }
   return (
     <>
-      <div>
+      <div className="pq-source-header">
         <strong>{t("공유 원문 편집")}</strong>
         <button onClick={back}>{t("목록으로")}</button>
       </div>
@@ -87,7 +87,7 @@ function SourceEditor({
         onChange={(e) => change({ text: e.target.value })}
       />
       <Impact {...{ usage, library, list, source, saved, session }} />
-      <div>
+      <div className="pq-source-actions">
         {preset.rows?.[index]?.ref === source.id && (
           <button onClick={detach} disabled={!source.text.trim()}>
             {t("사본으로 분리")}
@@ -106,6 +106,7 @@ function SourceEditor({
           </SourceButton>
         )}
         <button
+          className="pq-danger"
           disabled={!!used.length && !replacement && !source.text.trim()}
           onClick={remove}
         >
@@ -138,65 +139,65 @@ function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
       ),
     );
   }
+  const showEarlyStop = row.repeat >= 3 && row.repeat <= 5;
+  const hasNotes = !!(source || row.inputs || row.variables || showEarlyStop);
   return (
     <section className="pq-inspect">
-      <div>
-        <label>
-          <input
-            type="checkbox"
-            checked={row.enabled !== false}
-            onChange={(e) => patch({ enabled: e.target.checked })}
-          />{" "}
-          {i + 1}
-          {t("번 사용")}
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={!!row.variables}
-            onChange={(e) => patch({ variables: e.target.checked })}
-          />{" "}
-          {t("변수 사용")}
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={!!row.inputs}
-            onChange={(e) => patch({ inputs: e.target.checked || undefined })}
-          />{" "}
-          {t("실행 입력")}
-        </label>
-        <label>
-          {t("반복")}{" "}
-          <input
-            type="number"
-            min="1"
-            max={MAX_TURNS}
-            value={row.repeat || ""}
-            onChange={(e) => {
-              const repeat = Number(e.target.value);
-              patch({
-                repeat,
-                earlyStop: !!row.earlyStop && repeat >= 3 && repeat <= 5,
-              });
-            }}
-          />
-        </label>
-        {row.repeat >= 3 && row.repeat <= 5 && (
-          <label
-            title={t(
-              "최종 응답에서 연속 두 번 미발견이면 이 행의 남은 반복을 건너뜁니다.",
-            )}
-          >
+      <div className="pq-inspect-controls">
+        <div className="pq-inspect-flags">
+          <label>
             <input
               type="checkbox"
-              checked={!!row.earlyStop}
-              onChange={(e) => patch({ earlyStop: e.target.checked })}
+              checked={row.enabled !== false}
+              onChange={(e) => patch({ enabled: e.target.checked })}
             />{" "}
-            {t("연속 2회 미발견 시 종료")}
+            {i + 1}
+            {t("번 사용")}
           </label>
-        )}
-        <div>
+          <label>
+            <input
+              type="checkbox"
+              checked={!!row.variables}
+              onChange={(e) => patch({ variables: e.target.checked })}
+            />{" "}
+            {t("변수 사용")}
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={!!row.inputs}
+              onChange={(e) => patch({ inputs: e.target.checked || undefined })}
+            />{" "}
+            {t("실행 입력")}
+          </label>
+          <label>
+            {t("반복")}{" "}
+            <input
+              type="number"
+              min="1"
+              max={MAX_TURNS}
+              value={row.repeat || ""}
+              onChange={(e) => {
+                const repeat = Number(e.target.value);
+                patch({
+                  repeat,
+                  earlyStop: !!row.earlyStop && repeat >= 3 && repeat <= 5,
+                });
+              }}
+            />
+          </label>
+          {showEarlyStop && (
+            <label>
+              <input
+                type="checkbox"
+                checked={!!row.earlyStop}
+                onChange={(e) => patch({ earlyStop: e.target.checked })}
+              />{" "}
+              {t("연속 2회 미발견 시 종료")}
+            </label>
+          )}
+        </div>
+        <div className="pq-inspect-actions">
           {[-1, 1].map((delta) => (
             <button
               key={delta}
@@ -223,6 +224,7 @@ function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
             {t("행 복제")}
           </button>
           <button
+            className="pq-danger"
             disabled={rows.length === 1}
             onClick={() => setRows(rows.toSpliced(i, 1))}
           >
@@ -230,7 +232,7 @@ function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
           </button>
         </div>
       </div>
-      <div>
+      <div className="pq-inspect-source">
         <SourceButton
           label={i + 1 + t("번 원문")}
           sources={sources}
@@ -257,24 +259,35 @@ function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
           </button>
         )}
       </div>
-      {source && (
-        <small>
-          {t("공유 원문을 편집하면 연결된 모든 목록에 반영됩니다.")}
-        </small>
-      )}
-      {row.inputs && (
-        <small>
-          {t(
-            "본문에 {{input.place}}처럼 입력하세요. 같은 이름은 목록과 조합 전체에서 값을 공유합니다.",
+      {hasNotes && (
+        <div className="pq-row-notes">
+          {source && (
+            <small>
+              {t("공유 원문을 편집하면 연결된 모든 목록에 반영됩니다.")}
+            </small>
           )}
-        </small>
-      )}
-      {row.variables && (
-        <small>
-          {t(
-            "변수 사용 시 {{step}}은 원래 목록의 행 번호, {{repeat_index}}는 행 안의 반복 번호입니다. 둘 다 1부터 시작합니다.",
+          {row.inputs && (
+            <small>
+              {t(
+                "본문에 {{input.place}}처럼 입력하세요. 같은 이름은 목록과 조합 전체에서 값을 공유합니다.",
+              )}
+            </small>
           )}
-        </small>
+          {row.variables && (
+            <small>
+              {t(
+                "변수 사용 시 {{step}}은 원래 목록의 행 번호, {{repeat_index}}는 행 안의 반복 번호입니다. 둘 다 1부터 시작합니다.",
+              )}
+            </small>
+          )}
+          {showEarlyStop && (
+            <small>
+              {t(
+                "최종 응답에서 연속 두 번 미발견이면 이 행의 남은 반복을 건너뜁니다.",
+              )}
+            </small>
+          )}
+        </div>
       )}
       <textarea
         aria-label={i + 1 + t("번 프롬프트")}
@@ -322,7 +335,73 @@ export function Editor({
   }
   const [preview, show] = useState(null);
   const [inputKeys, ask] = useState(null);
-  const [message, say] = useState("");
+  const [message, setMessage] = useState("");
+  const [toasts, setToasts] = useState([]);
+  const toastSeq = useRef(0);
+  const toastTimers = useRef(new Map());
+  useEffect(
+    () => () => {
+      for (const timer of toastTimers.current.values()) clearTimeout(timer);
+      toastTimers.current.clear();
+    },
+    [],
+  );
+  const say = useCallback((text, tone) => {
+    setMessage(text);
+    if (!text) return;
+    const resolvedTone =
+      tone ??
+      (text === t("DSH 프로필에 저장했습니다.") ||
+      text === t("목록을 추가했습니다. 저장하면 프로필에 반영됩니다.")
+        ? "success"
+        : text === t("내 초안이 유지됩니다.")
+          ? "info"
+          : text === t("목록을 먼저 저장하세요.") ||
+              text === t("목록이 변경되었습니다. 파일을 다시 선택하세요.")
+            ? "warn"
+            : "error");
+    setToasts((prev) => {
+      const existing = prev.find((item) => item.text === text);
+      if (existing) {
+        clearTimeout(toastTimers.current.get(existing.id));
+        const timer = setTimeout(() => {
+          toastTimers.current.delete(existing.id);
+          setToasts((cur) => cur.filter((x) => x.id !== existing.id));
+        }, 4000);
+        toastTimers.current.set(existing.id, timer);
+        return prev.map((item) =>
+          item.id === existing.id ? { ...item, tone: resolvedTone } : item,
+        );
+      }
+      const nextId = ++toastSeq.current;
+      const timer = setTimeout(() => {
+        toastTimers.current.delete(nextId);
+        setToasts((cur) => cur.filter((x) => x.id !== nextId));
+      }, 4000);
+      toastTimers.current.set(nextId, timer);
+      const next = [...prev, { id: nextId, text, tone: resolvedTone }];
+      while (next.length > 3) {
+        const dropped = next.shift();
+        clearTimeout(toastTimers.current.get(dropped.id));
+        toastTimers.current.delete(dropped.id);
+      }
+      return next;
+    });
+  }, []);
+  const toastNode = toasts.length > 0 && (
+    <div className="pq-toast-stack" aria-live="polite" aria-atomic="false">
+      {toasts.map((item) => (
+        <div
+          key={item.id}
+          className="pq-toast"
+          data-tone={item.tone}
+          role={item.tone === "error" ? "alert" : "status"}
+        >
+          {item.text}
+        </div>
+      ))}
+    </div>
+  );
 
   const [incoming, setIncoming] = useState(null);
   const latest = useRef(doc);
@@ -360,18 +439,21 @@ export function Editor({
   const users = doc.combos.filter((x) => x.parts.includes(id));
   if (diff)
     return (
-      <Conflicts
-        key={diff.latest.revision}
-        diff={diff}
-        sessionId={sessionId}
-        busy={busy}
-        error={message}
-        cancel={() => {
-          setDiff(null);
-          say(t("내 초안이 유지됩니다."));
-        }}
-        submit={(next) => persist(next, diff.latest)}
-      />
+      <>
+        <Conflicts
+          key={diff.latest.revision}
+          diff={diff}
+          sessionId={sessionId}
+          busy={busy}
+          error={message}
+          cancel={() => {
+            setDiff(null);
+            say(t("내 초안이 유지됩니다."));
+          }}
+          submit={(next) => persist(next, diff.latest)}
+        />
+        {toastNode}
+      </>
     );
   function acceptImport(next, result = incoming) {
     update(result.merged, { id: next, rowId: null, sourceId: null });
@@ -548,16 +630,16 @@ export function Editor({
             }
           }}
         />
-        {(message || !writable || dirty.current) && (
-          <small role="status">
-            {message ||
-              (!writable
-                ? t("저장소를 열 수 없어 기본 목록만 불러왔습니다.")
-                : t(
-                    "저장하지 않은 변경이 있습니다. 저장하면 모든 목록에 반영됩니다.",
-                  ))}
+        {(!writable || dirty.current) && (
+          <small className="pq-footer-status" role="status">
+            {!writable
+              ? t("저장소를 열 수 없어 기본 목록만 불러왔습니다.")
+              : t(
+                  "저장하지 않은 변경이 있습니다. 저장하면 모든 목록에 반영됩니다.",
+                )}
           </small>
         )}
+        {toastNode}
       </>
     );
   try {
@@ -767,7 +849,6 @@ export function Editor({
                         preference(pinned ? "unpin" : "pin", preset.id)
                       }
                     >
-                      <Icon name="pin" />
                       {pinned ? t("고정 해제") : t("목록 고정")}
                     </button>
                   </>
@@ -822,6 +903,7 @@ export function Editor({
                   <div>
                     <button onClick={() => add(true)}>{t("목록 복제")}</button>
                     <button
+                      className="pq-danger"
                       disabled={
                         !!users.length ||
                         (!preset.parts && doc.list.length === 1)
@@ -865,10 +947,12 @@ export function Editor({
             )}
           </div>
         )}
-        {(error || message || !writable || dirty.current) && (
-          <small role="status">
+        {(error || !writable || dirty.current) && (
+          <small
+            className="pq-footer-status"
+            role={error ? "alert" : "status"}
+          >
             {error ||
-              message ||
               (!writable
                 ? t("저장소를 열 수 없어 기본 목록만 불러왔습니다.")
                 : t(
@@ -938,7 +1022,7 @@ export function Editor({
                   show(preview ? null : plan.items);
                 }}
               >
-                <Icon name={preview ? "back" : "eye"} />
+                {preview ? <Icon name="back" /> : null}
                 {preview
                   ? managing
                     ? t("편집")
@@ -951,7 +1035,6 @@ export function Editor({
                   disabled={busy || active || !!error}
                   onClick={() => launch(plan, id)}
                 >
-                  <Icon name="play" />
                   {plan?.inputKeys ? (
                     t("실행 입력")
                   ) : (
@@ -966,6 +1049,7 @@ export function Editor({
           )}
         </div>
       </footer>
+      {toastNode}
     </>
   );
 }

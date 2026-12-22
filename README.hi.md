@@ -24,7 +24,7 @@ DeepSeek Harness `0.3.0-rc.4` के लिए वेब क्लाइंट �
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.2.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.3.tgz
 ```
 
 स्थापना के बाद वेब प्रोफ़ाइल दोबारा शुरू करें। हटाने के लिए (सहेजी गई सूचियाँ बनी रहेंगी):

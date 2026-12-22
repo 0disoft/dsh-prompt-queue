@@ -34,7 +34,7 @@ function Comparison({ items, pair, setPair }) {
   ];
   return (
     <section className="pq-run-compare">
-      <div>
+      <div className="pq-run-compare-head">
         <strong>{t("실행 비교")}</strong>
         <button
           disabled={!pair.some(Boolean)}
@@ -72,7 +72,7 @@ function Comparison({ items, pair, setPair }) {
           <table className="pq-totals" aria-label={t("실행 비교")}>
             <thead>
               <tr>
-                <th scope="col">{t("실행 비교")}</th>
+                <th scope="col" aria-label={t("실행 비교")} />
                 <th scope="col">A</th>
                 <th scope="col">B</th>
                 <th scope="col">B − A</th>
@@ -105,12 +105,16 @@ function Comparison({ items, pair, setPair }) {
                   <tr key={i}>
                     <th scope="row">{i + 1}</th>
                     <td>
-                      {t(labels[a.kind])}
-                      <small>{fmt(a.ms)}ms</small>
+                      <span className="pq-step-cell">
+                        <span>{t(labels[a.kind])}</span>
+                        <small>{fmt(a.ms)}ms</small>
+                      </span>
                     </td>
                     <td>
-                      {t(labels[b.kind])}
-                      <small>{fmt(b.ms)}ms</small>
+                      <span className="pq-step-cell">
+                        <span>{t(labels[b.kind])}</span>
+                        <small>{fmt(b.ms)}ms</small>
+                      </span>
                     </td>
                     <td>{delta(b.ms - a.ms)}ms</td>
                   </tr>
@@ -162,7 +166,7 @@ export function History({ storage }) {
         aria-label={t("실행 요약")}
         onCancel={(e) => e.stopPropagation()}
       >
-        <div>
+        <div className="pq-history-header">
           <strong>{t("실행 요약")}</strong>
           <button onClick={() => dialog.current.close()}>
             {t("요약 닫기")}
@@ -217,9 +221,12 @@ export function History({ storage }) {
                 </summary>
                 <ol>
                   {item.steps.map(({ kind, ms }, j) => (
-                    <li key={j}>
-                      {t(labels[kind])} · {ms.toLocaleString(currentLanguage())}
-                      ms
+                    <li key={j} className="pq-history-step">
+                      <span className="pq-index">{j + 1}</span>
+                      <span>{t(labels[kind])}</span>
+                      <span className="pq-history-step-ms">
+                        {ms.toLocaleString(currentLanguage())}ms
+                      </span>
                     </li>
                   ))}
                 </ol>

@@ -183,7 +183,6 @@ export function Quick({ entries, prefs, id, activate, active }) {
           className="pq-link"
           onClick={() => activate(selected ?? id, "lists")}
         >
-          <Icon name="list" />
           {t("목록 관리")}
         </button>
         <small className="pq-keys">
@@ -191,7 +190,6 @@ export function Quick({ entries, prefs, id, activate, active }) {
           {entry?.needsInputs ? t("실행 입력") : t("실행")}
         </small>
         <button disabled={!entry} onClick={() => activate(selected, "preview")}>
-          <Icon name="eye" />
           {t("미리보기")}
         </button>
         <button
@@ -199,7 +197,6 @@ export function Quick({ entries, prefs, id, activate, active }) {
           disabled={disabled}
           onClick={() => activate(selected, "run")}
         >
-          <Icon name="play" />
           {entry?.needsInputs ? (
             t("실행 입력")
           ) : (

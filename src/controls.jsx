@@ -47,7 +47,7 @@ export function Controls({ run, queue, sessionId: id }) {
         {status === "완료" ? t(status) : status}
       </div>
       <progress value={completed + skipped} max={total} />
-      <div>
+      <div className="pq-run-meta">
         <span>
           {t("완료")} {completed} {t("· 건너뜀")} {skipped} {t("· 대기")}{" "}
           {pending.length}
@@ -61,9 +61,9 @@ export function Controls({ run, queue, sessionId: id }) {
       {notice && <p role="alert">{notice}</p>}
       {active && (
         <>
-          <small>
-            {run.waitingReview && t("검토 중 · ") + run.waitingReview}
-          </small>
+          {run.waitingReview && (
+            <small>{t("검토 중 · ") + run.waitingReview}</small>
+          )}
           <small>{nextReview(current, pending)}</small>
 
           {review && (
@@ -97,6 +97,7 @@ export function Controls({ run, queue, sessionId: id }) {
               {t("다음 지시 삽입")}
             </button>
             <button
+              className="pq-danger"
               disabled={!run.canCancel}
               onClick={() => {
                 if (
@@ -130,7 +131,7 @@ export function Controls({ run, queue, sessionId: id }) {
                 onChange={(e) => setDraft({ ...draft, text: e.target.value })}
               />
               {error && <p role="alert">{error}</p>}
-              <div>
+              <div className="pq-run-draft-actions">
                 <button onClick={() => setDraft(null)}>{t("편집 취소")}</button>
                 <button disabled={!draft.text.trim()} onClick={apply}>
                   {t("적용")}

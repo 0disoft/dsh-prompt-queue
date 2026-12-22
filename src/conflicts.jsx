@@ -94,7 +94,9 @@ export function Conflicts({ diff, sessionId, cancel, submit, busy, error }) {
             <section key={c.key}>
               <b>
                 {t(labels[c.kind])} · {value.title ?? value.name}{" "}
-                {c.side ? "" : t(" · 충돌")}
+                {c.side ? "" : (
+                  <span className="pq-conflict-mark">{t(" · 충돌")}</span>
+                )}
               </b>
               {c.combined && (
                 <article className="pq-combined">
@@ -139,7 +141,10 @@ export function Conflicts({ diff, sessionId, cancel, submit, busy, error }) {
         })}
       </main>
       <footer>
-        <small role="status">
+        <small
+          className="pq-footer-status"
+          role={error || problem || invalid ? "alert" : "status"}
+        >
           {error ||
             problem ||
             invalid ||
@@ -147,7 +152,7 @@ export function Conflicts({ diff, sessionId, cancel, submit, busy, error }) {
               "선택한 내용으로 저장합니다. 최신 저장본이 바뀌면 다시 비교합니다.",
             )}
         </small>
-        <div>
+        <div className="pq-actions">
           <button disabled={busy} onClick={cancel}>
             {t("초안으로 돌아가기")}
           </button>

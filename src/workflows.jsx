@@ -20,62 +20,61 @@ export function Parts({ parts, partIds, list, change, count }) {
         {t("연결된 목록의 최신 저장 또는 편집 내용을 순서대로 실행합니다.")}
       </p>
       {parts.map((id, i) => (
-        <section key={i}>
-          <div>
-            <select
-              aria-label={i + 1 + t("번째 목록")}
-              value={id}
-              onChange={(e) =>
-                change({
-                  partIds: partIds.with(i, crypto.randomUUID()),
-                  parts: parts.with(i, e.target.value),
-                })
-              }
-            >
-              {list.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {i + 1}. {p.name} · {count(p)}
-                  {t("턴")}
-                </option>
-              ))}
-            </select>
-            <button
-              aria-label={i + 1 + t("번째 목록 위로")}
-              disabled={!i}
-              onClick={() =>
-                change({
-                  partIds: move(partIds, i, -1),
-                  parts: move(parts, i, -1),
-                })
-              }
-            >
-              ↑
-            </button>
-            <button
-              aria-label={i + 1 + t("번째 목록 아래로")}
-              disabled={i === parts.length - 1}
-              onClick={() =>
-                change({
-                  partIds: move(partIds, i, 1),
-                  parts: move(parts, i, 1),
-                })
-              }
-            >
-              ↓
-            </button>
-            <button
-              disabled={parts.length === 1}
-              onClick={() =>
-                change({
-                  partIds: partIds.toSpliced(i, 1),
-                  parts: parts.toSpliced(i, 1),
-                })
-              }
-            >
-              {t("제거")}
-            </button>
-          </div>
-        </section>
+        <div className="pq-parts-row" key={i}>
+          <select
+            aria-label={i + 1 + t("번째 목록")}
+            value={id}
+            onChange={(e) =>
+              change({
+                partIds: partIds.with(i, crypto.randomUUID()),
+                parts: parts.with(i, e.target.value),
+              })
+            }
+          >
+            {list.map((p) => (
+              <option key={p.id} value={p.id}>
+                {i + 1}. {p.name} · {count(p)}
+                {t("턴")}
+              </option>
+            ))}
+          </select>
+          <button
+            aria-label={i + 1 + t("번째 목록 위로")}
+            disabled={!i}
+            onClick={() =>
+              change({
+                partIds: move(partIds, i, -1),
+                parts: move(parts, i, -1),
+              })
+            }
+          >
+            ↑
+          </button>
+          <button
+            aria-label={i + 1 + t("번째 목록 아래로")}
+            disabled={i === parts.length - 1}
+            onClick={() =>
+              change({
+                partIds: move(partIds, i, 1),
+                parts: move(parts, i, 1),
+              })
+            }
+          >
+            ↓
+          </button>
+          <button
+            className="pq-danger"
+            disabled={parts.length === 1}
+            onClick={() =>
+              change({
+                partIds: partIds.toSpliced(i, 1),
+                parts: parts.toSpliced(i, 1),
+              })
+            }
+          >
+            {t("제거")}
+          </button>
+        </div>
       ))}
       <button
         disabled={parts.length >= 100}
@@ -141,7 +140,7 @@ export function Transfer({ sessionId, doc, id, stage, say }) {
         onClose={() => setOpen(false)}
         onCancel={(e) => e.stopPropagation()}
       >
-        <div>
+        <div className="pq-transfer-header">
           <strong>{t("JSON 가져오기 · 내보내기")}</strong>
           <button onClick={() => dialog.current.close()}>{t("닫기")}</button>
         </div>
@@ -151,7 +150,7 @@ export function Transfer({ sessionId, doc, id, stage, say }) {
               "이름과 본문은 제외됩니다. 순서, 반복 횟수, 사용 여부, 연결과 검토 위치는 공개됩니다.",
             )}
           </Notes>
-          <div>
+          <div className="pq-transfer-row">
             <button className="pq-link" onClick={() => download(id, true)}>
               {t("구조만 공유")}
             </button>
@@ -161,19 +160,19 @@ export function Transfer({ sessionId, doc, id, stage, say }) {
           </div>
         </section>
         <section>
-          <Notes>
+          <Notes warn>
             {t(
               "선택한 목록의 연결 원문도 포함합니다. 본문 속 개인정보·경로는 자동으로 제거되지 않습니다.",
             )}
           </Notes>
-          <div>
+          <div className="pq-transfer-row">
             <button onClick={() => download(id)}>{t("선택 내보내기")}</button>
             {open && <small>{counts(id)}</small>}
             <button onClick={() => download()}>{t("전체 내보내기")}</button>
             {open && <small>{counts()}</small>}
           </div>
         </section>
-        <div>
+        <div className="pq-transfer-footer">
           <button onClick={() => input.current.click()}>
             {t("JSON 가져오기")}
           </button>
@@ -225,7 +224,7 @@ export function ImportReview({ sessionId, incoming, accept, cancel, back }) {
   const entries = [...combos, ...list];
   return (
     <>
-      <main>
+      <main className="pq-import-review">
         <strong>{t("가져오기 미리보기")}</strong>
         <p>
           {t("목록")} {list.length}
@@ -234,7 +233,7 @@ export function ImportReview({ sessionId, incoming, accept, cancel, back }) {
           {t("개")}
         </p>
         {conflicts.length > 0 && (
-          <section>
+          <section className="pq-import-conflicts">
             <strong>{t("같은 이름은 사본으로 추가합니다.")}</strong>
             {conflicts.map(({ name, next }) => (
               <p key={next}>
@@ -251,7 +250,7 @@ export function ImportReview({ sessionId, incoming, accept, cancel, back }) {
         {list.some((p) => p.rows.some((r) => r.inputs)) && (
           <small>{t("실행 입력은 치환 전 문구로 표시됩니다.")}</small>
         )}
-        <nav>
+        <nav className="pq-import-tabs">
           {entries.map((p) => (
             <button
               key={p.id}
@@ -284,7 +283,7 @@ export function ImportReview({ sessionId, incoming, accept, cancel, back }) {
         )}
       </main>
       <footer>
-        <div>
+        <div className="pq-actions">
           <button onClick={cancel}>{t("가져오기 취소")}</button>
           {back && <button onClick={back}>{t("편집")}</button>}
           <button className="start" onClick={() => accept(entries[0].id)}>
@@ -369,7 +368,7 @@ export function StructureForm({ doc, structure, sessionId, accept, cancel }) {
         {error && <p role="alert">{error}</p>}
       </main>
       <footer>
-        <div>
+        <div className="pq-actions">
           <button onClick={cancel}>{t("가져오기 취소")}</button>
           {missing !== -1 && Math.floor(missing / size) !== page && (
             <button onClick={() => setPage(Math.floor(missing / size))}>

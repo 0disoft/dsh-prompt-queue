@@ -40,7 +40,7 @@ export function Finder({ entries, preset, select, prefs }) {
     return (
       <button key={id} aria-pressed={p === preset} onClick={() => select(id)}>
         <Icon name={p.parts ? "combo" : "list"} />
-        <span>{p.name || t("이름 없음")}</span> <small>· {count}</small>
+        <span>{p.name || t("이름 없음")}</span> <small>{count}</small>
       </button>
     );
   }
@@ -162,7 +162,7 @@ function Picker({ sources, exclude, empty, choose, close: dismiss }) {
         if (!composing.current) close();
       }}
     >
-      <div>
+      <div className="pq-picker-head">
         <strong>
           {t("원문 선택 ·")} {matches.length}
           {t("개")}
@@ -204,7 +204,7 @@ function Picker({ sources, exclude, empty, choose, close: dismiss }) {
       </div>
       {!matches.length && <p>{t("검색 결과가 없습니다.")}</p>}
       {matches.length > 20 && (
-        <div>
+        <div className="pq-picker-pager">
           <button disabled={!offset} onClick={() => setCursor(offset - 20)}>
             {t("이전")}
           </button>

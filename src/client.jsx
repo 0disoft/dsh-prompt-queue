@@ -323,53 +323,38 @@ function Composer({ sessionId, queue, hostLanguage }) {
 }
 const styles = `
 .pq-window .pq-results{max-height:22vh;overflow:auto}
-.pq-window .pq-picker{width:min(480px,78vw);border:0;border-radius:8px;background:Canvas;color:CanvasText;padding:16px}
-.pq-window .pq-picker::backdrop{background:#0005}
-.pq-window .pq-picker [role=listbox]{display:block;max-height:40vh;overflow:auto}
-.pq-window .pq-picker [role=option]{display:block;text-align:left;width:100%;margin:3px 0}
-.pq-window .pq-picker [aria-selected=true]{background:#5488ee40}
+.pq-window .pq-picker{width:min(480px,78vw);border:0;border-radius:var(--pq-radius-md);background:var(--pq-bg);color:var(--pq-fg);padding:var(--pq-sp-4)}
+.pq-window .pq-picker::backdrop{background:var(--pq-picker-backdrop)}
+.pq-window .pq-picker [role=listbox]{display:block;max-height:40vh;overflow:auto;margin-top:var(--pq-sp-2)}
+.pq-window .pq-picker [role=option]{display:block;text-align:left;width:100%;margin:2px 0;background:transparent}
+.pq-window .pq-picker [aria-selected=true]{background:var(--pq-tint);color:var(--pq-blue);font-weight:600}
+.pq-window .pq-picker-head{display:flex;align-items:center;justify-content:space-between;gap:var(--pq-sp-2);margin-bottom:var(--pq-sp-2)}
+.pq-window .pq-picker-pager{display:flex;align-items:center;justify-content:flex-start;gap:var(--pq-sp-2);margin-top:var(--pq-sp-2);font-variant-numeric:tabular-nums}
 .pq-window .pq-target{overflow-wrap:anywhere}
-
-.pq-window .pq-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:22px;align-items:start;margin-top:16px}
-.pq-window .pq-compare>div{display:block;min-width:0}
-.pq-window .pq-compare pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
-.pq-window{margin:auto;border:0;background:Canvas;color:CanvasText;color-scheme:light dark;border-radius:10px;width:min(680px,94vw);max-height:85vh;padding:0;font:14px/1.5 system-ui;box-shadow:none}
+.pq-window{margin:auto;border:0;background:var(--pq-bg);color:var(--pq-fg);color-scheme:light dark;border-radius:var(--pq-radius-lg);width:min(680px,94vw);max-height:85vh;padding:0;font:var(--pq-fs-md)/var(--pq-lh) var(--pq-font);box-shadow:none}
 .pq-window[open]{display:flex;flex-direction:column}
-.pq-window .pq-run{max-height:48vh;overflow:auto;flex-shrink:0;background:Canvas}
+.pq-window .pq-run{max-height:48vh;overflow:auto;flex-shrink:0;background:var(--pq-bg)}
 .pq-run p{white-space:pre-wrap;overflow-wrap:anywhere}
-.pq-run progress{accent-color:#275bd8;margin:6px 0}
-.pq-run button{margin-top:6px}
-.pq-window::backdrop{background:#1117}
-.pq-window :is(header,footer,main,section){padding:14px 18px}
-.pq-window :is(header,div,nav){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.pq-window :is(header,div){justify-content:space-between}
-.pq-window main{overflow:auto;min-height:0}
-.pq-window :is(small,nav){display:block;margin-bottom:12px}
-.pq-window nav button{margin:0 5px 5px 0}
-.pq-window main section{padding:12px 0}
-.pq-window :is(input,textarea,button,select){background:transparent;color:inherit;font:inherit;border:0;border-radius:5px;padding:6px 10px}
-.pq-window button{cursor:pointer}
-.pq-window :is([aria-pressed=true],button:hover){background:#5488ee25}
-.pq-window button.start{background:#275bd8;color:white}
-.pq-window button:disabled{opacity:.45;cursor:default}
+.pq-run progress{accent-color:var(--pq-primary);margin:6px 0}
+.pq-window::backdrop{background:var(--pq-backdrop)}
+.pq-window :is(input,textarea,button,select){font:inherit;border-radius:var(--pq-radius-sm);padding:6px 10px}
 .pq-window :is(input,textarea,progress){display:block;width:100%;box-sizing:border-box}
 .pq-window input[type=number]{display:inline;width:78px}
-.pq-window select{min-width:0;max-width:100%;flex:1;margin:6px 0}
+.pq-window select{min-width:0;max-width:100%;flex:1;margin:6px 0;color:var(--pq-fg)}
 .pq-window select,.pq-window select option{color-scheme:inherit;background-color:Canvas;color:CanvasText}
 .pq-window select option:disabled{color:GrayText}
 @supports (appearance:base-select) and selector(::picker(select)){
   .pq-window select,.pq-window select::picker(select){appearance:base-select}
-  .pq-window select::picker(select){color-scheme:inherit;background:Canvas;color:CanvasText;border:1px solid #8888;border-radius:10px;padding:4px;max-width:90vw;max-height:50vh;overflow:auto;box-shadow:none}
+  .pq-window select::picker(select){color-scheme:inherit;background:Canvas;color:CanvasText;border:1px solid var(--pq-line-strong);border-radius:var(--pq-radius-lg);padding:4px;max-width:90vw;max-height:50vh;overflow:auto;box-shadow:none}
   .pq-window select option{padding:6px 10px;border-radius:6px;white-space:normal;overflow-wrap:anywhere}
-  .pq-window select option:enabled:is(:hover,:focus-visible){background:color-mix(in srgb,CanvasText 12%,Canvas)}
+  .pq-window select option:enabled:is(:hover,:focus-visible){background:var(--pq-btn-hover)}
   .pq-window select option:enabled:checked{background:Highlight;color:HighlightText}
 }
 .pq-window select.pq-language{flex:0 1 auto;max-width:14em}
-.pq-window input[type=checkbox]{display:inline;width:auto;accent-color:#275bd8}
-.pq-window textarea:read-only{background:color-mix(in srgb,currentColor 5%,transparent)}
-.pq-window button{overflow-wrap:anywhere}
-.pq-window textarea{resize:vertical;margin:8px 0}
-.pq-window li{white-space:pre-wrap;overflow-wrap:anywhere;list-style:decimal;margin:0 0 14px 25px}
+.pq-window input[type=checkbox]{display:inline;width:auto;accent-color:var(--pq-primary);margin:0}
+.pq-window textarea:read-only{background:var(--pq-faint)}
+.pq-window textarea{resize:vertical;margin:var(--pq-sp-2) 0}
+.pq-window li{white-space:pre-wrap;overflow-wrap:anywhere;list-style:decimal;margin:0 0 10px 24px}
 `;
 export const inject = ["slots", "sessions", "locale"];
 export function apply(ctx) {
