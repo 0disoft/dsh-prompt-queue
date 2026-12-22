@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-Plugin de cliente web para DeepSeek Harness `0.3.0-rc.4`. Envía varios prompts en orden dentro de una sola sesión normal, esperando a que cada mensaje termine como un turno independiente y la sesión vuelva a quedar inactiva antes de enviar el siguiente.
+Plugin de cliente web para DeepSeek Harness `>=0.3.0-rc.4`. Envía varios prompts en orden dentro de una sola sesión normal, esperando a que cada mensaje termine como un turno independiente y la sesión vuelva a quedar inactiva antes de enviar el siguiente.
 
 > TUI y subagentes no están soportados.
 
@@ -18,13 +18,13 @@ Plugin de cliente web para DeepSeek Harness `0.3.0-rc.4`. Envía varios prompts 
 
 ## Instalación
 
-Requisitos: Node.js `22.13+`, npm, DeepSeek Harness `0.3.0-rc.4`
+Requisitos: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 
 ```sh
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.3.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.4.tgz
 ```
 
 Reinicia el perfil web después de instalar. Para desinstalar (las listas guardadas se conservan):
@@ -192,4 +192,4 @@ Variables y opciones de verificación por host:
 
 - `DSH_HOST_DIR`: Ruta de instalación base de DSH (por defecto usa la ruta estándar de Windows)
 - `DSH_CANDIDATE_DIR`: Ruta de una instalación candidata independiente (valida el mismo `.tgz` por SHA-256 en perfiles temporales separados)
-- `npm run smoke -- --require-candidate`: Exige aprobar tanto la base como la candidata (se exige automáticamente si `engines.dsh` difiere de la base). Los resultados se guardan en `dist/host-checks.json`; aprobar una candidata no cambia automáticamente la versión soportada.
+- `npm run smoke -- --require-candidate`: Exige aprobar tanto la base como la candidata. Los resultados se guardan en `dist/host-checks.json`; aprobar una candidata no cambia automáticamente la versión soportada.

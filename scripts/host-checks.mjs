@@ -23,5 +23,7 @@ export function verifyWeb(row, exitCode, required) {
 }
 
 export function requireCandidate(engine, strict) {
-  return strict || engine !== baselineVersion;
+  return (
+    strict || (engine !== baselineVersion && engine !== ">=" + baselineVersion)
+  );
 }

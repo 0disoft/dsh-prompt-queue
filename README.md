@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-DeepSeek Harness `0.3.0-rc.4` 웹 클라이언트용 플러그인입니다. 단일 일반 세션에서 여러 프롬프트를 순서대로 전송하며, 각 메시지가 독립된 턴으로 정상 종료되고 유휴 상태가 될 때까지 기다린 뒤 다음 메시지를 보냅니다.
+DeepSeek Harness `>=0.3.0-rc.4` 웹 클라이언트용 플러그인입니다. 단일 일반 세션에서 여러 프롬프트를 순서대로 전송하며, 각 메시지가 독립된 턴으로 정상 종료되고 유휴 상태가 될 때까지 기다린 뒤 다음 메시지를 보냅니다.
 
 > TUI와 서브에이전트는 지원하지 않습니다.
 
@@ -18,13 +18,13 @@ DeepSeek Harness `0.3.0-rc.4` 웹 클라이언트용 플러그인입니다. 단�
 
 ## 설치
 
-요구 사항: Node.js `22.13` 이상, npm, DeepSeek Harness `0.3.0-rc.4`
+요구 사항: Node.js `22.13` 이상, npm, DeepSeek Harness `>=0.3.0-rc.4`
 
 ```sh
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.3.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.4.tgz
 ```
 
 설치 후 웹 프로필을 다시 시작합니다. 제거할 때는 아래 명령을 실행합니다(저장된 목록은 유지됩니다).
@@ -192,4 +192,4 @@ npm run benchmark          # 저장소·미리보기 p95·세션 알림·큐/복
 
 - `DSH_HOST_DIR`: 기준 DSH 설치 경로 지정 (미지정 시 Windows 기본 경로 사용)
 - `DSH_CANDIDATE_DIR`: 별도 후보 DSH 설치 경로 지정 (동일 `.tgz` SHA-256으로 각 호스트 임시 프로필 검증)
-- `npm run smoke -- --require-candidate`: 기준·후보 설치본 모두 필수 통과 강제 (`engines.dsh`가 기준 버전과 다르면 자동 강제). 결과는 `dist/host-checks.json`에 기록되며, 후보 통과만으로 지원 버전이 자동 변경되지는 않습니다.
+- `npm run smoke -- --require-candidate`: 기준·후보 설치본 모두 필수 통과 강제. 결과는 `dist/host-checks.json`에 기록되며, 후보 통과만으로 지원 버전이 자동 변경되지는 않습니다.

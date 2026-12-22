@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-A web client plugin for DeepSeek Harness `0.3.0-rc.4`. It sends multiple prompts sequentially in a single regular session, waiting until each message finishes as its own completed turn and the session returns to idle before sending the next one.
+A web client plugin for DeepSeek Harness `>=0.3.0-rc.4`. It sends multiple prompts sequentially in a single regular session, waiting until each message finishes as its own completed turn and the session returns to idle before sending the next one.
 
 > TUI and subagents are not supported.
 
@@ -18,13 +18,13 @@ A web client plugin for DeepSeek Harness `0.3.0-rc.4`. It sends multiple prompts
 
 ## Install
 
-Requirements: Node.js `22.13+`, npm, DeepSeek Harness `0.3.0-rc.4`
+Requirements: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 
 ```sh
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.3.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.4.tgz
 ```
 
 Restart the web profile after installation. To remove the plugin (saved lists are kept):
@@ -192,4 +192,4 @@ Host check environment variables and flags:
 
 - `DSH_HOST_DIR`: Path to the baseline DSH installation (defaults to the standard Windows path)
 - `DSH_CANDIDATE_DIR`: Path to a separate candidate DSH installation (tested with the same `.tgz` SHA-256 in a fresh temporary profile per host)
-- `npm run smoke -- --require-candidate`: Requires both baseline and candidate checks to pass (automatically enforced when `engines.dsh` differs from baseline). Results are written to `dist/host-checks.json`; passing candidate checks does not change the pinned support version automatically.
+- `npm run smoke -- --require-candidate`: Requires both baseline and candidate checks to pass. Results are written to `dist/host-checks.json`; passing candidate checks does not change the support range automatically.

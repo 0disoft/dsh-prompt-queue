@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-DeepSeek Harness `0.3.0-rc.4` 的 Web 客户端插件。在单个普通会话中按顺序发送多条提示词，每条消息都会等待上一轮正常结束并回到空闲状态后再发送。
+DeepSeek Harness `>=0.3.0-rc.4` 的 Web 客户端插件。在单个普通会话中按顺序发送多条提示词，每条消息都会等待上一轮正常结束并回到空闲状态后再发送。
 
 > 不支持 TUI 和子代理。
 
@@ -18,13 +18,13 @@ DeepSeek Harness `0.3.0-rc.4` 的 Web 客户端插件。在单个普通会话中
 
 ## 安装
 
-环境要求：Node.js `22.13` 及以上、npm、DeepSeek Harness `0.3.0-rc.4`
+环境要求：Node.js `22.13` 及以上、npm、DeepSeek Harness `>=0.3.0-rc.4`
 
 ```sh
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.3.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.4.tgz
 ```
 
 安装后请重启 Web 配置文件。卸载命令如下（已保存的列表会保留）：
@@ -192,4 +192,4 @@ npm run benchmark          # 运行存储、预览 p95、会话通知及队列/�
 
 - `DSH_HOST_DIR`：基准 DSH 安装目录（默认使用 Windows 标准安装路径）
 - `DSH_CANDIDATE_DIR`：独立的候选 DSH 安装目录（使用相同 `.tgz` 的 SHA-256 在各自临时配置中验证）
-- `npm run smoke -- --require-candidate`：强制要求基准和候选宿主全部通过（`engines.dsh` 与基准版本不同时自动强制）。结果写入 `dist/host-checks.json`，通过候选检查不会自动修改支持版本。
+- `npm run smoke -- --require-candidate`：强制要求基准和候选宿主全部通过。结果写入 `dist/host-checks.json`，通过候选检查不会自动修改支持版本。

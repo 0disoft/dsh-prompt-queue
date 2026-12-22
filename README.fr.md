@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-Plugin client web pour DeepSeek Harness `0.3.0-rc.4`. Il envoie plusieurs prompts dans l’ordre au sein d’une même session standard, en attendant que chaque message se termine comme un tour indépendant et que la session redevienne inactive avant d’envoyer le suivant.
+Plugin client web pour DeepSeek Harness `>=0.3.0-rc.4`. Il envoie plusieurs prompts dans l’ordre au sein d’une même session standard, en attendant que chaque message se termine comme un tour indépendant et que la session redevienne inactive avant d’envoyer le suivant.
 
 > TUI et les sous-agents ne sont pas pris en charge.
 
@@ -18,13 +18,13 @@ Plugin client web pour DeepSeek Harness `0.3.0-rc.4`. Il envoie plusieurs prompt
 
 ## Installation
 
-Prérequis : Node.js `22.13+`, npm, DeepSeek Harness `0.3.0-rc.4`
+Prérequis : Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 
 ```sh
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.3.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.24.4.tgz
 ```
 
 Redémarrez le profil web après l’installation. Pour désinstaller (les listes enregistrées sont conservées) :
@@ -192,4 +192,4 @@ Variables d’environnement et options de vérification des hôtes :
 
 - `DSH_HOST_DIR` : Dossier d’installation DSH de référence (par défaut le chemin Windows standard)
 - `DSH_CANDIDATE_DIR` : Dossier d’une installation candidate distincte (vérifie le même `.tgz` via SHA-256 dans un profil temporaire dédié)
-- `npm run smoke -- --require-candidate` : Exige la réussite des deux installations (imposé automatiquement si `engines.dsh` diffère de la référence). Les résultats sont écrits dans `dist/host-checks.json` ; valider une candidate ne modifie pas automatiquement la version prise en charge.
+- `npm run smoke -- --require-candidate` : Exige la réussite des deux installations. Les résultats sont écrits dans `dist/host-checks.json` ; valider une candidate ne modifie pas automatiquement la version prise en charge.

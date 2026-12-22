@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   baselineVersion,
@@ -8,10 +9,21 @@ import {
   requireCandidate,
 } from "../scripts/host-checks.mjs";
 
-test("only support expansion or strict checks require a second host version", () => {
+test("the published DSH requirement has a minimum but no upper bound", () => {
+  const manifest = JSON.parse(
+    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  );
+  assert.equal(manifest.engines.dsh, ">=" + baselineVersion);
+});
+
+test("nonstandard ranges and strict checks require a second host version", () => {
   assert.equal(requireCandidate(baselineVersion, false), false);
   assert.equal(requireCandidate(baselineVersion, true), true);
   assert.equal(requireCandidate(baselineVersion + " || 0.4.0", false), true);
+  const engine = ">=" + baselineVersion;
+  assert.equal(requireCandidate(engine, false), false);
+  assert.equal(requireCandidate(engine, true), true);
+  assert.equal(requireCandidate(">=0.2.0", false), true);
   const row = hostRow("candidate");
   row.version = baselineVersion;
   for (const key of checks) row[key] = "pass";
