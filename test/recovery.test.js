@@ -2195,6 +2195,12 @@ test("14 PTC turns advance once each without manual recovery, including context 
     h.push("user/message", { source: { kind: "ptc-mode" } });
     h.push("step/start", { turn: i + 1 });
     h.push("tool/result", { turn: i + 1 });
+    const source = { kind: "chatgpt-connect-advisor", form: "instructions" };
+    h.inbox.value["next-step"].push({ source });
+    h.inbox.notify();
+    h.inbox.value["next-step"].pop();
+    h.inbox.notify();
+    h.push("user/message", { source });
     h.push("user/message", {
       source: { kind: "agent-instructions", form: "instructions" },
     });

@@ -82,9 +82,12 @@ function isTurnContext(source) {
     case "chatgpt-connect-advisor":
     case "skill-invocation":
       return source.form === "instructions";
+    case "compact-checkpoint":
+      return typeof source.compactionId === "string" && source.compactionId.length > 0;
     case "todo-reminder":
       return source.form === "snapshot";
     case "model-selection":
+    case "tool-jobs":
     case "plan-mode":
       return source.form === "notice";
     default:
@@ -218,7 +221,15 @@ export function check(session, inbox, id, hold) {
     throw Error(t("DSH 대기열 상태를 확인할 수 없습니다."));
   if (
     s.pendingSubmissions.some((x) => !id || x.requestId !== id) ||
-    inboxQueues.some((k) => q?.[k]?.some((m) => !id || m.source?.rpcId !== id))
+    inboxQueues.some((k) =>
+      q[k]?.some(({ source }) => {
+        if (!id) return true;
+        // DSH briefly queues injected instructions before emitting user/message.
+        // Still wait for the inbox to drain before sending another prompt.
+        if (k === "next-step" && isTurnContext(source)) return false;
+        return source?.rpcId !== id;
+      }),
+    )
   ) {
     if (!hold) throw Error(t("다른 대기 메시지가 있습니다."));
     hold();

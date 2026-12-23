@@ -827,6 +827,8 @@ test("PTC and instruction context within a matched turn do not block the next se
     { kind: "ptc-mode" },
     { kind: "chatgpt-connect-advisor", form: "instructions" },
     { kind: "agent-instructions", form: "instructions" },
+    { kind: "compact-checkpoint", compactionId: "checkpoint" },
+    { kind: "tool-jobs", form: "notice" },
     { kind: "todo-reminder", form: "snapshot" },
     { kind: "model-selection", form: "notice" },
   ])
@@ -850,6 +852,8 @@ for (const source of [
   { kind: "runtime-context", rpcId: "different" },
   { kind: "unknown", form: "instructions" },
   { kind: "agent-message" },
+  { kind: "compact-checkpoint" },
+  { kind: "tool-jobs", form: "instructions" },
   { kind: "user" },
 ]) {
   test(
@@ -868,4 +872,55 @@ for (const source of [
       f.verify();
     },
   );
+}
+
+test("internal next-step instructions wait for inbox drain without a manual resume", async () => {
+  const f = fixture();
+  const run = f.queue.start("s", batchPlan("auto", 2));
+  await tick();
+  f.begin();
+  f.requests[0].resolve({ ok: true });
+  f.inbox.value["next-step"].push({
+    source: { kind: "agent-instructions", form: "instructions" },
+  });
+  f.inbox.notify();
+  f.end();
+  await tick();
+  assert.equal(f.requests.length, 1);
+  f.inbox.value["next-step"].pop();
+  f.inbox.notify();
+  await tick();
+  assert.equal(f.requests.length, 2);
+  await completeTurn(f);
+  assert.equal((await run).completed, 2);
+  f.verify();
+});
+
+const advisor = { kind: "chatgpt-connect-advisor", form: "instructions" };
+for (const [target, source] of [
+  ["next-step", { ...advisor, rpcId: "manual" }],
+  ["next-step", { kind: "user" }],
+  ["next-step", { kind: "unknown", form: "instructions" }],
+  ["next-turn", advisor],
+]) {
+  test("advisor does not mask external " + target + " " + source.kind, async () => {
+    const f = fixture();
+    const run = f.queue.start("s", defaults[0]);
+    await tick();
+    f.begin();
+    f.requests[0].resolve({ ok: true });
+    f.inbox.value["next-step"].push({ source: advisor });
+    f.inbox.value[target].push({ source });
+    f.inbox.notify();
+    f.inbox.value["next-step"] = [];
+    f.inbox.value["next-turn"] = [];
+    f.inbox.notify();
+    f.end();
+    await tick();
+    assert.equal(f.queue.get("s").reason, "외부 입력 확인");
+    assert.equal(f.requests.length, 1);
+    f.queue.stop("s");
+    await run;
+    f.verify();
+  });
 }
