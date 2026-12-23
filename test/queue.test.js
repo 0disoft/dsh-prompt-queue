@@ -811,3 +811,61 @@ test("an oversized combined checkpoint or invalid input rejects the entire appen
   await done;
   f.verify();
 });
+
+test("PTC and instruction context within a matched turn do not block the next send", async () => {
+  const f = fixture();
+  const run = f.queue.start("s", {
+    name: "two",
+    rows: [
+      { text: "first", repeat: 1 },
+      { text: "second", repeat: 1 },
+    ],
+  });
+  await tick();
+  f.begin();
+  for (const source of [
+    { kind: "ptc-mode" },
+    { kind: "chatgpt-connect-advisor", form: "instructions" },
+    { kind: "agent-instructions", form: "instructions" },
+    { kind: "todo-reminder", form: "snapshot" },
+    { kind: "model-selection", form: "notice" },
+  ])
+    f.push("user/message", { source });
+  f.requests[0].resolve({ ok: true });
+  await tick();
+  assert.equal(f.requests.length, 1);
+  f.end();
+  await tick();
+  assert.deepEqual(
+    f.requests.map((r) => r.part.text),
+    ["first", "second"],
+  );
+  await completeTurn(f);
+  assert.equal((await run).completed, 2);
+  f.verify();
+});
+for (const source of [
+  { kind: "user", rpcId: "different" },
+  { kind: "ptc-mode", rpcId: "different" },
+  { kind: "runtime-context", rpcId: "different" },
+  { kind: "unknown", form: "instructions" },
+  { kind: "agent-message" },
+  { kind: "user" },
+]) {
+  test(
+    "a separate or unrecognized message still stops dispatch: " + source.kind,
+    async () => {
+      const f = fixture();
+      const run = f.queue.start("s", defaults[0]);
+      await tick();
+      f.begin();
+      f.push("user/message", { source });
+      f.requests[0].resolve({ ok: true });
+      f.end();
+      await tick();
+      assert.equal(f.requests.length, 1);
+      assert.equal((await run).completed, 0);
+      f.verify();
+    },
+  );
+}

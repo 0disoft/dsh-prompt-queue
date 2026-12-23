@@ -24,7 +24,7 @@ Prérequis : Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.27.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.27.1.tgz
 ```
 
 Redémarrez le profil web après l’installation. Pour désinstaller (les listes enregistrées sont conservées) :

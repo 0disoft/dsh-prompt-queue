@@ -24,7 +24,7 @@ DeepSeek Harness `>=0.3.0-rc.4` 的 Web 客户端插件。在单个普通会话�
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.27.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.27.1.tgz
 ```
 
 安装后请重启 Web 配置文件。卸载命令如下（已保存的列表会保留）：

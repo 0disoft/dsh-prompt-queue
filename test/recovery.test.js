@@ -2154,3 +2154,56 @@ test("live batch checkpoints survive restart at 100 pending plus a current turn"
   assert.equal(db.history().items[0].total, 103);
   assert.equal(await next.inspect("s"), null);
 });
+
+test("recovery matches a completed PTC turn without treating system context as a new request", async () => {
+  const h = host();
+  const saved = {
+    ...state,
+    after: -1,
+    requestId: "req",
+    phase: "running",
+    current: { key: 2, text: "sent", review: false },
+    total: 2,
+  };
+  const store = { read: async () => ({ state: saved }) };
+  h.push("turn/start", { turn: 1 });
+  h.push("user/message", { source: { kind: "user", rpcId: "req" } });
+  h.push("user/message", { source: { kind: "ptc-mode" } });
+  h.push("user/message", {
+    source: { kind: "agent-instructions", form: "instructions" },
+  });
+  assert.equal((await inspect(h.sessions, store, "s")).result, "unknown");
+  h.push("turn/end", { turn: 1, reason: { kind: "completed" } });
+  assert.equal((await inspect(h.sessions, store, "s")).result, "completed");
+  assert.equal(h.requests.length, 0);
+});
+
+test("14 PTC turns advance once each without manual recovery, including context after tool use", async (t) => {
+  const db = setup(t),
+    h = host(),
+    q = createQueue(h.sessions, db.store());
+  const rows = Array.from({ length: 14 }, (_, i) => ({
+    text: "step " + (i + 1),
+    repeat: 1,
+  }));
+  const run = q.start("s", { name: "sequence", rows });
+  await tick();
+  for (const [i, row] of rows.entries()) {
+    assert.equal(h.requests.length, i + 1);
+    assert.equal(h.requests[i].text, row.text);
+    h.begin();
+    h.push("user/message", { source: { kind: "ptc-mode" } });
+    h.push("step/start", { turn: i + 1 });
+    h.push("tool/result", { turn: i + 1 });
+    h.push("user/message", {
+      source: { kind: "agent-instructions", form: "instructions" },
+    });
+    await tick();
+    assert.equal(h.requests.length, i + 1);
+    h.end();
+    await tick();
+  }
+  assert.equal((await run).completed, 14);
+  assert.equal(new Set(h.requests.map((r) => r.rpcId)).size, 14);
+  assert.equal(await q.inspect("s"), null);
+});

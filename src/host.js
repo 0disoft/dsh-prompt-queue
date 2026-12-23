@@ -68,6 +68,30 @@ export class OutcomeError extends Error {
   }
 }
 
+// DSH also emits user/message for injected context. Such events never
+// establish ownership; a prompt still needs its own matching request ID.
+function isTurnContext(source) {
+  if (!source || source.rpcId !== undefined) return false;
+  switch (source.kind) {
+    case "runtime-context":
+    case "skill-catalog":
+    case "time-context":
+    case "ptc-mode":
+      return true;
+    case "agent-instructions":
+    case "chatgpt-connect-advisor":
+    case "skill-invocation":
+      return source.form === "instructions";
+    case "todo-reminder":
+      return source.form === "snapshot";
+    case "model-selection":
+    case "plan-mode":
+      return source.form === "notice";
+    default:
+      return false;
+  }
+}
+
 export function outcome(source, after, id) {
   const entries = source.getSnapshot().entries;
   const events = [];
@@ -119,12 +143,7 @@ export function outcome(source, after, id) {
     ) {
       final = undefined;
     } else if (type === "user/message") {
-      if (
-        ["runtime-context", "skill-catalog", "time-context"].includes(
-          data.source?.kind,
-        )
-      )
-        continue;
+      if (isTurnContext(data.source)) continue;
       if (turn === undefined || matched || data.source?.rpcId !== id)
         throw new OutcomeError(
           "conflict",
