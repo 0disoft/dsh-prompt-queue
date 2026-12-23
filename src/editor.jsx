@@ -620,12 +620,13 @@ export function Editor({
         }}
       />
     );
-  function launch(runPlan, key) {
+  async function launch(runPlan, key) {
     if (runPlan.inputKeys) return ask(runPlan.inputKeys);
-    start(
+    const accepted = await start(
       runPlan,
       saved(key) && writable ? () => preference("recent", key) : undefined,
     );
+    if (!accepted) return;
     setReviews(undefined);
     show(null);
   }

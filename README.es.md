@@ -2,7 +2,9 @@
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-Plugin de cliente web para DeepSeek Harness `>=0.3.0-rc.4`. Envía varios prompts en orden dentro de una sola sesión normal, esperando a que cada mensaje termine como un turno independiente y la sesión vuelva a quedar inactiva antes de enviar el siguiente.
+Plugin de cliente web para DeepSeek Harness `>=0.3.0-rc.4`.
+
+**Cola nativa** añade la lista o combinación completa a DSH de forma predeterminada, incluso durante una ejecución. Pueden esperar 100 turnos, sin contar el actual. Si el lote no cabe, no se añade nada. Gestiona los mensajes en el chat. Elige **Ejecución avanzada** para enviar turno a turno, revisar, repetir con condiciones y recuperar la ejecución.
 
 > TUI y subagentes no están soportados.
 
@@ -24,7 +26,7 @@ Requisitos: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.27.2.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.28.0.tgz
 ```
 
 Reinicia el perfil web después de instalar. Para desinstalar (las listas guardadas se conservan):
@@ -35,10 +37,10 @@ dsh plugin --profile web remove @0disoft/dsh-prompt-queue
 
 ## Inicio rápido
 
-1. En una sesión normal sin mensajes pendientes, abre **PQ** junto al editor.
+1. Abre **PQ** junto al editor en una sesión normal.
 2. Elige una lista predeterminada o pulsa **Nueva lista** para indicar nombre, texto y repeticiones. **Guardar** escribe en `prompt-queue/presets.json` dentro del perfil de DSH.
 3. Abre **Vista previa** para comprobar el orden y el texto final y pulsa **N turnos · Ejecutar**. Los cambios sin guardar también se aplican a la ejecución actual.
-4. Cerrar el panel mantiene la cola en marcha. Usa **Detener envíos pendientes** para frenar el siguiente envío, o **Cancelar turno actual** para pedir además la cancelación del turno en curso.
+4. **Ejecución avanzada** · Cerrar el panel mantiene la cola en marcha. Usa **Detener envíos pendientes** para frenar el siguiente envío, o **Cancelar turno actual** para pedir además la cancelación del turno en curso.
 
 ### Listas predeterminadas
 

@@ -2,7 +2,9 @@
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-A web client plugin for DeepSeek Harness `>=0.3.0-rc.4`. It sends multiple prompts sequentially in a single regular session, waiting until each message finishes as its own completed turn and the session returns to idle before sending the next one.
+A web client plugin for DeepSeek Harness `>=0.3.0-rc.4`.
+
+**Native queue** is the default. It appends a whole list or combination to DSH, even during a run. Up to 100 turns may wait, excluding the current turn. If the batch does not fit, nothing is added. Manage queued messages in the chat. Select **Advanced run** for per-turn dispatch, review points, conditional repeats and PQ recovery.
 
 > TUI and subagents are not supported.
 
@@ -24,7 +26,7 @@ Requirements: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.27.2.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.28.0.tgz
 ```
 
 Restart the web profile after installation. To remove the plugin (saved lists are kept):
@@ -35,10 +37,10 @@ dsh plugin --profile web remove @0disoft/dsh-prompt-queue
 
 ## Quick Start
 
-1. In a regular idle session with no pending messages, open **PQ** beside the composer.
+1. Open **PQ** beside the composer in a regular session.
 2. Select a default list or choose **New list** to enter a name, prompt text, and repeat count. **Save** writes to `prompt-queue/presets.json` in the DSH profile.
 3. Open **Preview** to verify the order and final text, then click **N turns · Run**. Unsaved edits are applied to the current run.
-4. Closing the panel keeps the queue running. Use **Stop remaining prompts** to prevent subsequent sends, or **Cancel current turn** to also request cancellation of the active turn.
+4. **Advanced run** · Closing the panel keeps the queue running. Use **Stop remaining prompts** to prevent subsequent sends, or **Cancel current turn** to also request cancellation of the active turn.
 
 ### Default Lists
 

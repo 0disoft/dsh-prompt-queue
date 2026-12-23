@@ -117,6 +117,49 @@ try {
   const back = () => page.locator(".pq-side .pq-link").first().click();
   const gates = () => page.locator(".pq-gates button").last().waitFor();
   const search = page.locator(".pq-quick input");
+  await search.waitFor();
+  assert.equal(
+    await page.locator(".pq-mode button").first().getAttribute("aria-pressed"),
+    "true",
+  );
+  const nativeResponse = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/prompt-queue/presets") &&
+      r.request().method() === "POST" &&
+      r.request().postDataJSON().operation === "native",
+  );
+  await page.locator(".pq-quick + footer .start").click();
+  const response = await nativeResponse;
+  const batch = response.request().postDataJSON();
+  assert.equal(batch.texts.length, 6);
+  assert.equal(response.status(), 200);
+  assert.equal((await response.json()).added, batch.texts.length);
+  await page.locator(".pq-mode [role=status]").waitFor();
+  const overflow = await page.evaluate(async (session) => {
+    const r = await fetch("./prompt-queue/presets", {
+      method: "POST",
+      headers: { "X-Prompt-Queue": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        operation: "native",
+        session,
+        texts: Array(100).fill("Must not run"),
+      }),
+    });
+    return { status: r.status, ...(await r.json()) };
+  }, batch.session);
+  assert.equal(overflow.status, 409);
+  assert.ok(overflow.available < 100);
+  await page
+    .locator(".pq-window header")
+    .first()
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
+  await page
+    .getByText(/pq_result/)
+    .nth(batch.texts.length - 1)
+    .waitFor({ timeout: 30000 });
+  console.log("Native six-turn batch finished, overflow rejected");
+  await page.locator('[title="Prompt Queue"]').first().click();
   await search.fill("Book club");
   await search.press("ArrowDown");
   await page
@@ -620,6 +663,12 @@ try {
   await click("요약 닫기");
   await click("5턴 실행");
   await page
+    .locator(".pq-mode [role=alert]")
+    .filter({ hasText: /고급 실행/ })
+    .waitFor();
+  await page.locator(".pq-mode button").last().click();
+  await click("5턴 실행");
+  await page
     .locator(".pq-run")
     .getByText(/자동 종료로 3턴 절약/)
     .waitFor({ timeout: 45000 });
@@ -785,6 +834,7 @@ try {
     .click();
   await page.getByText("최대 3턴 · 검토 없음", { exact: true }).waitFor();
   assert.ok((await page.locator(".pq-target").textContent()).length > 8);
+  await page.locator(".pq-mode button").last().click();
   await click("3턴 실행");
   await page
     .getByText(/턴 종료 대기/)
@@ -935,6 +985,7 @@ try {
     .first()
     .click({ timeout: 20000 });
   const field = settings.locator(".pq-quick input");
+  await settings.locator(".pq-mode button").last().click();
   await field.fill("Settings test");
   let starts = 0,
     lastStart;
@@ -960,6 +1011,7 @@ try {
     .locator('[title="Prompt Queue"]')
     .first()
     .click({ timeout: 20000 });
+  await settings.locator(".pq-mode button").last().click();
   await field.fill("Walk inputs");
   await field.press("Enter");
   const prompt = settings.locator(".pq-inputs");

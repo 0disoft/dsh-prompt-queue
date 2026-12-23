@@ -2,7 +2,9 @@
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-Plugin client web pour DeepSeek Harness `>=0.3.0-rc.4`. Il envoie plusieurs prompts dans l’ordre au sein d’une même session standard, en attendant que chaque message se termine comme un tour indépendant et que la session redevienne inactive avant d’envoyer le suivant.
+Plugin client web pour DeepSeek Harness `>=0.3.0-rc.4`.
+
+Par défaut, **File native** ajoute la liste ou la combinaison entière à DSH, même en cours d’exécution. La limite de 100 tours en attente exclut le tour actif. Si le lot dépasse la limite, aucun message n’est ajouté. Gérez la file dans la conversation. Choisissez **Exécution avancée** pour l’envoi tour par tour, les validations, la répétition conditionnelle et la reprise.
 
 > TUI et les sous-agents ne sont pas pris en charge.
 
@@ -24,7 +26,7 @@ Prérequis : Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.27.2.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.28.0.tgz
 ```
 
 Redémarrez le profil web après l’installation. Pour désinstaller (les listes enregistrées sont conservées) :
@@ -35,10 +37,10 @@ dsh plugin --profile web remove @0disoft/dsh-prompt-queue
 
 ## Démarrage rapide
 
-1. Dans une session standard sans message en attente, ouvrez **PQ** près de la zone de saisie.
+1. Ouvrez **PQ** près de la zone de saisie dans une session standard.
 2. Choisissez une liste par défaut ou cliquez sur **Nouvelle liste** pour saisir le nom, le texte et le nombre de répétitions. **Enregistrer** écrit dans `prompt-queue/presets.json` du profil DSH.
 3. Ouvrez **Aperçu** pour vérifier l’ordre et le texte final, puis cliquez sur **N tours · Lancer**. Les modifications non enregistrées s’appliquent aussi à l’exécution en cours.
-4. Fermer le panneau laisse la file active. Utilisez **Arrêter les envois restants** pour bloquer les envois suivants, ou **Annuler le tour en cours** pour demander aussi l’interruption du tour actif.
+4. **Exécution avancée** · Fermer le panneau laisse la file active. Utilisez **Arrêter les envois restants** pour bloquer les envois suivants, ou **Annuler le tour en cours** pour demander aussi l’interruption du tour actif.
 
 ### Listes par défaut
 

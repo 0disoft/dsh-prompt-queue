@@ -8,15 +8,23 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { apply } from "../src/index.js";
 
-async function profileServer(t) {
+async function profileServer(t, services = {}) {
   const dir = await mkdtemp(join(tmpdir(), "pq-storage-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const cleanups = [];
+  t.after(async () => {
+    for (const dispose of cleanups) dispose();
+    await rm(dir, { recursive: true, force: true });
+  });
   let route;
   apply({
     inject(_, fn) {
       fn({
+        ...services,
         profileContext: { dir },
-        effect: (fn) => fn(),
+        effect: (fn) => {
+          const dispose = fn();
+          if (typeof dispose === "function") cleanups.push(dispose);
+        },
         webServer: {
           register: (r) => {
             assert.equal(r.auth, "required");
@@ -262,4 +270,105 @@ test("an intentionally empty profile remains empty after save and reload", async
   const saved = await response.json();
   assert.deepEqual(saved, { ...empty, revision: saved.revision });
   assert.deepEqual(await (await call()).json(), saved);
+});
+
+function nativeHost(pending) {
+  const session = {};
+  const calls = [];
+  const agent = {
+    id: "chat",
+    session,
+    status: "running",
+    inbox: {
+      nextTurn: Array.from({ length: pending }, () => ({
+        id: crypto.randomUUID(),
+      })),
+      splice(target, index, remove, messages) {
+        calls.push([target, messages.length]);
+        this.nextTurn.splice(index, remove, ...messages);
+      },
+    },
+    wakeDriver(aborted) {
+      calls.push(["wake", aborted]);
+    },
+  };
+  return {
+    agent,
+    calls,
+    services: {
+      agents: new Map([["chat", agent]]),
+      sessions: new Map([["chat", session]]),
+    },
+  };
+}
+const nativeBatch = (n) => ({
+  operation: "native",
+  session: "chat",
+  texts: Array.from({ length: n }, (_, i) => "prompt " + i),
+});
+
+test("native queue rejects all 22 at 87 pending and accepts exactly 13 in one splice", async (t) => {
+  const { agent, calls, services } = nativeHost(87);
+  const { call } = await profileServer(t, services);
+  const before = [...agent.inbox.nextTurn];
+  const rejected = await call(nativeBatch(22));
+  assert.equal(rejected.status, 409);
+  assert.equal((await rejected.json()).available, 13);
+  assert.deepEqual(agent.inbox.nextTurn, before);
+  assert.deepEqual(calls, []);
+  const batch = nativeBatch(13);
+  batch.texts[1] = batch.texts[0];
+  assert.deepEqual(await (await call(batch)).json(), { added: 13 });
+  assert.deepEqual(calls, [
+    ["next-turn", 13],
+    ["wake", false],
+  ]);
+  const queue = agent.inbox.nextTurn;
+  assert.equal(queue.length, 100);
+  assert.deepEqual(queue.slice(0, 87), before);
+  const inserted = queue.slice(87);
+  assert.deepEqual(
+    inserted.map((x) => x.content[0].text),
+    batch.texts,
+  );
+  assert.equal(new Set(inserted.map((x) => x.source.rpcId)).size, 13);
+  assert.equal(new Set(inserted.map((x) => x.id)).size, 13);
+  assert.equal((await call(nativeBatch(1))).status, 409);
+  assert.equal(queue.length, 100);
+});
+test("two tabs racing for the last slots cannot both reserve them", async (t) => {
+  const { agent, calls, services } = nativeHost(70);
+  const { call } = await profileServer(t, services);
+  const responses = await Promise.all([
+    call(nativeBatch(22)),
+    call(nativeBatch(22)),
+  ]);
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(agent.inbox.nextTurn.length, 92);
+  assert.equal(calls.length, 2);
+});
+test("native admission rejects invalid, unauthorized and unsupported requests before any insertion", async (t) => {
+  const { agent, calls, services } = nativeHost(0);
+  const { call } = await profileServer(t, services);
+  const batch = nativeBatch(3);
+  assert.equal((await call(batch, "guest")).status, 403);
+  assert.equal(
+    (await call(batch, "owner", { site: "cross-site" })).status,
+    403,
+  );
+  for (const texts of [
+    [],
+    ["a", "b", " "],
+    ["a", null],
+    nativeBatch(101).texts,
+  ]) {
+    assert.equal((await call({ ...batch, texts })).status, 400);
+  }
+  assert.equal((await call({ ...batch, session: "stale" })).status, 503);
+  agent.options = { subagentDepth: 1 };
+  assert.equal((await call(batch)).status, 503);
+  agent.options = {};
+  delete agent.wakeDriver;
+  assert.equal((await call(batch)).status, 503);
+  assert.deepEqual(calls, []);
 });

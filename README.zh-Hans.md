@@ -2,7 +2,9 @@
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-DeepSeek Harness `>=0.3.0-rc.4` 的 Web 客户端插件。在单个普通会话中按顺序发送多条提示词，每条消息都会等待上一轮正常结束并回到空闲状态后再发送。
+DeepSeek Harness `>=0.3.0-rc.4` 的 Web 客户端插件。
+
+**默认队列**会将列表或组合一次性追加到 DSH 队尾，运行时也能添加。最多等待 100 轮，不含当前轮。容量不足时整批拒绝。请在对话中管理排队消息。逐轮发送、检查点、条件重复及 PQ 恢复请使用**高级运行**。
 
 > 不支持 TUI 和子代理。
 
@@ -24,7 +26,7 @@ DeepSeek Harness `>=0.3.0-rc.4` 的 Web 客户端插件。在单个普通会话�
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.27.2.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.28.0.tgz
 ```
 
 安装后请重启 Web 配置文件。卸载命令如下（已保存的列表会保留）：
@@ -35,10 +37,10 @@ dsh plugin --profile web remove @0disoft/dsh-prompt-queue
 
 ## 快速开始
 
-1. 在没有待处理消息的普通会话中，打开输入框旁的 **PQ**。
+1. 在普通会话中，打开输入框旁的 **PQ**。
 2. 选择默认列表，或点击 **新建列表** 填写名称、正文和重复次数。**保存** 会写入 DSH 配置文件下的 `prompt-queue/presets.json`。
 3. 点击 **预览** 确认顺序与最终正文后，点击 **N轮 · 运行**。未保存的编辑也会应用于本次运行。
-4. 关闭面板不会中断运行。仅阻止后续发送请点击 **停止后续发送**，同时取消当前轮次请点击 **取消当前轮次**。
+4. **高级运行** · 关闭面板不会中断运行。仅阻止后续发送请点击 **停止后续发送**，同时取消当前轮次请点击 **取消当前轮次**。
 
 ### 默认列表
 

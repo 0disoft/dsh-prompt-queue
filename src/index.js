@@ -1,7 +1,7 @@
 import { profileLimit, serializeProfile } from "./profile.js";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
-import { RUN_LIMIT } from "./wire.js";
+import { MAX_TURNS, RUN_LIMIT } from "./wire.js";
 import { createReadStream } from "node:fs";
 import { buffer } from "node:stream/consumers";
 import { mkdir, writeFile, rename, unlink } from "node:fs/promises";
@@ -83,8 +83,50 @@ async function preferences(dir, { action, id }, read) {
   }
 }
 
+// One synchronous admission on the live DSH agent. No per-message RPC fallback:
+// a partial batch could start before a rollback could remove it.
+export function enqueueNative(scope, session, texts) {
+  if (
+    !Array.isArray(texts) ||
+    !texts.length ||
+    texts.length > MAX_TURNS ||
+    texts.some((text) => typeof text !== "string" || !text.trim())
+  )
+    return { error: 400 };
+  const agent = scope.agents?.get(session);
+  const inbox = agent?.inbox;
+  if (
+    !agent ||
+    agent.id !== session ||
+    !agent.session ||
+    scope.sessions?.get(session) !== agent.session ||
+    agent.options?.subagentDepth > 0 ||
+    agent.lifetimeSignal?.aborted ||
+    !["idle", "running"].includes(agent.status) ||
+    !Array.isArray(inbox?.nextTurn) ||
+    typeof inbox.splice !== "function" ||
+    typeof agent.wakeDriver !== "function"
+  )
+    return { error: 503 };
+  const available = Math.max(0, MAX_TURNS - inbox.nextTurn.length);
+  if (texts.length > available) return { error: 409, available };
+  const messages = texts.map((text) =>
+    Object.freeze({
+      role: "user",
+      id: randomUUID(),
+      source: Object.freeze({ kind: "user", rpcId: randomUUID() }),
+      content: Object.freeze([Object.freeze({ type: "text", text })]),
+    }),
+  );
+  // Mirror DSH send(): latch the wake if an abort was already in progress.
+  const afterAbort = !!agent.phase?.abort?.signal.aborted;
+  inbox.splice("next-turn", Infinity, 0, messages);
+  agent.wakeDriver(afterAbort);
+  return { added: messages.length };
+}
+
 export function apply(ctx) {
-  ctx.inject(["webServer", "profileContext"], (scope) => {
+  ctx.inject(["webServer", "profileContext", "agents", "sessions"], (scope) => {
     const dir = join(scope.profileContext.dir, "prompt-queue");
     const file = join(dir, "presets.json");
     let records;
@@ -134,12 +176,25 @@ export function apply(ctx) {
             let data;
             try {
               data = JSON.parse(Buffer.concat(chunks).toString());
-              if (!["history", "run"].includes(data?.operation)) {
+              if (!["history", "run", "native"].includes(data?.operation)) {
                 if (size > profileLimit) return fail(413);
                 if (data?.operation !== "preferences") validate(data);
               }
             } catch {
               return fail(400);
+            }
+            if (data.operation === "native") {
+              const { journal } = await import("./journal.js");
+              records ??= journal(dir);
+              const saved = records.handle({
+                action: "read",
+                session: data.session,
+              });
+              if (saved.error) return fail(saved.error);
+              if (saved.state) return fail(423);
+              const result = enqueueNative(scope, data.session, data.texts);
+              res.statusCode = result.error ?? 200;
+              return res.end(JSON.stringify(result));
             }
             if (data.operation === "preferences") {
               const prefs = await preferences(dir, data, read);

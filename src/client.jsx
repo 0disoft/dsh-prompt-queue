@@ -25,6 +25,27 @@ async function storage(doc) {
     signal: AbortSignal.timeout(8000),
     body: doc ? JSON.stringify(doc) : undefined,
   });
+  if (doc?.operation === "native") {
+    if (response.status === 409)
+      throw Error(
+        t(
+          "남은 자리 {}턴 · 요청 {}턴. 전체 등록을 취소했습니다.",
+          (await response.json()).available,
+          doc.texts.length,
+        ),
+      );
+    if (response.status === 503)
+      throw Error(t("기본 큐를 사용할 수 없습니다. 고급 실행을 선택하세요."));
+    if (response.status === 423)
+      throw Error(t("고급 실행 기록을 먼저 확인하세요."));
+    if (response.ok) return response.json();
+    if (response.status !== 413)
+      throw Error(
+        t(
+          "등록 결과를 확인할 수 없습니다. 다시 시도하기 전에 대화와 기본 큐를 확인하세요.",
+        ),
+      );
+  }
   if (response.status === 409 && doc?.operation === "run")
     throw Error(
       t("다른 창에서 실행 기록을 변경했습니다. PQ를 다시 열어 주세요."),
@@ -194,9 +215,60 @@ function Composer({ sessionId, queue, hostLanguage }) {
       setSaving(false);
     }
   }, []);
+  const [advanced, setAdvanced] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+  const sending = useRef(false);
   const start = useCallback(
-    (plan, onAccepted) => queue.start(sessionId, plan, undefined, onAccepted),
-    [sessionId, queue],
+    async (plan, onAccepted) => {
+      if (sending.current || queue.get(sessionId)?.active) return false;
+      setFeedback(null);
+      if (advanced) {
+        queue.start(sessionId, plan, undefined, onAccepted);
+        return true;
+      }
+      if (plan.items.some((item) => item.review || item.group)) {
+        setFeedback({
+          error: true,
+          text: t(
+            "검토 지점이나 조건부 반복이 있습니다. 고급 실행을 선택하세요.",
+          ),
+        });
+        return false;
+      }
+      sending.current = true;
+      setSaving(true);
+      try {
+        const texts = plan.items.map((item) => item.text);
+        const result = await storage({
+          operation: "native",
+          session: sessionId,
+          texts,
+        });
+        if (result.added !== texts.length) throw new Error();
+        setFeedback({
+          text: t("기본 큐에 {}턴을 등록했습니다.", texts.length),
+        });
+        onAccepted?.();
+        return true;
+      } catch (error) {
+        setFeedback({
+          error: true,
+          text:
+            error instanceof TypeError ||
+            error instanceof DOMException ||
+            !error.message
+              ? t(
+                  "등록 결과를 확인할 수 없습니다. 다시 시도하기 전에 대화와 기본 큐를 확인하세요.",
+                )
+              : error.message,
+        });
+        return false;
+      } finally {
+        sending.current = false;
+        setSaving(false);
+      }
+    },
+    [sessionId, queue, advanced],
   );
   const opening = useRef(0);
   function close() {
@@ -216,6 +288,7 @@ function Composer({ sessionId, queue, hostLanguage }) {
     setLanguage(language || hostLanguage());
     const ticket = ++opening.current;
     if (!dialog.current.open) dialog.current.showModal();
+    setFeedback(null);
     setRecord(null);
     fail("");
     setData(null);
@@ -224,6 +297,7 @@ function Composer({ sessionId, queue, hostLanguage }) {
         const stored = await queue.inspect(sessionId);
         if (ticket !== opening.current) return;
         if (stored) {
+          setAdvanced(true);
           setRecord(stored);
           return;
         }
@@ -282,7 +356,37 @@ function Composer({ sessionId, queue, hostLanguage }) {
           </button>
         </Header>
 
-        {run && !record && !problem && (
+        {data && !active && !record && !problem && (
+          <div className="pq-mode">
+            <div>
+              {[false, true].map((mode) => (
+                <button
+                  key={String(mode)}
+                  type="button"
+                  disabled={saving}
+                  aria-pressed={advanced === mode}
+                  onClick={() => {
+                    setAdvanced(mode);
+                    setFeedback(null);
+                  }}
+                >
+                  {mode ? t("고급 실행") : t("기본 큐")}
+                </button>
+              ))}
+              <small>
+                {advanced
+                  ? t("검토 지점 · 조건부 반복 · 실행 복구")
+                  : t("DSH에 일괄 등록 · 최대 100턴 대기")}
+              </small>
+            </div>
+            {feedback && (
+              <small role={feedback.error ? "alert" : "status"}>
+                {feedback.text}
+              </small>
+            )}
+          </div>
+        )}
+        {run && (active || advanced) && !record && !problem && (
           <Controls
             key={run.active ? "live" : "end"}
             loadLists={loadLists}
@@ -323,6 +427,12 @@ function Composer({ sessionId, queue, hostLanguage }) {
   );
 }
 const styles = `
+.pq-window .pq-mode{padding:8px 16px;line-height:1.5}
+.pq-mode>div{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.pq-window .pq-mode button{border:0;background:transparent;color:var(--pq-muted)}
+.pq-window .pq-mode button[aria-pressed=true]{background:var(--pq-tint);color:var(--pq-blue);font-weight:600}
+.pq-mode small{margin-inline-start:6px;overflow-wrap:anywhere}
+.pq-mode [role=alert]{color:var(--pq-danger)}
 .pq-window .pq-results{max-height:22vh;overflow:auto}
 .pq-window .pq-picker{width:min(480px,78vw);border:0;border-radius:var(--pq-radius-md);background:var(--pq-bg);color:var(--pq-fg);padding:var(--pq-sp-4)}
 .pq-window .pq-picker::backdrop{background:var(--pq-picker-backdrop)}
