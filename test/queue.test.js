@@ -1,4 +1,4 @@
-import { outcome, trackOutcome } from "../src/host.js";
+import { check, foreignPending, outcome, trackOutcome } from "../src/host.js";
 import { initial, resolvePreset } from "../src/library.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -900,6 +900,35 @@ test("internal next-step instructions wait for inbox drain without a manual resu
 });
 
 const advisor = { kind: "chatgpt-connect-advisor", form: "instructions" };
+
+test("live and recovery checks distinguish a busy inbox from foreign input", () => {
+  const own = { kind: "user", rpcId: "self" };
+  for (const [target, source, foreign] of [
+    ["next-step", advisor, false],
+    ["next-turn", advisor, true],
+    ["next-step", own, false],
+    ["next-turn", own, false],
+    ["next-step", { ...advisor, rpcId: "other" }, true],
+  ]) {
+    const { session, inbox } = fixture();
+    inbox.value[target].push({ source });
+    session.value.pendingSubmissions = [{ requestId: "self" }];
+    let holds = 0;
+    assert.equal(
+      check(session, inbox, "self", () => holds++),
+      false,
+    );
+    assert.equal(holds, Number(foreign));
+    assert.equal(foreignPending(session.value, inbox.value, "self"), foreign);
+    session.value.pendingSubmissions = [];
+    assert.equal(
+      foreignPending(session.value, inbox.value),
+      source !== advisor || target !== "next-step",
+    );
+    assert.throws(() => check(session, inbox), { evidence: "pending" });
+  }
+});
+
 for (const [target, source] of [
   ["next-step", { ...advisor, rpcId: "manual" }],
   ["next-step", { kind: "user" }],

@@ -197,7 +197,7 @@ function scan(entries, after, id, previous) {
       if (
         inboxQueues.includes(data?.target) &&
         Array.isArray(data.inserted) &&
-        data.inserted.some((m) => foreignMessage(data.target, m, id))
+        data.inserted.some((m) => foreignSource(data.target, m?.source, id))
       )
         foreign = true;
     } else if (type === "assistant/message") {
@@ -362,23 +362,27 @@ export function verifiedTurn(binding, proof) {
   }
 }
 
-function foreignMessage(target, message, id) {
-  const source = message?.source;
+function foreignSource(target, source, id) {
   return (
     !(target === "next-step" && isTurnContext(source)) &&
     (!id || source?.rpcId !== id)
   );
 }
 
+function hasForeignSubmission(submissions, id) {
+  return submissions.some((entry) => !id || entry.requestId !== id);
+}
+
 export function foreignPending(snapshot, q, id) {
   return (
     !Array.isArray(snapshot.pendingSubmissions) ||
     !q ||
-    snapshot.pendingSubmissions.some((m) => m.requestId !== id || !id) ||
+    hasForeignSubmission(snapshot.pendingSubmissions, id) ||
     inboxQueues.some(
       (k) =>
         q[k] != null &&
-        (!Array.isArray(q[k]) || q[k].some((m) => foreignMessage(k, m, id))),
+        (!Array.isArray(q[k]) ||
+          q[k].some((m) => foreignSource(k, m?.source, id))),
     )
   );
 }
@@ -420,15 +424,11 @@ export function check(session, inbox, id, hold) {
   )
     throw Error(t("DSH 대기열 상태를 확인할 수 없습니다."));
   if (
-    s.pendingSubmissions.some((x) => !id || x.requestId !== id) ||
+    hasForeignSubmission(s.pendingSubmissions, id) ||
+    // Before submission even injected context must drain. During a turn
+    // use the same ownership rules as recovery and event replay.
     inboxQueues.some((k) =>
-      q[k]?.some(({ source }) => {
-        if (!id) return true;
-        // DSH briefly queues injected instructions before emitting user/message.
-        // Still wait for the inbox to drain before sending another prompt.
-        if (k === "next-step" && isTurnContext(source)) return false;
-        return source?.rpcId !== id;
-      }),
+      q[k]?.some(({ source }) => !id || foreignSource(k, source, id)),
     )
   ) {
     if (!hold)
