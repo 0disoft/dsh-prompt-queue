@@ -699,6 +699,7 @@ try {
   await page
     .getByText(/정상 종료 · 완료 2\/5 · 사용자 생략 0 · 자동 생략 3/)
     .click();
+  assert.equal(await page.locator(".pq-log-row[aria-pressed=true]").count(), 1);
   assert.equal(await page.getByText(/모델 미발견 보고/).count(), 2);
   await click("요약 닫기");
   await page.locator(".pq-window input[type=number]").fill("2");
@@ -937,9 +938,9 @@ try {
     "PQ 1/3",
   );
   await click("실행 요약");
-  await page.locator(".pq-picker summary").first().waitFor();
+  await page.locator(".pq-picker .pq-log-row").first().waitFor();
   assert.match(
-    await page.locator(".pq-picker summary").first().innerText(),
+    await page.locator(".pq-picker .pq-log-row").first().innerText(),
     /취소/,
   );
   mark("cancel");
@@ -1268,7 +1269,7 @@ try {
     .getByRole("button", { name: /^(실행 요약|Run summaries)$/ })
     .first()
     .click();
-  const summary = page.locator(".pq-history summary").first();
+  const summary = page.locator(".pq-history .pq-log-row").first();
   await summary.waitFor();
   for (let i = 0; i < 30 && !(await summary.innerText()).includes("3/3"); i++) {
     await page.waitForTimeout(500);

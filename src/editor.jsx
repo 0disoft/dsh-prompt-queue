@@ -232,7 +232,7 @@ function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
               disabled={!rows[i + delta]}
               onClick={() => setRows(move(rows, i, delta))}
             >
-              {delta < 0 ? "↑" : "↓"}
+              {delta < 0 ? t("위로") : t("아래로")}
             </button>
           ))}
           <button

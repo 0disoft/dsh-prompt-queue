@@ -6,12 +6,9 @@ import { groupMatches } from "./catalog.js";
 const icons = {
   undo: "M9 4 3 10l6 6M3 10h12a6 6 0 0 1 0 12h-3",
   redo: "m15 4 6 6-6 6M21 10H9a6 6 0 0 0 0 12h3",
-  list: "M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1",
   combo: "M2 8l10-5 10 5-10 5zM2 13l10 5 10-5M3 18l9 4 9-4",
   search: "M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0",
-  edit: "M5 15L17 3l4 4-12 12-6 2zM9 19l-4-4",
   back: "M10 5l-7 7 7 7M3 12h18",
-  right: "M9 6l6 6-6 6",
   play: "M6 4l13 8-13 8z",
   eye: "M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   pin: "M14 3l7 7-3 1-4 4v4l-9-9h4l4-4zM9 15l-6 6",
@@ -48,8 +45,8 @@ function QuickOptionRow({ entry, selected, uid, pick, input, unit }) {
         input.current.focus();
       }}
     >
-      <Icon name={preset.parts ? "combo" : "list"} />
       <span>{preset.name}</span>
+      {preset.parts && <Icon name="combo" />}
       <small>
         {count}
         {unit}
@@ -58,6 +55,56 @@ function QuickOptionRow({ entry, selected, uid, pick, input, unit }) {
   );
 }
 const QuickOption = memo(QuickOptionRow);
+
+function Sequence({ items }) {
+  const rows = [];
+  for (const [index, item] of items.entries()) {
+    const last = rows.at(-1);
+    if (
+      last &&
+      last.item.origin.part === item.origin.part &&
+      last.item.origin.row === item.origin.row &&
+      !last.item.review &&
+      last.item.text === item.text
+    ) {
+      last.end = index + 1;
+      last.item = item;
+    } else rows.push({ start: index + 1, end: index + 1, item });
+  }
+  return (
+    <ol className="pq-order">
+      {rows.map(({ start, end, item }) => {
+        const title = item.task?.title;
+        const body = item.text.trim();
+        return (
+          <li key={start}>
+            <span className="pq-ordinal">
+              {start === end
+                ? String(start).padStart(2, "0")
+                : start + "–" + end}
+            </span>
+            <div>
+              {title &&
+                title !== body &&
+                title !== item.task?.list + " · " + item.origin.row && (
+                  <span className="pq-order-title">{title}</span>
+                )}
+              <span className="pq-order-body">
+                {body.slice(0, 160).toWellFormed()}
+                {body.length > 160 ? "…" : ""}
+              </span>
+              {item.review && (
+                <strong>
+                  {t("{}턴 후 검토", end)} · {item.reviewName}
+                </strong>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 export function Quick({
   entries,
@@ -109,6 +156,7 @@ export function Quick({
     }
     if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
     event.preventDefault();
+    event.stopPropagation();
     const next =
       (index + (event.key === "ArrowDown" ? 1 : -1) + ids.length) % ids.length;
     if (next >= limit) more(next + 1);
@@ -117,75 +165,81 @@ export function Quick({
   return (
     <>
       <main className="pq-quick">
-        <label className="pq-search">
-          <Icon name="search" />
-          <input
-            type="search"
-            ref={input}
-            role="combobox"
-            aria-expanded="true"
-            aria-controls={uid}
-            aria-activedescendant={entry ? uid + selected : undefined}
-            aria-label={t("목록 이름 또는 원문 제목 검색")}
-            placeholder={t("목록 이름 또는 원문 제목 검색")}
-            value={query}
-            onKeyDown={onKeyDown}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              pick(null);
-              more(32);
-            }}
-          />
-        </label>
-        <nav
-          ref={box}
-          id={uid}
-          role="listbox"
-          aria-label={t("내 목록")}
-          className="pq-results"
-        >
-          {[
-            [t("고정"), pinned],
-            [t("최근 실행"), recent],
-            [t("내 목록"), rest],
-          ].map(([label, group]) => {
-            if (!group.length) return null;
-            const visible = group.slice(
-              0,
-              Math.max(0, visibleLimit - ids.indexOf(group[0])),
-            );
-            return visible.length ? (
-              <section role="group" aria-label={label} key={label}>
-                <strong>{label}</strong>
-                {visible.map((key) => (
-                  <QuickOption
-                    key={key}
-                    entry={entries.get(key)}
-                    selected={key === selected}
-                    uid={uid}
-                    pick={pick}
-                    input={input}
-                    unit={t("턴")}
-                  />
-                ))}
-              </section>
-            ) : null;
-          })}
-          {!entry && <p>{t("검색 결과가 없습니다.")}</p>}
-          {ids.length > visibleLimit && (
-            <button onClick={() => more(visibleLimit + 32)}>
-              {t("더 보기 ·")} {ids.length - visibleLimit}
-              {t("개 남음")}
-            </button>
-          )}
-        </nav>
-        {entry?.first && (
-          <aside className="pq-summary" aria-live="polite" aria-atomic="true">
-            <span title={entry.first}>{t("첫 단계 · {}", entry.first)}</span>
-            <strong>
-              {t("최대 {}턴", entry.count)} ·{" "}
-              {entry.hasReview ? t("검토 있음") : t("검토 없음")}
-            </strong>
+        <div className="pq-browse">
+          <label className="pq-search">
+            <Icon name="search" />
+            <input
+              type="search"
+              ref={input}
+              role="combobox"
+              aria-expanded="true"
+              aria-controls={uid}
+              aria-activedescendant={entry ? uid + selected : undefined}
+              aria-label={t("목록 이름 또는 원문 제목 검색")}
+              placeholder={t("목록 이름 또는 원문 제목 검색")}
+              value={query}
+              onKeyDown={onKeyDown}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                pick(null);
+                more(32);
+              }}
+            />
+          </label>
+          <nav
+            ref={box}
+            id={uid}
+            role="listbox"
+            aria-label={t("내 목록")}
+            className="pq-results"
+          >
+            {[
+              [t("고정"), pinned],
+              [t("최근 실행"), recent],
+              [t("내 목록"), rest],
+            ].map(([label, group]) => {
+              if (!group.length) return null;
+              const visible = group.slice(
+                0,
+                Math.max(0, visibleLimit - ids.indexOf(group[0])),
+              );
+              return visible.length ? (
+                <section role="group" aria-label={label} key={label}>
+                  <strong>{label}</strong>
+                  {visible.map((key) => (
+                    <QuickOption
+                      key={key}
+                      entry={entries.get(key)}
+                      selected={key === selected}
+                      uid={uid}
+                      pick={pick}
+                      input={input}
+                      unit={t("턴")}
+                    />
+                  ))}
+                </section>
+              ) : null;
+            })}
+            {!entry && <p>{t("검색 결과가 없습니다.")}</p>}
+            {ids.length > visibleLimit && (
+              <button onClick={() => more(visibleLimit + 32)}>
+                {t("더 보기 ·")} {ids.length - visibleLimit}
+                {t("개 남음")}
+              </button>
+            )}
+          </nav>
+        </div>
+        {entry && (
+          <aside className="pq-summary" key={selected}>
+            <div className="pq-overview" aria-live="polite">
+              <strong>{entry.preset.name || t("이름 없음")}</strong>
+              <small>
+                {entry.preset.parts ? t("조합") : t("목록")} ·{" "}
+                {t("최대 {}턴", entry.count)} ·{" "}
+                {entry.hasReview ? t("검토 있음") : t("검토 없음")}
+              </small>
+            </div>
+            {plan && <Sequence items={plan.items} />}
             {(problem || info.detail) && (
               <small
                 className="pq-admission"
@@ -276,7 +330,6 @@ export function StepList({ preset, library, choose, selected = null }) {
             <small>
               {row.enabled === false ? t("사용 안 함") : "× " + row.repeat}
             </small>
-            <Icon name={selected === row.rowId ? "edit" : "right"} />
           </button>
         );
       })}

@@ -152,6 +152,7 @@ function Comparison({ items, pair, setPair }) {
   );
 }
 export function History({ storage }) {
+  const [selected, select] = useState(0);
   const [pair, setPair] = useState(["", ""]);
   const dialog = useRef(null);
   const [data, setData] = useState(null),
@@ -163,6 +164,7 @@ export function History({ storage }) {
     try {
       const snapshot = await storage({ operation: "history", action });
       setPair(["", ""]);
+      select(0);
       setData(snapshot);
     } catch (e) {
       fail(e.message);
@@ -235,42 +237,72 @@ export function History({ storage }) {
                 {t("요약 새로고침")}
               </button>
             </div>
+            {!data.items.length && <p>{t("저장된 요약이 없습니다.")}</p>}
+            {data.items.length > 0 && (
+              <div className="pq-log">
+                <nav aria-label={t("실행 요약")}>
+                  {data.items.map((item, i) => (
+                    <button
+                      type="button"
+                      className="pq-log-row"
+                      key={i}
+                      aria-pressed={selected === i}
+                      onClick={() => select(i)}
+                    >
+                      <span>
+                        <strong>
+                          #{i + 1} · {outcome(item)} {t("· 완료")}{" "}
+                          {item.completed}/{item.total}
+                        </strong>
+                        {item.transferred > 0 && (
+                          <>
+                            {" "}
+                            · {t("전환")} {item.transferred}
+                          </>
+                        )}{" "}
+                        <span className="pq-log-counts">
+                          <span>
+                            {t("· 사용자 생략")} {item.manual}
+                          </span>{" "}
+                          <span>
+                            {t("· 자동 생략")} {item.auto}
+                          </span>{" "}
+                          <span>
+                            {t("· 미완료")} {item.unfinished}
+                          </span>
+                        </span>
+                      </span>
+                      {item.mode !== "native" && (
+                        <small>
+                          {item.ms.toLocaleString(currentLanguage())}ms
+                        </small>
+                      )}
+                    </button>
+                  ))}
+                </nav>
+                <section key={selected}>
+                  <strong>
+                    #{selected + 1} · {t("단계")} · {data.items[selected].total}
+                  </strong>
+                  <ol>
+                    {data.items[selected].steps.map(({ kind, ms }, j) => (
+                      <li key={j} className="pq-history-step">
+                        <span className="pq-index">{j + 1}</span>
+                        <span>{t(labels[kind])}</span>
+                        <span className="pq-history-step-ms">
+                          {data.items[selected].mode && !ms
+                            ? "—"
+                            : ms.toLocaleString(currentLanguage()) + "ms"}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              </div>
+            )}
             {data.items.length >= 2 && (
               <Comparison items={data.items} pair={pair} setPair={setPair} />
             )}
-            {!data.items.length && <p>{t("저장된 요약이 없습니다.")}</p>}
-            {data.items.map((item, i) => (
-              <details key={i}>
-                <summary>
-                  #{i + 1} · {outcome(item)} {t("· 완료")} {item.completed}/
-                  {item.total}
-                  {item.transferred > 0 && (
-                    <>
-                      {" "}
-                      · {t("전환")} {item.transferred}
-                    </>
-                  )}{" "}
-                  {t("· 사용자 생략")} {item.manual} {t("· 자동 생략")}{" "}
-                  {item.auto} {t("· 미완료")} {item.unfinished} ·{" "}
-                  {item.mode === "native"
-                    ? "—"
-                    : item.ms.toLocaleString(currentLanguage()) + "ms"}
-                </summary>
-                <ol>
-                  {item.steps.map(({ kind, ms }, j) => (
-                    <li key={j} className="pq-history-step">
-                      <span className="pq-index">{j + 1}</span>
-                      <span>{t(labels[kind])}</span>
-                      <span className="pq-history-step-ms">
-                        {item.mode && !ms
-                          ? "—"
-                          : ms.toLocaleString(currentLanguage()) + "ms"}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              </details>
-            ))}
           </>
         )}
       </dialog>

@@ -229,7 +229,12 @@ export async function measureEditing(context, url) {
               kind === "arrows" &&
               target.querySelector("span").textContent !== "작업 " + (i + 1)
             )
-              throw Error("wrong selected entry: " + target.textContent);
+              throw Error(
+                "wrong selected entry for " +
+                  (i + 1) +
+                  ": " +
+                  target.textContent,
+              );
             if (
               kind === "search" &&
               !target.textContent.includes(i % 2 ? "498" : "497")

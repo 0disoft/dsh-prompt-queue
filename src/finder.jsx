@@ -1,4 +1,3 @@
-import { Icon } from "./navigation.jsx";
 import { t } from "./i18n.js";
 import { useState, useRef, useEffect, useId } from "react";
 import { normalize, groupMatches } from "./catalog.js";
@@ -39,7 +38,6 @@ export function Finder({ entries, preset, select, prefs }) {
     const { preset: p, count } = entries.get(id);
     return (
       <button key={id} aria-pressed={p === preset} onClick={() => select(id)}>
-        <Icon name={p.parts ? "combo" : "list"} />
         <span>{p.name || t("이름 없음")}</span> <small>{count}</small>
       </button>
     );
