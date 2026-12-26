@@ -54,7 +54,7 @@ function fixture(t) {
     sql,
     post,
     read: () => store.handle({ session: "s", action: "read" }),
-    handle: (msg) => store.handle(msg),
+    handle: (msg) => store.handle(msg, scope),
     reopen() {
       store.close();
       store = open();
@@ -261,4 +261,148 @@ test("a failed reservation commit cannot reach the DSH adapter", (t) => {
   assert.throws(() => f.post(request), /no disk/);
   assert.equal(f.inserts, 0);
   assert.equal(f.starts, 0);
+});
+
+const historyOf = (f, action = "list") =>
+  f.handle({ operation: "history", action }).items;
+function finishNative(f, turn, kind = "completed") {
+  const message = f.queue.shift();
+  f.events.push(
+    { type: "turn/start", data: { turn } },
+    { type: "user/message", data: message },
+    { type: "turn/end", data: { turn, reason: { kind } } },
+  );
+}
+test("a transferred batch updates one summary in queue order and requires proof for every completion", (t) => {
+  const f = fixture(t);
+  historyOf(f, "enable");
+  const [first, b, c] = [1, 2, 3].map((key) => ({
+    key,
+    text: "private",
+    review: false,
+  }));
+  const state = {
+    version: 1,
+    name: "private",
+    runId: "private-id",
+    total: 3,
+    completed: 0,
+    skipped: 0,
+    reason: "",
+    pending: [first, b, c],
+  };
+  const save = (action, revision, state) =>
+    f.handle({
+      action,
+      session: "s",
+      owner: "test",
+      generation: revision ? 1 : 0,
+      revision,
+      state,
+    });
+  save("start", 0, state);
+  save("save", 1, {
+    ...state,
+    phase: "prepared",
+    current: first,
+    requestId: "abc",
+    after: 0,
+    pending: [b, c],
+  });
+  const version = save("save", 2, {
+    ...state,
+    completed: 1,
+    reason: "일시정지",
+    pending: [c, b],
+  });
+  const handoff = {
+    ...lookup,
+    ...version,
+    action: "transfer",
+    owner: "test",
+    count: 2,
+  };
+  assert.deepEqual(f.post(handoff), { added: 2 });
+  assert.deepEqual(f.post(handoff), { added: 2 });
+  const snapshot = () => {
+    const items = historyOf(f);
+    assert.equal(items.length, 1);
+    assert.doesNotMatch(JSON.stringify(items), /private|test-1|rpcId|session/);
+    return items[0];
+  };
+  assert.equal(snapshot().completed, 1);
+  assert.equal(snapshot().transferred, 2);
+  finishNative(f, 2);
+  f.reopen();
+  assert.deepEqual(
+    snapshot().steps.map((x) => x.kind),
+    ["done", "queued", "done"],
+  );
+  finishNative(f, 3);
+  assert.equal(snapshot().completed, 3);
+  assert.equal(snapshot().end, "finished");
+  f.events.length = 0;
+  assert.equal(snapshot().completed, 3);
+});
+test("native history is opt-in, bounded, and never treats a wake or cancellation as completion", (t) => {
+  const f = fixture(t);
+  f.post(request);
+  assert.deepEqual(historyOf(f, "enable"), []);
+  f.queue.length = 0;
+  for (let i = 0; i < 21; i++) f.post({ ...request, batchId: "batch-" + i });
+  assert.equal(historyOf(f).length, 20);
+  f.queue.splice(0, 60);
+  finishNative(f, 1, "cancelled");
+  f.events.push(
+    { type: "turn/start", data: { turn: 2 } },
+    { type: "user/message", data: f.queue.shift() },
+  );
+  f.queue.length = 0;
+  const [item] = historyOf(f);
+  assert.deepEqual(
+    item.steps.map((x) => x.kind),
+    ["interrupted", "taken", "unknown"],
+  );
+  assert.equal(item.completed, 0);
+  assert.deepEqual(historyOf(f, "disable"), []);
+  assert.equal(
+    f.sql.prepare("SELECT count(*) n FROM summary_links").get().n,
+    0,
+  );
+});
+
+test("expired receipts cannot attach a reused batch ID to an earlier summary", (t) => {
+  const f = fixture(t);
+  historyOf(f, "enable");
+  f.post(request);
+  f.queue.length = 0;
+  f.sql.exec("UPDATE native_batches SET created=0");
+  f.post(request);
+  for (let turn = 1; turn <= 3; turn++) finishNative(f, turn);
+  const [current, prior] = historyOf(f);
+  assert.equal(current.completed, 3);
+  assert.equal(prior.completed, 0);
+  assert.equal(prior.end, "unknown");
+  assert.equal(
+    f.sql.prepare("SELECT count(*) n FROM summary_links").get().n,
+    0,
+  );
+});
+test("unrelated, partial and ambiguous event histories cannot prove native completion", (t) => {
+  const f = fixture(t);
+  historyOf(f, "enable");
+  f.post(request);
+  const [a, b, c] = f.queue.splice(0);
+  const event = (seq, type, data) => f.events.push({ seq, type, data });
+  event(1, "turn/start", { turn: 1 });
+  event(2, "user/message", a);
+  event(4, "turn/end", { turn: 1, reason: { kind: "completed" } });
+  event(5, "turn/start", { turn: 2 });
+  event(6, "user/message", b);
+  event(7, "user/message", c);
+  event(8, "turn/end", { turn: 2, reason: { kind: "completed" } });
+  event(9, "turn/start", { turn: 3 });
+  event(10, "user/message", { source: { rpcId: "foreign" } });
+  event(11, "turn/end", { turn: 3, reason: { kind: "completed" } });
+  assert.equal(historyOf(f)[0].completed, 0);
 });

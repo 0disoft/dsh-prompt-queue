@@ -1,3 +1,4 @@
+import { Changes } from "./changes.jsx";
 import { SourceButton } from "./finder.jsx";
 import { Notes } from "./notes.jsx";
 import { t } from "./i18n.js";
@@ -257,6 +258,7 @@ export function ImportReview({ sessionId, incoming, accept, cancel, back }) {
   const sources = new Map(library.map((x) => [x.id, x]));
   const presets = new Map(list.map((p) => [p.id, p]));
   const entries = [...combos, ...list];
+  const anchors = useRef(new Map());
   return (
     <>
       <main className="pq-import-review">
@@ -285,6 +287,11 @@ export function ImportReview({ sessionId, incoming, accept, cancel, back }) {
         {list.some((p) => p.rows.some((r) => r.inputs)) && (
           <small>{t("실행 입력은 치환 전 문구로 표시됩니다.")}</small>
         )}
+        <Changes
+          doc={incoming}
+          session={sessionId}
+          openSource={(id) => anchors.current.get(id)?.focus()}
+        />
         <nav className="pq-import-tabs">
           {entries.map((p) => (
             <button
@@ -309,7 +316,14 @@ export function ImportReview({ sessionId, incoming, accept, cancel, back }) {
           <section className="pq-import-sources">
             <strong>{t("원문 전체 확인")}</strong>
             {library.map((x) => (
-              <article key={x.id}>
+              <article
+                key={x.id}
+                tabIndex={-1}
+                ref={(node) => {
+                  if (node) anchors.current.set(x.id, node);
+                  else anchors.current.delete(x.id);
+                }}
+              >
                 <strong>{x.title}</strong>
                 <p style={{ whiteSpace: "pre-wrap" }}>{x.text}</p>
               </article>

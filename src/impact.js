@@ -98,3 +98,76 @@ export function detachDraft(doc, preset, index, source, saved) {
         : doc.library,
   };
 }
+
+function outline(preset, catalog, session) {
+  if (!preset) return [];
+  const { library, list } = catalog;
+  try {
+    return describePlan(resolvePreset(preset, library, list), {
+      session,
+    }).items.map((item) => {
+      const { part, row } = item.origin;
+      const parent = preset.parts
+        ? partPreset(preset.parts[part - 1], library, list)
+        : preset;
+      const source = parent.rows[row - 1];
+      return {
+        text: item.text,
+        ref: source.ref,
+        inputs: !!source.inputs,
+        group: item.group,
+        review: item.reviewName,
+      };
+    });
+  } catch {
+    return null;
+  }
+}
+
+// Compare rendered positions, not the number of references: a repeated part
+// contributes every turn but the combination appears only once.
+export function changeImpact(before, after, session) {
+  const changes = [];
+  for (const id of new Set([
+    ...after.entries.keys(),
+    ...before.entries.keys(),
+  ])) {
+    const old = before.entries.get(id),
+      next = after.entries.get(id);
+    if (old === next) continue;
+    const a = outline(old?.preset, before, session),
+      b = outline(next?.preset, after, session);
+    const refs = new Set();
+    let changed = 0;
+    const reviews = (items) =>
+      items?.flatMap((x, i) => (x.review ? [i + 1] : [])) ?? [];
+    for (let i = 0; i < Math.max(a?.length ?? 0, b?.length ?? 0); i++) {
+      const x = a?.[i],
+        y = b?.[i];
+      if (
+        x?.text !== y?.text ||
+        x?.inputs !== y?.inputs ||
+        x?.group !== y?.group ||
+        x?.ref !== y?.ref ||
+        x?.review !== y?.review
+      ) {
+        if (x?.ref && after.library.has(x.ref)) refs.add(x.ref);
+        if (y?.ref) refs.add(y.ref);
+        changed++;
+      }
+    }
+    if (!changed && a && b && old?.preset.name === next?.preset.name) continue;
+    const preset = next?.preset ?? old.preset;
+    changes.push({
+      id,
+      name: preset.name,
+      combo: !!preset.parts,
+      before: a?.length,
+      after: b?.length,
+      changed: a && b ? changed : null,
+      refs: [...refs],
+      reviews: [reviews(a), reviews(b)],
+    });
+  }
+  return changes;
+}

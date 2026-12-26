@@ -710,6 +710,13 @@ try {
     .locator(".pq-window textarea")
     .first()
     .fill("Reply OK {{step}}.{{repeat_index}}");
+  await click("변경 비교");
+  const changes = page.getByRole("dialog", { name: "변경 비교" });
+  await changes
+    .locator(".pq-changes")
+    .getByText(/변경 3턴/)
+    .waitFor();
+  await changes.getByText("닫기", { exact: true }).click();
   await click("저장");
   await page.getByText("DSH 프로필에 저장했습니다.").waitFor({ timeout: 5000 });
   await click("미리보기");
@@ -1011,7 +1018,10 @@ try {
     .waitFor();
   assert.ok(await undoEdit.isDisabled());
   assert.ok(await redoEdit.isDisabled());
-  await manager.locator(".pq-side .pq-link").first().click();
+  const backToList = manager
+    .locator(".pq-side")
+    .getByText("목록으로", { exact: true });
+  if (await backToList.isVisible()) await backToList.click();
   await manager.getByText("＋ 새 목록", { exact: true }).click();
   await manager.getByLabel("목록 이름").fill("Walk inputs");
   await body.fill("Walk {{input.place}} / {{input.place}}");
@@ -1145,6 +1155,12 @@ try {
   assert.equal(await settings.locator(".pq-pending article").count(), 86);
   await settings.getByText("남은 전송 중단", { exact: true }).click();
   await settings.locator(".pq-run[data-live=false]").waitFor();
+  await settings
+    .getByRole("button", { name: "실행 요약", exact: true })
+    .click();
+  await settings.getByLabel("실행 요약 보관").click();
+  await settings.locator(".pq-history input:checked:enabled").waitFor();
+  await settings.getByText("요약 닫기", { exact: true }).click();
   const seeded = await page.evaluate(async (session) => {
     const read = await fetch("./prompt-queue/presets", {
       method: "POST",
@@ -1168,6 +1184,35 @@ try {
           runId: "handoff",
           name: "Handoff",
           total: 3,
+          completed: 0,
+          current: { key: 1, text: "First", review: false },
+          requestId: "fixture-rpc",
+          after: 0,
+          skipped: 0,
+          reason: "",
+          pending: [
+            { key: 2, text: "Native remaining A", review: false },
+            { key: 3, text: "Native remaining B", review: false },
+          ],
+        },
+      }),
+    });
+    if (!r.ok) return r.status;
+    const claim = await r.json();
+    const saved = await fetch("./prompt-queue/presets", {
+      method: "POST",
+      headers: { "X-Prompt-Queue": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...claim,
+        operation: "run",
+        action: "save",
+        session,
+        owner: "fixture",
+        state: {
+          version: 1,
+          runId: "handoff",
+          name: "Handoff",
+          total: 3,
           completed: 1,
           skipped: 0,
           reason: "",
@@ -1178,7 +1223,7 @@ try {
         },
       }),
     });
-    return r.status;
+    return saved.status;
   }, batch.session);
   assert.equal(seeded, 200);
   await page.reload();
@@ -1213,8 +1258,24 @@ try {
     .locator('.pq-mode button[aria-pressed="true"]')
     .filter({ hasText: /기본 큐|Native queue/ })
     .waitFor();
+  assert.match(
+    await page.locator(".pq-run").innerText(),
+    /(완료|Completed) 1 · (전환|Transferred) 2/,
+  );
   assert.equal(handoffs, 1);
   assert.equal(receiptChecks, 1);
+  await page
+    .getByRole("button", { name: /^(실행 요약|Run summaries)$/ })
+    .first()
+    .click();
+  const summary = page.locator(".pq-history summary").first();
+  await summary.waitFor();
+  for (let i = 0; i < 30 && !(await summary.innerText()).includes("3/3"); i++) {
+    await page.waitForTimeout(500);
+    await page.locator(".pq-history-actions button").click();
+  }
+  assert.match(await summary.innerText(), /3\/3.*(전환|Transferred) 2/);
+  console.log("Verified linked native completion after handoff");
   console.log(
     "Transferred remaining turns to native queue and recovered lost receipt",
   );

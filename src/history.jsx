@@ -3,6 +3,10 @@ import { currentLanguage, t } from "./i18n.js";
 import { useState, useRef } from "react";
 import { compareRuns } from "./comparison.js";
 const labels = {
+  queued: "등록",
+  taken: "인수",
+  interrupted: "중단",
+  unknown: "확인 불가",
   finished: "정상 종료",
   stopped: "수동 중단",
   cancelled: "취소",
@@ -18,7 +22,20 @@ const labels = {
   pending: "미완료",
 };
 function outcome(item) {
-  return (item.recovered ? t("복구 · ") : "") + t(labels[item.end]);
+  const mode =
+    item.mode === "transfer"
+      ? t("전환")
+      : item.mode === "native"
+        ? t("기본 큐")
+        : t("고급 실행");
+  return (
+    mode +
+    " · " +
+    (item.recovered ? t("복구 · ") : "") +
+    (item.mode && item.end === "finished"
+      ? t("완료 확인")
+      : t(labels[item.end]))
+  );
 }
 function Comparison({ items, pair, setPair }) {
   const result = compareRuns(items, ...pair);
@@ -27,10 +44,11 @@ function Comparison({ items, pair, setPair }) {
   const metrics = [
     ["total", t("전체 단계")],
     ["completed", t("완료")],
+    ...(result?.diff.transferred != null ? [["transferred", t("전환")]] : []),
     ["manual", t("사용자 생략")],
     ["auto", t("자동 생략")],
     ["unfinished", t("미완료")],
-    ["ms", t("경과 시간 (ms)")],
+    ...(result?.a.mode || result?.b.mode ? [] : [["ms", t("경과 시간 (ms)")]]),
   ];
   return (
     <section className="pq-run-compare">
@@ -61,7 +79,7 @@ function Comparison({ items, pair, setPair }) {
             {items.map((item, i) => (
               <option key={i} disabled={String(i) === pair[1 - k]} value={i}>
                 #{i + 1} · {outcome(item)} · {item.completed}/{item.total} ·{" "}
-                {fmt(item.ms)}ms
+                {item.mode === "native" ? "—" : fmt(item.ms) + "ms"}
               </option>
             ))}
           </select>
@@ -82,8 +100,8 @@ function Comparison({ items, pair, setPair }) {
               {metrics.map(([field, label]) => (
                 <tr key={field}>
                   <th scope="row">{label}</th>
-                  <td>{fmt(result.a[field])}</td>
-                  <td>{fmt(result.b[field])}</td>
+                  <td>{fmt(result.a[field] ?? 0)}</td>
+                  <td>{fmt(result.b[field] ?? 0)}</td>
                   <td>{delta(result.diff[field])}</td>
                 </tr>
               ))}
@@ -107,16 +125,20 @@ function Comparison({ items, pair, setPair }) {
                     <td>
                       <span className="pq-step-cell">
                         <span>{t(labels[a.kind])}</span>
-                        <small>{fmt(a.ms)}ms</small>
+                        <small>{result.a.mode ? "—" : fmt(a.ms) + "ms"}</small>
                       </span>
                     </td>
                     <td>
                       <span className="pq-step-cell">
                         <span>{t(labels[b.kind])}</span>
-                        <small>{fmt(b.ms)}ms</small>
+                        <small>{result.b.mode ? "—" : fmt(b.ms) + "ms"}</small>
                       </span>
                     </td>
-                    <td>{delta(b.ms - a.ms)}ms</td>
+                    <td>
+                      {result.a.mode || result.b.mode
+                        ? "—"
+                        : delta(b.ms - a.ms) + "ms"}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -178,6 +200,13 @@ export function History({ storage }) {
           )}
         </Notes>
         <small>{t("최신순 · 단계 번호는 처음 등록된 순서입니다.")}</small>
+        {data?.items.some((item) => item.mode) && (
+          <small>
+            {t(
+              "기본 큐는 새로고침 시 종료 기록을 확인합니다. 시간은 고급 실행 구간만 측정합니다.",
+            )}
+          </small>
+        )}
         {error && <p role="alert">{error}</p>}
         {data && (
           <>
@@ -214,10 +243,18 @@ export function History({ storage }) {
               <details key={i}>
                 <summary>
                   #{i + 1} · {outcome(item)} {t("· 완료")} {item.completed}/
-                  {item.total} {t("· 사용자 생략")} {item.manual}{" "}
-                  {t("· 자동 생략")} {item.auto} {t("· 미완료")}{" "}
-                  {item.unfinished} ·{" "}
-                  {item.ms.toLocaleString(currentLanguage())}ms
+                  {item.total}
+                  {item.transferred > 0 && (
+                    <>
+                      {" "}
+                      · {t("전환")} {item.transferred}
+                    </>
+                  )}{" "}
+                  {t("· 사용자 생략")} {item.manual} {t("· 자동 생략")}{" "}
+                  {item.auto} {t("· 미완료")} {item.unfinished} ·{" "}
+                  {item.mode === "native"
+                    ? "—"
+                    : item.ms.toLocaleString(currentLanguage()) + "ms"}
                 </summary>
                 <ol>
                   {item.steps.map(({ kind, ms }, j) => (
@@ -225,7 +262,9 @@ export function History({ storage }) {
                       <span className="pq-index">{j + 1}</span>
                       <span>{t(labels[kind])}</span>
                       <span className="pq-history-step-ms">
-                        {ms.toLocaleString(currentLanguage())}ms
+                        {item.mode && !ms
+                          ? "—"
+                          : ms.toLocaleString(currentLanguage()) + "ms"}
                       </span>
                     </li>
                   ))}

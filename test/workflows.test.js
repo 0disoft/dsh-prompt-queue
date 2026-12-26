@@ -347,3 +347,35 @@ test("all translated starter packs yield identical structure without localized s
     assert.equal(preview(ready.merged, ready.combos[0]).length, 21);
   }
 });
+
+import { createCatalog } from "../src/catalog.js";
+import { changeImpact } from "../src/impact.js";
+test("full and structure-only imports compare only new copies and link to their own sources", () => {
+  const doc = initial();
+  const structure = prepareImport(
+    doc,
+    encodeStructure(doc, "minor-full"),
+  ).structure;
+  const full = prepareImport(doc, encode(doc, "minor-full"));
+  const filled = completeStructure(
+    doc,
+    structure,
+    structure.labels.map((_, i) => "Example " + i),
+  );
+  for (const imported of [full, filled]) {
+    const catalog = createCatalog();
+    const changes = changeImpact(
+      catalog(doc),
+      catalog(imported.merged),
+      "session",
+    );
+    assert.equal(changes.length, imported.list.length + imported.combos.length);
+    const combo = changes.find((r) => r.combo);
+    assert.equal(combo.changed, 21);
+    assert.ok(combo.refs.length > 0);
+    assert.ok(
+      combo.refs.every((ref) => imported.library.some((s) => s.id === ref)),
+    );
+    assert.equal(JSON.stringify(changes).includes("Example "), false);
+  }
+});

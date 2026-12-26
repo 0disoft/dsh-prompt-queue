@@ -13,6 +13,8 @@ export function compareRuns(items, first, second) {
     "ms",
   ])
     diff[key] = b[key] - a[key];
+  if (a.mode || b.mode)
+    diff.transferred = (b.transferred ?? 0) - (a.transferred ?? 0);
   const steps =
     a.total === b.total
       ? a.steps.map((step, i) => ({ a: step, b: b.steps[i] }))

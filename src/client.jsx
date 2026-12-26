@@ -583,6 +583,10 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
   );
 }
 const styles = `
+.pq-changes{display:grid;gap:8px;overflow-wrap:anywhere;text-align:start;padding:10px 0;line-height:1.55}
+.pq-changes>div{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;padding:6px 0}
+.pq-changes>div strong{flex-basis:100%}
+.pq-changes small{color:var(--pq-muted)}
 .pq-window .pq-auto{display:flex;align-items:center;gap:8px;margin:6px 8px 0;font-size:var(--pq-fs-sm);line-height:1.5;overflow-wrap:anywhere}
 .pq-window .pq-mode{padding:8px 16px;line-height:1.5}
 .pq-mode>div{display:flex;align-items:center;gap:4px;flex-wrap:wrap}

@@ -86,17 +86,20 @@ function initialize(db) {
     "UPDATE runs SET revision=revision+1,body=?,owner=? WHERE session=? AND generation=? AND revision=? AND owner=?",
   );
   const summaries = history(db);
-  function mutate({
-    session,
-    action,
-    generation,
-    revision,
-    owner,
-    state,
-    expectedRun,
-    encoding,
-    result: verdict = "",
-  }) {
+  function mutate(
+    {
+      session,
+      action,
+      generation,
+      revision,
+      owner,
+      state,
+      expectedRun,
+      encoding,
+      result: verdict = "",
+    },
+    batch,
+  ) {
     if (!string(session) || session.length > 512) return { error: 400 };
     if (action === "read") {
       const row = read.get(session);
@@ -210,18 +213,18 @@ function initialize(db) {
           : action === "recover" || action === "failed"
             ? before
             : null;
-      summaries.record(slot, action, before, after, verdict);
+      summaries.record(slot, action, before, after, verdict, batch);
     }
     return {
       generation,
       revision: action === "failed" ? revision : revision + 1,
     };
   }
-  const batches = batchStore(db, mutate);
+  const batches = batchStore(db, mutate, summaries);
   return {
     native: batches.submit,
     close: () => db.close(),
-    handle(message) {
+    handle(message, scope) {
       const { action, operation } = message;
       if (action === "read" && operation !== "history") {
         const record = mutate(message);
@@ -231,7 +234,7 @@ function initialize(db) {
       try {
         const response =
           operation === "history"
-            ? summaries.settings(action)
+            ? summaries.settings(action, scope)
             : batches.blocked(message.session)
               ? { error: 409 }
               : mutate(message);

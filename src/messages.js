@@ -1,4 +1,68 @@
 export const messages = {
+  "조건부 반복은 최대 턴 수로 비교합니다.": {
+    en: "Conditional repeats use the maximum turn count.",
+    "zh-Hans": "按最大轮数比较条件重复。",
+    es: "Las repeticiones condicionales usan el máximo de turnos.",
+    fr: "Les répétitions conditionnelles utilisent le nombre maximal de tours.",
+    hi: "सशर्त दोहराव के लिए अधिकतम चरण गिने जाते हैं।",
+  },
+  "기본 큐는 새로고침 시 종료 기록을 확인합니다. 시간은 고급 실행 구간만 측정합니다.":
+    {
+      en: "Refresh to check native turn results. Timing covers advanced execution only.",
+      "zh-Hans": "刷新以检查原生队列的完成记录。仅统计高级运行的耗时。",
+      es: "Actualiza para comprobar los resultados de la cola nativa. Solo se mide el tiempo de ejecución avanzada.",
+      fr: "Actualisez pour vérifier les résultats de la file native. Seule l’exécution avancée est chronométrée.",
+      hi: "मूल कतार के नतीजे जाँचने के लिए रीफ़्रेश करें। समय केवल उन्नत मोड का है।",
+    },
+  "변경 비교": {
+    en: "Compare changes",
+    "zh-Hans": "比较更改",
+    es: "Comparar cambios",
+    fr: "Comparer les modifications",
+    hi: "बदलाव की तुलना",
+  },
+  "완료 확인": {
+    en: "Completion verified",
+    "zh-Hans": "已确认完成",
+    es: "Finalización verificada",
+    fr: "Fin confirmée",
+    hi: "पूर्ण होने की पुष्टि",
+  },
+  전환: {
+    en: "Transferred",
+    "zh-Hans": "已转交",
+    es: "Transferido",
+    fr: "Transféré",
+    hi: "स्थानांतरित",
+  },
+  "확인 불가": {
+    en: "Unverified",
+    "zh-Hans": "无法确认",
+    es: "Sin verificar",
+    fr: "Non vérifié",
+    hi: "अपुष्ट",
+  },
+  중단: {
+    en: "Interrupted",
+    "zh-Hans": "已中断",
+    es: "Interrumpido",
+    fr: "Interrompu",
+    hi: "बाधित",
+  },
+  인수: {
+    en: "Picked up",
+    "zh-Hans": "已接手",
+    es: "Recibido",
+    fr: "Pris en charge",
+    hi: "स्वीकार किया गया",
+  },
+  등록: {
+    en: "Queued",
+    "zh-Hans": "已入队",
+    es: "En cola",
+    fr: "En attente",
+    hi: "कतार में",
+  },
   "이번 실행만 · 세션을 다시 열면 정상 완료가 확인된 턴 다음부터 자동으로 이어가기":
     {
       en: "This run only · Resume after a verified completed turn when this session reopens",

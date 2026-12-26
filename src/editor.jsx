@@ -9,6 +9,7 @@ import { Gates } from "./gates.jsx";
 import { summary } from "./progress.js";
 import { Conflicts } from "./conflicts.jsx";
 import { compare } from "./merge.js";
+import { ReviewChanges } from "./changes.jsx";
 import { Parts, Transfer, ImportReview, StructureForm } from "./workflows.jsx";
 import { useState, useRef, useMemo, useEffect, useCallback } from "react";
 import { RunInputs } from "./run-inputs.jsx";
@@ -1027,6 +1028,14 @@ export function Editor({
             <small className="pq-target" title={sessionId}>
               {t("현재 세션")} · {sessionId.slice(-8)}
             </small>
+          )}
+          {!preview && dirty.current && (
+            <ReviewChanges
+              base={base}
+              doc={doc}
+              session={sessionId}
+              openSource={editSource}
+            />
           )}
           {!preview && (
             <span className="pq-undo">

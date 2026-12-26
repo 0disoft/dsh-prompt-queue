@@ -50,7 +50,11 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
     <section className="pq-run" data-live={active}>
       <div role="status">
         <b>{current?.batchName ?? pending[0]?.batchName ?? run.name}</b>{" "}
-        {!run.transferred && (
+        {run.transferred ? (
+          <>
+            {t("완료")} {completed} · {t("전환")} {run.transferred} ·{" "}
+          </>
+        ) : (
           <>
             {completed}/{total} ·{" "}
           </>

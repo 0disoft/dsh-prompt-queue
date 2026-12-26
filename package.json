@@ -1,6 +1,6 @@
 {
   "name": "@0disoft/dsh-prompt-queue",
-  "version": "0.32.0",
+  "version": "0.33.0",
   "description": "Reusable prompt workflows for DeepSeek Harness",
   "type": "module",
   "author": "0disoft",
@@ -36,6 +36,7 @@
     "src/native-host.js",
     "src/batches.js",
     "src/history.js",
+    "src/native-history.js",
     "src/checkpoint.js",
     "dist/client.js",
     "cordis.patch.yml"

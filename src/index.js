@@ -155,7 +155,7 @@ export function apply(ctx) {
             if (["history", "run"].includes(data.operation)) {
               const { journal } = await import("./journal.js");
               records ??= journal(dir);
-              const result = records.handle(data);
+              const result = records.handle(data,scope);
               if (result.error) return fail(result.error);
               return res.end(JSON.stringify(result));
             }

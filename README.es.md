@@ -8,6 +8,8 @@ Plugin de cliente web para DeepSeek Harness `>=0.3.0-rc.4`.
 
 La ejecución avanzada continúa cuando la solicitud termina correctamente y la sesión queda libre. Para reanudar al volver a abrir la misma sesión, activa la opción antes de cada ejecución (desactivada por defecto). PQ no envía turnos mientras está cerrado. Las revisiones, pausas manuales, otras entradas y resultados inciertos requieren tu intervención.
 
+Antes de guardar o importar, **Comparar cambios** muestra los turnos modificados y las revisiones por lista y combinación. Selecciona un texto vinculado para verlo. Actualiza los resúmenes para verificar los turnos transferidos en el mismo registro. Solo se cuentan los finales confirmados por DSH. Sin historial o enlace de lote, el resultado puede quedar sin verificar. Solo se mide el tiempo de ejecución avanzada.
+
 **Consultar envío** · Si se pierde la respuesta, se consulta el lote sin reenviarlo. Reintentar el inicio solo activa DSH. Revisa el chat y la cola antes de cerrar un lote dudoso. También se cierra la ejecución avanzada en transferencia. Cada ejecución nueva crea otro lote. Los recibos guardan identificadores, una huella y el estado sin texto. Se purgan en la siguiente solicitud tras siete días, salvo los pendientes de verificación.
 
 > TUI y subagentes no están soportados.
@@ -30,7 +32,7 @@ Requisitos: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.32.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.33.0.tgz
 ```
 
 Reinicia el perfil web después de instalar. Para desinstalar (las listas guardadas se conservan):

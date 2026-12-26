@@ -125,3 +125,49 @@ test("detach keeps draft text in the row, restores only shared text, leaves a ru
   assert.equal(running.items[1].text, "Library");
   assert.equal(detachDraft(doc, p, 2, source).library, doc.library);
 });
+
+import { createCatalog } from "../src/catalog.js";
+import { changeImpact } from "../src/impact.js";
+test("draft comparison counts repeat positions once per combination and shows moved reviews", () => {
+  const { doc, saved, p } = fixture();
+  const catalog = createCatalog();
+  const before = catalog({ ...doc, library: [saved] });
+  const after = catalog(doc);
+  const rows = changeImpact(before, after, "s");
+  assert.deepEqual(
+    rows.map((r) => [r.id, r.changed, r.refs]),
+    [
+      ["p", 3, ["s"]],
+      ["c", 6, ["s"]],
+    ],
+  );
+  const edited = catalog({
+    ...doc,
+    list: [{ ...p, gates: [{ ...p.gates[0], iteration: 1 }] }, doc.list[1]],
+  });
+  const moved = changeImpact(after, edited, "s");
+  assert.deepEqual(
+    moved.map((r) => r.reviews),
+    [
+      [[3], [2]],
+      [
+        [3, 7, 8],
+        [2, 6, 8],
+      ],
+    ],
+  );
+  assert.deepEqual(changeImpact(after, after, "s"), []);
+  const added = changeImpact(
+    catalog({ library: [], list: [], combos: [] }),
+    after,
+    "s",
+  );
+  assert.equal(added.find((r) => r.combo).changed, 8);
+  assert.deepEqual(
+    changeImpact(after, catalog({ ...doc, combos: [] }), "s").map((r) => [
+      r.before,
+      r.after,
+    ]),
+    [[8, 0]],
+  );
+});

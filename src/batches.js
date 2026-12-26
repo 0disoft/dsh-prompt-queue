@@ -15,14 +15,18 @@ const validTexts = (texts) =>
 
 // Reservations survive a rollback of the later transaction that touches DSH.
 // Never persist a second copy of the prompts. Array order maps each RPC to a turn.
-export function batchStore(db, mutate) {
+export function batchStore(db, mutate, summaries) {
   db.exec(`CREATE TABLE IF NOT EXISTS native_batches(
     id TEXT PRIMARY KEY, session TEXT NOT NULL, fingerprint TEXT NOT NULL,
     ids TEXT NOT NULL, phase TEXT NOT NULL, created INTEGER NOT NULL,
     generation INTEGER, revision INTEGER, owner TEXT);
     CREATE UNIQUE INDEX IF NOT EXISTS native_open ON native_batches(session)
       WHERE phase IN ('reserved','waking');
-    CREATE INDEX IF NOT EXISTS native_expiry ON native_batches(created)`);
+    CREATE INDEX IF NOT EXISTS native_expiry ON native_batches(created);
+    CREATE TRIGGER IF NOT EXISTS expire_summary_link AFTER DELETE ON native_batches BEGIN
+      DELETE FROM summary_links WHERE batch=OLD.id AND slot IS NULL;
+      UPDATE summary_links SET batch=NULL WHERE batch=OLD.id;
+    END`);
   const get = db.prepare("SELECT * FROM native_batches WHERE id=?");
   const pending = db.prepare(
     "SELECT * FROM native_batches WHERE session=? AND phase IN ('reserved','waking')",
@@ -48,16 +52,18 @@ export function batchStore(db, mutate) {
   }
   function complete(row) {
     if (row.owner !== null) {
-      const result = mutate({
-        session: row.session,
-        action: "clear",
-        owner: row.owner,
-        generation: row.generation,
-        revision: row.revision,
-        result: "stop",
-      });
+      const result = mutate(
+        {
+          session: row.session,
+          action: "clear",
+          owner: row.owner,
+          generation: row.generation,
+          revision: row.revision,
+        },
+        row.id,
+      );
       if (result.error) throw Error("Stale handoff");
-    }
+    } else summaries.native(row.id, JSON.parse(row.ids).length);
     change.run("waking", row.id);
   }
   function resolve(host, row, action) {
@@ -165,6 +171,7 @@ export function batchStore(db, mutate) {
       }
       const rejection = host.capacity(payload.length);
       if (rejection) return rejection;
+      if (!transfer) summaries.reserve(id);
       const ids = payload.map(() => randomUUID());
       insert.run(
         id,

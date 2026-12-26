@@ -78,3 +78,9 @@ test("different lengths only compare totals even with equal elapsed times", () =
   assert.equal(result.diff.total, 1);
   assert.equal(result.diff.ms, 0);
 });
+
+test("legacy and linked summaries compare handoff volume independently of completion", () => {
+  const linked = { ...failed, mode: "transfer", transferred: 2 };
+  assert.equal(compareRuns([failed, linked], "0", "1").diff.transferred, 2);
+  assert.equal(compareRuns([failed, linked], "1", "0").diff.completed, 0);
+});
