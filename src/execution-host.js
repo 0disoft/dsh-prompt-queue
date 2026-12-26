@@ -349,12 +349,14 @@ export function executionHost(dir, scope) {
       return {};
     }
     if (action === "status") {
+      if (data.auto !== undefined && typeof data.auto !== "boolean")
+        throw conflict(400);
       const state = view(id);
       if (other && state.run?.active)
         return { ...state, run: null, gate: null, snapshot: null };
       if (data.connected === true && (state.run?.active || state.runId)) {
         if (other && !state.run?.active && data.auto) disconnect(id);
-        heartbeat(id, data.clientId, !!data.auto && !!state.runId);
+        heartbeat(id, data.clientId, data.auto === true && !!state.runId);
         if (
           data.expectedRevision === state.revision &&
           data.runId === state.runId

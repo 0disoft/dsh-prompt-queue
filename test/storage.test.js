@@ -562,3 +562,20 @@ test("review sync and approval require same-origin owner access to this profile"
     assert.equal((await call(msg, "owner", { marker: "1" })).status, 403);
   }
 });
+
+test("the command route rejects malformed auto flags before a status handoff", async (t) => {
+  const { call } = await profileServer(t);
+  const status = {
+    operation: "command",
+    session: "chat",
+    clientId: "screen",
+    action: "status",
+    connected: true,
+  };
+  for (const auto of ["false", "true", 0, 1, null, [], {}]) {
+    assert.equal((await call({ ...status, auto })).status, 400);
+  }
+  for (const auto of [undefined, false, true]) {
+    assert.equal((await call({ ...status, auto })).status, 200);
+  }
+});

@@ -837,3 +837,28 @@ test("expired commands and cached receipts cannot be acknowledged as fresh", asy
   );
   assert.equal(f.sent.length, 1);
 });
+
+test("a non-boolean auto flag cannot initiate recovery of an opted-in run", async (t) => {
+  const f = fixture(t);
+  const host = f.open();
+  const req = start();
+  req.payload.autoResume = true;
+  await host.execute(req);
+  await host.execute({ ...base, action: "detach" });
+  await tick();
+  f.finish();
+  const saved = host.read("s");
+  assert.equal(saved.state.autoResume, true);
+  for (const auto of ["false", 1, {}, [], null]) {
+    await assert.rejects(host.execute({ ...status, auto }), { status: 400 });
+    await tick();
+    assert.deepEqual(host.read("s"), saved);
+  }
+  await host.execute({ ...status, auto: false });
+  await tick();
+  assert.deepEqual(host.read("s"), saved);
+  assert.equal(f.sent.length, 1);
+  await host.execute({ ...status, auto: true });
+  await tick();
+  assert.equal(host.read("s").state.completed, 1);
+});
