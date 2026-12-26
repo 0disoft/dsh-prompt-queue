@@ -73,3 +73,34 @@ test("reconnecting to an unchanged run restores the host notice after a poll err
   await tick();
   assert.equal(queue.get("s").notice, "Review required");
 });
+
+test("disposing with overlapping session watchers stops every status poll", async (t) => {
+  const calls = [];
+  const queue = watch(t, (doc) => {
+    calls.push(doc.action);
+    return { runId: "r", revision: 1, run: { active: true } };
+  });
+  const release = queue.watchResume("s");
+  await tick();
+  queue.dispose();
+  release();
+  t.mock.timers.tick(5000);
+  await tick();
+  assert.deepEqual(calls, ["status"]);
+});
+
+test("releasing the second watcher leaves one polling loop until the last release", async (t) => {
+  let calls = 0;
+  const queue = watch(t, () => {
+    calls++;
+    return { runId: "r", revision: 1, run: { active: true } };
+  });
+  await tick();
+  const release = queue.watchResume("s");
+  release();
+  release();
+  await tick();
+  t.mock.timers.tick(400);
+  await tick();
+  assert.equal(calls, 2);
+});

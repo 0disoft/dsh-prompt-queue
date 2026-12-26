@@ -213,7 +213,13 @@ export function remoteQueue(request, submissions) {
     },
     watchResume(id) {
       const local = state(id);
-      local.watchers++;
+      let released = false;
+      function release() {
+        if (released) return;
+        released = true;
+        if (local.watchers && --local.watchers === 0) local.stop();
+      }
+      if (local.watchers++ > 0) return release;
       let stopped = false,
         timer;
       // A skipped or failed poll has not completed the reopen handshake.
@@ -241,16 +247,17 @@ export function remoteQueue(request, submissions) {
         if (!stopped) timer = setTimeout(poll, delay);
       }
       local.schedule = schedule;
-      poll();
-      const stop = () => {
+      local.stop = () => {
         if (!stopped) {
           stopped = true;
           clearTimeout(timer);
-          if (--local.watchers === 0) disconnect(id);
+          local.watchers = 0;
+          local.schedule = undefined;
+          disconnect(id);
         }
       };
-      local.stop = stop;
-      return stop;
+      poll();
+      return release;
     },
     async inspect(id) {
       const record = await refresh(id, "inspect");
