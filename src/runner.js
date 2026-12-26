@@ -1,7 +1,7 @@
 import { t } from "./i18n.js";
 import { asError, cleanupReport, waitForCancellation } from "./failures.js";
 import { initialState, transition, checkpoint, freeTurns } from "./state.js";
-import { HOLD, measureRun } from "./wire.js";
+import { canTransfer, HOLD, measureRun } from "./wire.js";
 import { compilePlan } from "./presets.js";
 
 import {
@@ -320,7 +320,8 @@ export function createQueue(sessions, store) {
       failure,
       notice = "",
       discard = false,
-      detached = false;
+      detached = false,
+      transferred = 0;
     /** @type {(() => void) | undefined} */
     let wake;
     function dispatch(type, data) {
@@ -554,6 +555,23 @@ export function createQueue(sessions, store) {
     }
     Object.assign(run, {
       controller,
+      transfer() {
+        if (!wake || signal.aborted || !handle?.transfer || !canTransfer(state))
+          throw Error(t("세션 또는 실행 상태를 다시 확인하세요."));
+        check(binding.session, requireHost(binding));
+        const count = state.pending.length;
+        // Stop all local mutations before awaiting the last checkpoint. Keep
+        // the session lock until DSH has answered, even when the UI closes.
+        detached = true;
+        tail = tail.then(async () => {
+          const result = await handle.transfer(count);
+          if (result.added !== count) throw Error(t("저장 응답 불일치"));
+          transferred = count;
+        });
+        controller.abort();
+        tail.catch(() => {});
+        return tail;
+      },
       append,
       hold,
       resume,
@@ -721,7 +739,9 @@ export function createQueue(sessions, store) {
       }
       const { completed, total, skipped, autoSkipped } = state;
       let { status } = state;
-      if (failure) status = t("저장 실패 · ") + failure.message;
+      if (transferred)
+        status = t("기본 큐에 {}턴을 등록했습니다.", transferred);
+      else if (failure) status = t("저장 실패 · ") + failure.message;
       else if (handle && !discard)
         status += summaryWarning + t(" · PQ를 다시 열어 기록을 확인하세요.");
 
@@ -735,7 +755,8 @@ export function createQueue(sessions, store) {
         pending: [],
         status,
         active: false,
-        cancelled: total - completed - skipped,
+        ...(transferred ? { transferred } : {}),
+        cancelled: total - completed - skipped - transferred,
         notice: [cancelNotice, cleanup.notice].filter(Boolean).join(" · "),
       };
       runs.set(id, { snapshot: run.snapshot });
@@ -752,6 +773,12 @@ export function createQueue(sessions, store) {
     resume,
     change,
     cancel,
+    transfer(id) {
+      const run = runs.get(id);
+      if (!run?.transfer)
+        throw Error(t("세션 또는 실행 상태를 다시 확인하세요."));
+      return run.transfer();
+    },
     inspect: (id) => inspect(sessions, store, id),
     admitRecovery,
     recover: (id, record, decision) =>

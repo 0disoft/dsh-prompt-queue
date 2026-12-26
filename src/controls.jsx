@@ -1,7 +1,7 @@
 import { AppendDialog } from "./append.jsx";
 import { t } from "./i18n.js";
 import { canResume } from "./state.js";
-import { HOLD, MAX_TURNS } from "./wire.js";
+import { canTransfer, HOLD, MAX_TURNS } from "./wire.js";
 import { taskLabel, nextReview } from "./progress.js";
 import { memo, useCallback, useState } from "react";
 
@@ -46,21 +46,32 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
     <section className="pq-run" data-live={active}>
       <div role="status">
         <b>{current?.batchName ?? pending[0]?.batchName ?? run.name}</b>{" "}
-        {completed}/{total} · {status === "완료" ? t(status) : status}
+        {!run.transferred && (
+          <>
+            {completed}/{total} ·{" "}
+          </>
+        )}
+        {status === "완료" ? t(status) : status}
       </div>
-      <progress value={completed + skipped} max={total} />
-      <div className="pq-run-meta">
-        <span>
-          {t("완료")} {completed} {t("· 건너뜀")} {skipped} {t("· 대기")}{" "}
-          {pending.length}
-          {run.autoSkipped > 0
-            ? t(" · 자동 종료로 ") + run.autoSkipped + t("턴 절약")
-            : ""}
-          {run.cancelled ? t(" · 미완료 ") + run.cancelled : ""}
-        </span>
-        {reason && <b>{t(reason)}</b>}
-      </div>
+      {!run.transferred && (
+        <>
+          {" "}
+          <progress value={completed + skipped} max={total} />
+          <div className="pq-run-meta">
+            <span>
+              {t("완료")} {completed} {t("· 건너뜀")} {skipped} {t("· 대기")}{" "}
+              {pending.length}
+              {run.autoSkipped > 0
+                ? t(" · 자동 종료로 ") + run.autoSkipped + t("턴 절약")
+                : ""}
+              {run.cancelled ? t(" · 미완료 ") + run.cancelled : ""}
+            </span>
+            {reason && <b>{t(reason)}</b>}
+          </div>
+        </>
+      )}
       {notice && <p role="alert">{notice}</p>}
+      {error && !draft && <p role="alert">{error}</p>}
       {active && (
         <>
           {run.waitingReview && (
@@ -89,6 +100,20 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
             >
               {t("대기열에 추가")}
             </button>
+            {canTransfer(run) && (
+              <button
+                disabled={!!draft || adding}
+                onClick={async () => {
+                  try {
+                    await queue.transfer(id);
+                  } catch (error) {
+                    say(error.message);
+                  }
+                }}
+              >
+                {t("남은 {}턴을 기본 큐로 전환", pending.length)}
+              </button>
+            )}
             {reason ? (
               <button
                 className="start"

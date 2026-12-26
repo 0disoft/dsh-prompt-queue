@@ -8,6 +8,16 @@ export const HOLD = Object.freeze({
   cancelling: "취소 요청 중",
 });
 
+export function canTransfer(state) {
+  return (
+    !state.current &&
+    !state.cancelling &&
+    [HOLD.recovery, HOLD.external, HOLD.manual].includes(state.reason) &&
+    state.pending.length > 0 &&
+    state.pending.every((item) => !item.review && !item.group)
+  );
+}
+
 export const MAX_TURNS = 100;
 export const RUN_LIMIT = 8 * 1024 * 1024;
 const encoder = new TextEncoder();

@@ -4,7 +4,7 @@ import { taskLabel, nextReview } from "./progress.js";
 import { useState } from "react";
 
 import { recoveryPreview } from "./state.js";
-import { HOLD } from "./wire.js";
+import { canTransfer, HOLD } from "./wire.js";
 
 function evidenceLabel(code) {
   switch (code) {
@@ -94,7 +94,16 @@ export function Restore({ record, queue, id, refresh, setSaving }) {
     setSaving(true);
     try {
       if (action === "discard") await queue.discard(id, record);
-      else await queue.admitRecovery(id, record, action);
+      else if (action === "native") {
+        const { done } = await queue.admitRecovery(id, record, "done");
+        try {
+          await queue.transfer(id);
+          await done;
+        } catch (e) {
+          await refresh(e.message);
+          return;
+        }
+      } else await queue.admitRecovery(id, record, action);
       await refresh();
     } catch (e) {
       setError(e.message);
@@ -183,6 +192,12 @@ export function Restore({ record, queue, id, refresh, setSaving }) {
       )}
       <fieldset disabled={busy}>
         {choices.length > 0 && <strong>{t("복구 후 예상 결과")}</strong>}
+        {projected && canTransfer(projected) && (
+          <button onClick={() => choose("native")}>
+            {result === "unknown" && <>{t("직전 요청 완료로 처리")} · </>}
+            {t("남은 {}턴을 기본 큐로 전환", projected.pending.length)}
+          </button>
+        )}
         {choices.map(({ decision, state: after }) => (
           <div className="pq-recovery-option" key={decision}>
             <button

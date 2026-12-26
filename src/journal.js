@@ -218,7 +218,7 @@ function initialize(db) {
   }
   return {
     close: () => db.close(),
-    handle(message) {
+    handle(message, enqueue) {
       const { action, operation } = message;
       if (action === "read" && operation !== "history") {
         const record = mutate(message);
@@ -226,10 +226,12 @@ function initialize(db) {
       }
       db.exec("BEGIN IMMEDIATE");
       try {
-        const response =
+        let response =
           operation === "history"
             ? summaries.settings(action)
             : mutate(message);
+        // Clear only the matching paused revision. A rejected batch rolls back the clear.
+        if (!response.error && enqueue) response = enqueue();
         db.exec(response.error ? "ROLLBACK" : "COMMIT");
         return response;
       } catch (error) {

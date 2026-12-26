@@ -1,4 +1,11 @@
 export const messages = {
+  "남은 {}턴을 기본 큐로 전환": {
+    en: "Move {} remaining turns to the native queue",
+    "zh-Hans": "将剩余 {} 轮转入默认队列",
+    es: "Pasar los {} turnos restantes a la cola nativa",
+    fr: "Transférer les {} tours restants dans la file native",
+    hi: "शेष {} चरण मूल कतार में भेजें",
+  },
   "기본 큐": {
     en: "Native queue",
     "zh-Hans": "默认队列",

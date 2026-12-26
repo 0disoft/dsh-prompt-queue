@@ -31,7 +31,7 @@ async function storage(doc) {
         t(
           "남은 자리 {}턴 · 요청 {}턴. 전체 등록을 취소했습니다.",
           (await response.json()).available,
-          doc.texts.length,
+          doc.count ?? doc.texts.length,
         ),
       );
     if (response.status === 503)
@@ -217,6 +217,9 @@ function Composer({ sessionId, queue, hostLanguage }) {
   }, []);
   const [advanced, setAdvanced] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  useEffect(() => {
+    if (run?.transferred) setAdvanced(false);
+  }, [run]);
   const sending = useRef(false);
   const start = useCallback(
     async (plan, onAccepted) => {
@@ -281,6 +284,7 @@ function Composer({ sessionId, queue, hostLanguage }) {
     opening.current++;
     dirty.current = false;
     setData(null);
+    if (!queue.get(sessionId)?.active) setAdvanced(false);
     dialog.current.close();
   }
   async function open(language = readPreference()) {
@@ -330,7 +334,7 @@ function Composer({ sessionId, queue, hostLanguage }) {
         }}
       >
         PQ
-        {run
+        {run && !run.transferred
           ? " " + run.completed + "/" + run.total + (run.reason ? " Ⅱ" : "")
           : ""}
       </button>
@@ -386,15 +390,18 @@ function Composer({ sessionId, queue, hostLanguage }) {
             )}
           </div>
         )}
-        {run && (active || advanced) && !record && !problem && (
-          <Controls
-            key={run.active ? "live" : "end"}
-            loadLists={loadLists}
-            run={run}
-            queue={queue}
-            sessionId={sessionId}
-          />
-        )}
+        {run &&
+          (active || advanced || (!!run.transferred && !feedback)) &&
+          !record &&
+          !problem && (
+            <Controls
+              key={run.active ? "live" : "end"}
+              loadLists={loadLists}
+              run={run}
+              queue={queue}
+              sessionId={sessionId}
+            />
+          )}
         {problem ? (
           <main role="alert">
             {problem} <button onClick={() => open()}>{t("다시 확인")}</button>
@@ -405,7 +412,10 @@ function Composer({ sessionId, queue, hostLanguage }) {
             id={sessionId}
             record={record}
             queue={queue}
-            refresh={() => open()}
+            refresh={async (message) => {
+              await open();
+              if (typeof message === "string") fail(message);
+            }}
             setSaving={setSaving}
           />
         ) : data ? (

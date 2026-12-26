@@ -123,6 +123,16 @@ export function recoveryStore(post, locks = navigator.locks) {
       return {
         write,
         release,
+        transfer: (count) =>
+          post({
+            operation: "native",
+            action: "transfer",
+            session,
+            owner,
+            generation,
+            revision,
+            count,
+          }),
         failed: expected.summaries
           ? () =>
               post({

@@ -2213,3 +2213,107 @@ test("14 PTC turns advance once each without manual recovery, including context 
   assert.equal(new Set(h.requests.map((r) => r.rpcId)).size, 14);
   assert.equal(await q.inspect("s"), null);
 });
+
+test("handoff after confirmation flushes the checkpoint and never resends the uncertain request", async (t) => {
+  const db = setup(t),
+    h = host();
+  const store = db.store();
+  const saved = {
+    ...state,
+    total: 2,
+    current: { key: 2, text: "already sent", review: false },
+    requestId: "old",
+    after: -1,
+    phase: "running",
+  };
+  const original = await store.acquire("s", null, "start", saved);
+  original.release();
+  const captured = [];
+  const queue = createQueue(h.sessions, {
+    ...store,
+    async acquire(...args) {
+      const handle = await store.acquire(...args);
+      return {
+        ...handle,
+        async transfer(count) {
+          const { state: latest } = await store.read("s");
+          assert.equal(latest.current, undefined);
+          assert.equal(latest.completed, 1);
+          captured.push(...latest.pending.map((x) => x.text));
+          await handle.write("clear");
+          return { added: count };
+        },
+      };
+    },
+  });
+  const record = await queue.inspect("s");
+  assert.equal(record.result, "unknown");
+  const { done } = await queue.admitRecovery("s", record, "done");
+  const moving = queue.transfer("s");
+  assert.throws(() => queue.transfer("s"));
+  await moving;
+  assert.equal((await done).cancelled, 0);
+  assert.deepEqual(captured, ["one"]);
+  assert.equal(h.requests.length, 0);
+  assert.equal(await queue.inspect("s"), null);
+});
+
+test("native handoff cannot bypass a review or conditional repeat", async (t) => {
+  const { canTransfer } = await import("../src/wire.js");
+  const saved = { ...state, reason: "외부 입력 확인" };
+  assert.equal(canTransfer(saved), true);
+  for (const update of [
+    { reason: "검토 대기" },
+    { reason: "" },
+    { current: { text: "running" } },
+    { pending: [] },
+    { pending: [{ ...state.pending[0], review: true }] },
+    { pending: [{ ...state.pending[0], group: 1 }] },
+  ])
+    assert.equal(canTransfer({ ...saved, ...update }), false);
+});
+
+test("live external hold moves only untouched pending items after the session goes idle", async (t) => {
+  const db = setup(t),
+    h = host(),
+    store = db.store(),
+    moved = [];
+  const queue = createQueue(h.sessions, {
+    ...store,
+    async acquire(...args) {
+      const handle = await store.acquire(...args);
+      return {
+        ...handle,
+        async transfer(count) {
+          const { state: saved } = await store.read("s");
+          assert.equal(saved.current, undefined);
+          assert.equal(saved.completed, 1);
+          moved.push(...saved.pending.map((x) => x.text));
+          await handle.write("clear");
+          return { added: count };
+        },
+      };
+    },
+  });
+  const done = queue.start("s", {
+    name: "list",
+    rows: ["a", "b", "c"].map((text) => ({ text, repeat: 1 })),
+  });
+  await tick();
+  h.begin();
+  h.inbox.value["next-turn"].push({
+    source: { kind: "user", rpcId: "manual" },
+  });
+  h.inbox.notify();
+  h.end();
+  await tick();
+  assert.throws(() => queue.transfer("s"));
+  h.inbox.value["next-turn"] = [];
+  h.inbox.notify();
+  await tick();
+  await queue.transfer("s");
+  assert.equal((await done).transferred, 2);
+  assert.deepEqual(moved, ["b", "c"]);
+  assert.equal(h.requests.length, 1);
+  assert.equal(await queue.inspect("s"), null);
+});

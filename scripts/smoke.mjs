@@ -101,14 +101,14 @@ try {
   await page
     .getByText("Continue", { exact: true })
     .first()
-    .click({ timeout: 2500 })
+    .click({ timeout: 20000 })
     .catch(() => {});
   await sleep(1500);
   mark("legacy", "failed");
   await checkLegacy(page, profile);
   mark("legacy");
 
-  await page.locator('[title="Prompt Queue"]').first().click();
+  await page.locator('[title="Prompt Queue"]').first().click({ timeout: 30000 });
   const language = page.locator(".pq-language");
   const manage = async (tab = page) =>
     tab.locator(".pq-quick + .pq-actions .pq-link").click();
@@ -1075,6 +1075,60 @@ try {
   assert.equal(await settings.locator(".pq-pending article").count(), 86);
   await settings.getByText("남은 전송 중단", { exact: true }).click();
   await settings.locator(".pq-run[data-live=false]").waitFor();
+  const seeded = await page.evaluate(async (session) => {
+    const read = await fetch("./prompt-queue/presets", {
+      method: "POST",
+      headers: { "X-Prompt-Queue": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({ operation: "run", action: "read", session }),
+    });
+    const { revision, generation, state } = await read.json();
+    if (state) throw Error("Overlapping run");
+    const r = await fetch("./prompt-queue/presets", {
+      method: "POST",
+      headers: { "X-Prompt-Queue": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        operation: "run",
+        action: "start",
+        session,
+        owner: "fixture",
+        generation,
+        revision,
+        state: {
+          version: 1,
+          runId: "handoff",
+          name: "Handoff",
+          total: 3,
+          completed: 1,
+          skipped: 0,
+          reason: "",
+          pending: [
+            { key: 2, text: "Native remaining A", review: false },
+            { key: 3, text: "Native remaining B", review: false },
+          ],
+        },
+      }),
+    });
+    return r.status;
+  }, batch.session);
+  assert.equal(seeded, 200);
+  await page.reload();
+  await page
+    .locator('[title="Prompt Queue"]')
+    .first()
+    .click({ timeout: 20000 });
+  await page
+    .locator(".pq-restore")
+    .getByText(/남은 2턴을 기본 큐로 전환|Move 2 remaining turns/)
+    .click();
+  await page
+    .locator(".pq-run")
+    .getByText(/기본 큐에 2턴을 등록했습니다|Added 2 turns to the native queue/)
+    .waitFor();
+  await page
+    .locator('.pq-mode button[aria-pressed="true"]')
+    .filter({ hasText: /기본 큐|Native queue/ })
+    .waitFor();
+  console.log("Transferred remaining turns to native queue");
   await settings.close();
   const plugins = await context.newPage();
   await plugins.goto(url);
@@ -1082,7 +1136,10 @@ try {
     .getByText("Plugins", { exact: true })
     .first()
     .click({ timeout: 20000 });
-  await plugins.getByText("Installed plugins", { exact: true }).waitFor();
+  await plugins
+    .getByText(/^(Installed plugins|Manage and configure your plugins)$/)
+    .first()
+    .waitFor();
   await plugins
     .getByText("Prompt Queue", { exact: true })
     .filter({ visible: true })

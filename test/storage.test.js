@@ -372,3 +372,57 @@ test("native admission rejects invalid, unauthorized and unsupported requests be
   assert.equal((await call(batch)).status, 503);
   assert.deepEqual(calls, []);
 });
+
+test("handoff is fenced by owner and revision, leaves no partial batch and cannot repeat", async (t) => {
+  const { agent, services, calls } = nativeHost(99);
+  const { call } = await profileServer(t, services);
+  const session = "chat",
+    owner = "holder";
+  const first = await call({
+    operation: "run",
+    action: "start",
+    session,
+    owner,
+    generation: 0,
+    revision: 0,
+    state: {
+      version: 1,
+      runId: "transfer",
+      name: "saved",
+      total: 3,
+      completed: 1,
+      skipped: 0,
+      reason: "복구 확인",
+      pending: [
+        { key: 2, review: false, text: "second" },
+        { key: 3, review: false, text: "third" },
+      ],
+    },
+  });
+  const { generation, revision } = await first.json();
+  const request = {
+    operation: "native",
+    action: "transfer",
+    session,
+    owner,
+    generation,
+    revision,
+  };
+  const read = async () =>
+    (await call({ operation: "run", action: "read", session })).json();
+  assert.equal((await call({ ...request, owner: "wrong" })).status, 423);
+  assert.equal((await call({ ...request, revision: 0 })).status, 423);
+  assert.equal((await call(request)).status, 409);
+  assert.equal((await read()).state.pending.length, 2);
+  assert.deepEqual(calls, []);
+  agent.inbox.nextTurn.shift();
+  agent.wake = () => calls.push("wake");
+  assert.deepEqual(await (await call(request)).json(), { added: 2 });
+  assert.deepEqual(
+    agent.inbox.nextTurn.slice(-2).map((x) => x.content[0].text),
+    ["second", "third"],
+  );
+  assert.equal((await read()).state, null);
+  assert.equal((await call(request)).status, 423);
+  assert.deepEqual(calls, [["next-turn", 2], "wake"]);
+});
