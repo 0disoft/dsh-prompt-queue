@@ -64,7 +64,6 @@ function migrate(old, db, records) {
       "history_settings",
       "active_steps",
       "summaries",
-      "summary_links",
     ]) {
       if (!exists(table)) continue;
       const columns = db
@@ -83,8 +82,15 @@ function migrate(old, db, records) {
       );
       for (const row of old
         .prepare("SELECT " + columns.join(",") + " FROM " + table)
-        .all())
+        .all()) {
+        // Imported summaries are snapshots. Never follow old batch links in v2.
+        if (table === "summaries")
+          row.body = JSON.stringify({
+            ...JSON.parse(String(row.body)),
+            legacy: true,
+          });
         insert.run(...columns.map((k) => row[k]));
+      }
     }
     db.prepare("INSERT INTO migration VALUES(?)").run(digest);
     db.exec("PRAGMA user_version=2;COMMIT");

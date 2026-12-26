@@ -4,7 +4,7 @@ import { Diagnostic } from "./diagnostic.jsx";
 import { starterLists } from "./starter.js";
 import { History } from "./history.jsx";
 import { Restore } from "./restore.jsx";
-import { remoteQueue } from "./remote-queue.js";
+import { remoteQueue, checkCapabilities } from "./remote-queue.js";
 import { Controls } from "./controls.jsx";
 import {
   memo,
@@ -26,6 +26,15 @@ function storage(doc) {
 }
 async function request(doc) {
   const command = doc?.operation === "command" || doc?.operation === "native";
+  if (command)
+    await checkCapabilities(doc, async () => {
+      const response = await fetch("./prompt-queue/v2/commands", {
+        headers: { "X-Prompt-Queue": "2" },
+        redirect: "error",
+        signal: AbortSignal.timeout(8000),
+      });
+      return response.ok ? response.json() : null;
+    });
   const response = await fetch(
     command ? "./prompt-queue/v2/commands" : "./prompt-queue/presets",
     {
@@ -47,6 +56,17 @@ async function request(doc) {
     );
   if (doc?.operation === "command") {
     if (response.ok) return response.json();
+    if (response.status === 410)
+      throw Object.assign(
+        Error(
+          t(
+            "7일이 지나 요청이 만료됐습니다. 다시 등록하기 전에 실행 기록을 확인하세요.",
+          ),
+        ),
+        { rejected: true },
+      );
+    if (doc.action === "receipt" && [409, 423].includes(response.status))
+      throw Error(t("직전 요청의 결과를 확인할 수 없습니다."));
     throw Object.assign(
       Error(
         response.status === 423

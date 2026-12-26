@@ -1,5 +1,24 @@
 import { t } from "./i18n.js";
 
+export async function checkCapabilities(doc, read) {
+  const bundle = doc.action === "bundle";
+  const { background, sharedReview } = doc.payload ?? {};
+  if (!bundle && !(doc.action === "start" && (background || sharedReview)))
+    return;
+  const host = await read().catch(() => null);
+  if (
+    host?.protocol !== 2 ||
+    host.authority !== "host" ||
+    (bundle && host.reservations !== true) ||
+    (background && host.background !== true) ||
+    (sharedReview && host.sharedReview !== true)
+  )
+    throw Object.assign(
+      Error(t("호스트와 화면의 Prompt Queue 버전을 맞추고 새로고침하세요.")),
+      { rejected: true },
+    );
+}
+
 export function remoteQueue(request, submissions) {
   const sessions = new Map();
   const clientId = crypto.randomUUID();
@@ -120,7 +139,26 @@ export function remoteQueue(request, submissions) {
           });
         }
       }
-      await refresh(id);
+      // The host already acknowledged this write. Only retry the read.
+      try {
+        await refresh(id);
+      } catch {
+        local.snapshot = undefined;
+        try {
+          await refresh(id);
+        } catch {
+          warn(
+            local,
+            Error(
+              t(
+                "요청은 접수됐지만 최신 상태를 불러오지 못했습니다. 다시 등록하지 마세요.",
+              ),
+            ),
+          );
+          local.schedule?.(400);
+          return true;
+        }
+      }
       local.schedule?.();
       return true;
     } catch (error) {
@@ -193,13 +231,9 @@ export function remoteQueue(request, submissions) {
         }
         schedule();
       }
-      function schedule() {
+      function schedule(delay = local.run?.active || local.runId ? 400 : 5000) {
         clearTimeout(timer);
-        if (!stopped)
-          timer = setTimeout(
-            poll,
-            local.run?.active || local.runId ? 400 : 5000,
-          );
+        if (!stopped) timer = setTimeout(poll, delay);
       }
       local.schedule = schedule;
       poll(true);

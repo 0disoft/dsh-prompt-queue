@@ -771,3 +771,69 @@ test("restart leaves an earlier uncertain command fenced even with newer settled
   await assert.rejects(reopened.execute(req), { status: 423 });
   assert.equal(f.sent.length, 1);
 });
+
+test("a confirmed append survives a lost status refresh without a second write", async (t) => {
+  const { remoteQueue } = await import("../src/remote-queue.js");
+  const old = globalThis.window;
+  globalThis.window = new EventTarget();
+  const calls = [];
+  const q = remoteQueue(
+    async ({ action }) => {
+      calls.push(action);
+      if (action === "append") return { revision: 2 };
+      if (calls.length === 3) throw Error("status offline");
+      return {
+        revision: calls.length === 1 ? 1 : 2,
+        runId: "a",
+        run: { active: true, total: calls.length === 1 ? 1 : 2 },
+      };
+    },
+    { pending: () => false },
+  );
+  t.after(() => {
+    q.dispose();
+    if (old === undefined) delete globalThis.window;
+    else globalThis.window = old;
+  });
+  await q.inspect("s");
+  assert.equal(await q.append("s", { items: [{ text: "B" }] }), true);
+  assert.deepEqual(calls, ["inspect", "append", "status", "status"]);
+  assert.equal(q.get("s").total, 2);
+});
+test("older v2 hosts cannot silently discard requested opt-ins", async () => {
+  const { checkCapabilities } = await import("../src/remote-queue.js");
+  const read = async () => ({
+    protocol: 2,
+    authority: "host",
+    background: true,
+  });
+  await checkCapabilities(
+    { action: "start", payload: { background: true } },
+    read,
+  );
+  for (const doc of [
+    { action: "bundle" },
+    { action: "start", payload: { sharedReview: true, background: true } },
+  ]) {
+    await assert.rejects(checkCapabilities(doc, read), { rejected: true });
+    await assert.rejects(
+      checkCapabilities(doc, async () => {
+        throw Error("offline");
+      }),
+      { rejected: true },
+    );
+  }
+});
+test("expired commands and cached receipts cannot be acknowledged as fresh", async (t) => {
+  const f = fixture(t),
+    host = f.open(),
+    doc = start();
+  await host.execute(doc);
+  t.mock.timers.enable({ apis: ["Date"], now: doc.created + 8 * 86400000 });
+  await assert.rejects(host.execute(doc), { status: 410 });
+  await assert.rejects(
+    host.execute({ ...doc, commandId: crypto.randomUUID() }),
+    { status: 410 },
+  );
+  assert.equal(f.sent.length, 1);
+});

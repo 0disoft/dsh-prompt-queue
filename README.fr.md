@@ -131,7 +131,7 @@ Sur les lignes de 3 à 5 répétitions, activez **Arrêter après deux réponses
 3. Si la requête est encore active, attendez la fin puis cliquez sur **Revérifier l’historique**. En cas de doute, vérifiez la conversation et le résultat réel avant de choisir **Marquer la demande précédente comme terminée** ou **Ignorer la demande précédente** (aucune des deux ne renvoie la requête).
 4. Cliquez sur **Récupérer l’exécution**, puis **Reprendre** ou **Valider et continuer** pour envoyer la suite. **Supprimer la sauvegarde** efface uniquement l’enregistrement sauvegardé.
 
-Un seul écran pilote chaque exécution avancée sur l’hôte. Le tour suivant exige une confirmation de connexion. Après 15 secondes sans contact, la progression est conservée et le tour envoyé continue.
+Par défaut, un écran contrôle l’exécution avancée. La révision partagée autorise les autres écrans du même profil. Après 15 secondes sans contact, l’écran perd le contrôle. Le tour soumis continue. Une fois tous les écrans fermés, seul le mode en arrière-plan activé au départ permet de poursuivre. Les points de contrôle exigent toujours une approbation.
 
 ### Conflits d’enregistrement
 

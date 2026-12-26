@@ -131,7 +131,7 @@ On rows with 3–5 repeats, enable **Stop after two consecutive clean results** 
 3. If the request is still running, wait for it to finish and click **Recheck history**. If completion is uncertain, check the conversation and actual results before choosing **Mark previous request complete** or **Skip previous request** (neither resends the previous request).
 4. Click **Recover run**, then **Resume** or **Approve and continue** to send remaining messages. **Discard record** deletes only the saved run record.
 
-One screen controls each advanced run on the host. The next turn requires a fresh check from that screen. After 15 seconds without contact the host detaches and keeps the checkpoint. Submitted turns continue.
+By default, one screen controls an advanced run. Shared review lets other screens in the same profile participate. A screen disconnects after 15 seconds without contact. Submitted turns continue. With all screens closed, only runs started with background execution can send another turn. Review points still require approval.
 
 ### Save Conflicts
 

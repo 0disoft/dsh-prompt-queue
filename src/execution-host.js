@@ -374,6 +374,7 @@ export function executionHost(dir, scope) {
     }
     if (!validKey(commandId)) throw conflict(400);
     const prior = storage.receipt(commandId, Date.now() - ttl);
+    if (prior && prior.created < Date.now() - ttl) throw conflict(410);
     if (action === "receipt") {
       if (!prior || prior.digest !== data.digest) throw conflict(409);
       return prior.result ? JSON.parse(String(prior.result)) : { error: 423 };
@@ -386,10 +387,10 @@ export function executionHost(dir, scope) {
     }
     if (
       !Number.isSafeInteger(data.created) ||
-      data.created < Date.now() - ttl ||
       data.created > Date.now() + 60000
     )
       throw conflict(400);
+    if (data.created < Date.now() - ttl) throw conflict(410);
     if (busy.has(id)) throw conflict(409);
     db.prepare("DELETE FROM commands WHERE created<?").run(Date.now() - ttl);
     db.prepare("INSERT INTO commands VALUES(?,?,?,NULL)").run(

@@ -392,3 +392,17 @@ test("the profile dispatch switch restores the legacy 200 ms checks without chan
     ["Prompt 0", "Prompt 0", "Prompt 0"],
   );
 });
+
+test("expired bundles are rejected before cleanup, even on exact replay", async (t) => {
+  const f = await fixture(t),
+    doc = f.request(2);
+  assert.ok((await f.bundle(doc)).accepted);
+  const saved = f.snapshots();
+  const real = Date.now();
+  t.mock.method(Date, "now", () => real + 8 * 86400000);
+  await assert.rejects(f.bundle(doc), { status: 410 });
+  await assert.rejects(f.bundle({ ...doc, id: crypto.randomUUID() }), {
+    status: 410,
+  });
+  assert.deepEqual(f.snapshots(), saved);
+});

@@ -29,6 +29,7 @@ function outcome(item) {
         ? t("기본 큐")
         : t("고급 실행");
   return (
+    (item.legacy ? t("0.x 기록 · 읽기 전용") + " · " : "") +
     mode +
     " · " +
     (item.recovered ? t("복구 · ") : "") +

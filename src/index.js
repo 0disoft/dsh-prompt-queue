@@ -255,6 +255,7 @@ export function apply(ctx) {
               }
             } catch (error) {
               if (
+                error?.status === 410 ||
                 error?.status === 423 ||
                 error?.status === 409 ||
                 error?.status === 413 ||

@@ -71,6 +71,8 @@
     "benchmark:dispatch": "node scripts/dispatch-benchmark.mjs 30",
     "benchmark:storage": "node scripts/storage-benchmark.mjs",
     "benchmark": "node scripts/storage-benchmark.mjs && npm pack --silent && node scripts/hosts.mjs --benchmark && node --test test/queue.test.js test/recovery.test.js",
+    "test:desktop": "npm pack --silent && node scripts/desktop-window.mjs",
+    "test:migration": "node scripts/migration-check.mjs",
     "test:authority": "node scripts/host-authority.mjs",
     "smoke": "npm pack --silent && node scripts/hosts.mjs",
     "prepack": "npm run build"

@@ -1,4 +1,27 @@
 export const messages = {
+  "0.x 기록 · 읽기 전용": {
+    en: "0.x history · Read only",
+    "zh-Hans": "0.x 记录 · 只读",
+    es: "Historial 0.x · Solo lectura",
+    fr: "Historique 0.x · Lecture seule",
+    hi: "0.x इतिहास · केवल पढ़ने के लिए",
+  },
+  "7일이 지나 요청이 만료됐습니다. 다시 등록하기 전에 실행 기록을 확인하세요.":
+    {
+      en: "The request expired after 7 days. Check run history before submitting again.",
+      "zh-Hans": "请求已超过 7 天并已过期。再次提交前请检查运行记录。",
+      es: "La solicitud caducó tras 7 días. Comprueba el historial antes de volver a enviarla.",
+      fr: "La demande a expiré après 7 jours. Vérifiez l’historique avant de la renvoyer.",
+      hi: "अनुरोध 7 दिन बाद समाप्त हो गया। फिर भेजने से पहले रन का इतिहास देखें।",
+    },
+  "요청은 접수됐지만 최신 상태를 불러오지 못했습니다. 다시 등록하지 마세요.": {
+    en: "Request accepted. Could not refresh the status. Do not submit again.",
+    "zh-Hans": "请求已受理，但无法刷新状态。请勿重复提交。",
+    es: "Solicitud aceptada. No se pudo actualizar el estado. No la vuelvas a enviar.",
+    fr: "Demande acceptée. Actualisation de l’état impossible. Ne la renvoyez pas.",
+    hi: "अनुरोध स्वीकार हुआ लेकिन स्थिति अपडेट नहीं हुई। दोबारा न भेजें।",
+  },
+
   "여러 대화에 예약": {
     en: "Schedule in multiple chats",
     "zh-Hans": "预约多个对话",

@@ -129,17 +129,15 @@ export function reservations({
       if (!validKey(id)) throw conflict(400);
       const old = db.prepare("SELECT * FROM reservations WHERE id=?").get(id);
       if (old) {
+        if (old.created < Date.now() - retention) throw conflict(410);
         if (old.targets !== targetHash || (digest && digest !== old.digest))
           throw conflict(409);
         return report(targets, JSON.parse(old.result), clientId);
       }
       if (mode === "receipt") return { accepted: false };
-      if (
-        !Number.isSafeInteger(created) ||
-        created < Date.now() - retention ||
-        created > Date.now() + 60000
-      )
+      if (!Number.isSafeInteger(created) || created > Date.now() + 60000)
         throw conflict(400);
+      if (created < Date.now() - retention) throw conflict(410);
     }
     if (!enabled()) throw conflict(409);
     const plan = confirmed(payload.plan);

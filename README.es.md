@@ -131,7 +131,7 @@ En filas de 3 a 5 repeticiones puedes activar **Parar tras dos resultados sin ha
 3. Si la solicitud sigue en curso, espera a que termine y pulsa **Revisar historial**. Si el resultado es incierto, comprueba la conversación y los efectos reales antes de elegir **Marcar la solicitud anterior como completada** u **Omitir solicitud anterior** (ninguna reenvía la solicitud anterior).
 4. Pulsa **Recuperar ejecución** y después **Reanudar** o **Aprobar y continuar** para enviar lo pendiente. **Descartar registro** borra únicamente el registro guardado.
 
-Una sola pantalla controla cada ejecución avanzada en el servidor. Cada turno nuevo requiere confirmar la conexión. Tras 15 segundos sin contacto se conserva el progreso sin cancelar el turno enviado.
+Por defecto, una pantalla controla la ejecución avanzada. La revisión compartida permite participar a otras pantallas del mismo perfil. Tras 15 segundos sin contacto, la pantalla pierde el control. El turno enviado continúa. Con todas las pantallas cerradas, solo se envían nuevos turnos si se activó la ejecución en segundo plano al inicio. Los puntos de revisión siguen requiriendo aprobación.
 
 ### Conflictos de guardado
 
