@@ -862,3 +862,28 @@ test("a non-boolean auto flag cannot initiate recovery of an opted-in run", asyn
   await tick();
   assert.equal(host.read("s").state.completed, 1);
 });
+
+test("reservation initialization failure releases both databases and permits retry after repair", (t) => {
+  const f = fixture(t);
+  const file = join(f.dir, "runs-v2.sqlite");
+  const broken = new DatabaseSync(file);
+  broken.exec("CREATE TABLE reservations(id TEXT PRIMARY KEY)");
+  broken.close();
+  const exec = t.mock.method(DatabaseSync.prototype, "exec");
+  try {
+    assert.throws(() => f.open(), /no such column: created/);
+    const handles = new Set(exec.mock.calls.map((call) => call.this));
+    assert.equal(handles.size, 2);
+    for (const db of handles) assert.equal(db.isOpen, false);
+  } finally {
+    for (const call of exec.mock.calls) {
+      if (call.this.isOpen) call.this.close();
+    }
+    exec.mock.restore();
+  }
+  const repair = new DatabaseSync(file);
+  repair.exec("DROP TABLE reservations");
+  repair.close();
+  assert.equal(f.open().read("s").state, null);
+  assert.deepEqual(f.sent, []);
+});

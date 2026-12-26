@@ -58,6 +58,22 @@ function confirmed(plan) {
 export function executionHost(dir, scope) {
   const optimize = process.env.PQ_PROFILE_DISPATCH !== "0";
   const storage = openExecution(dir, optimize);
+  try {
+    return initializeHost(storage, scope, optimize);
+  } catch (error) {
+    try {
+      storage.close();
+    } catch (cleanup) {
+      throw new AggregateError(
+        [error, cleanup],
+        "Execution host initialization and cleanup failed",
+      );
+    }
+    throw error;
+  }
+}
+
+function initializeHost(storage, scope, optimize) {
   const { db, records } = storage;
   const transfers = new Map(),
     waits = new Map(),
