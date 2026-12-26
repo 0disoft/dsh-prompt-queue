@@ -1,3 +1,5 @@
+import { isTurnContext } from "./host.js";
+
 // Read only the host's retained events. A splice or a wake is not a turn.
 export function nativeResults(scope, session, ids) {
   const result = new Map();
@@ -26,7 +28,10 @@ export function nativeResults(scope, session, ids) {
         ambiguous = false;
       } else if (type === "user/message") {
         const id = data.source?.rpcId;
-        if (!id) continue;
+        if (!id) {
+          if (!isTurnContext(data.source)) ambiguous = true;
+          continue;
+        }
         if (request) ambiguous = true;
         if (wanted.has(id)) {
           if (seen.has(id) || result.get(id) === "queued") {

@@ -542,3 +542,39 @@ test("a lost older send never looks up a newer request as its own", async () => 
   assert.deepEqual(await next, { added: 3 });
   assert.equal(api.pending("s"), null);
 });
+
+test("native summaries distinguish untracked user input from injected context on both sides of a queued message", (t) => {
+  const f = fixture(t);
+  historyOf(f, "enable");
+  assert.deepEqual(f.post(request), { added: 3 });
+  const [a, b, c] = f.queue.splice(0);
+  const manual = { source: { kind: "user" } };
+  const turns = [
+    [manual, a],
+    [b, manual],
+    [
+      { source: { kind: "ptc-mode" } },
+      c,
+      { source: { kind: "chatgpt-connect-advisor", form: "instructions" } },
+    ],
+  ];
+  for (const [i, messages] of turns.entries()) {
+    const turn = i + 1;
+    f.events.push({ type: "turn/start", data: { turn } });
+    for (const data of messages) f.events.push({ type: "user/message", data });
+    f.events.push({
+      type: "turn/end",
+      data: { turn, reason: { kind: "completed" } },
+    });
+  }
+  const [summary] = historyOf(f);
+  assert.equal(summary.completed, 1);
+  assert.equal(summary.unfinished, 2);
+  assert.deepEqual(summary.steps.map((step) => step.kind), [
+    "taken",
+    "taken",
+    "done",
+  ]);
+  f.reopen();
+  assert.deepEqual(historyOf(f), [summary]);
+});

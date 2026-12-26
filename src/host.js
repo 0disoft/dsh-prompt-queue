@@ -70,7 +70,7 @@ export class OutcomeError extends Error {
 
 // DSH also emits user/message for injected context. Such events never
 // establish ownership; a prompt still needs its own matching request ID.
-function isTurnContext(source) {
+export function isTurnContext(source) {
   if (!source || source.rpcId !== undefined) return false;
   switch (source.kind) {
     case "runtime-context":
