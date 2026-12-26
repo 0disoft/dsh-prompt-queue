@@ -55,3 +55,21 @@ test("a pending native receipt prevents automatic recovery even after a failed f
   await tick();
   assert.deepEqual(attempts, [false, false]);
 });
+
+test("reconnecting to an unchanged run restores the host notice after a poll error", async (t) => {
+  let calls = 0;
+  const queue = watch(t, (doc) => {
+    if (++calls === 2) throw Error("offline");
+    const state = { snapshot: "same", runId: "r", revision: 5 };
+    if (doc.snapshot === "same") return state;
+    return { ...state, run: { active: true, notice: "Review required" } };
+  });
+  await tick();
+  assert.equal(queue.get("s").notice, "Review required");
+  t.mock.timers.tick(400);
+  await tick();
+  assert.equal(queue.get("s").notice, "offline");
+  t.mock.timers.tick(400);
+  await tick();
+  assert.equal(queue.get("s").notice, "Review required");
+});

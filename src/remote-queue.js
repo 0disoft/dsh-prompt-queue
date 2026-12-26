@@ -230,6 +230,8 @@ export function remoteQueue(request, submissions) {
             }
           }
         } catch (e) {
+          // A local error replaces the host notice. Request a full view on reconnect.
+          local.snapshot = undefined;
           warn(local, e);
         }
         schedule();
