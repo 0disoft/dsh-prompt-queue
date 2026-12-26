@@ -2,7 +2,7 @@ import { profileLimit, serializeProfile } from "./profile.js";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { RUN_LIMIT } from "./wire.js";
-import { createReadStream } from "node:fs";
+import { createReadStream, closeSync, constants, fchmodSync, fstatSync, openSync } from "node:fs";
 import { buffer } from "node:stream/consumers";
 import { mkdir, writeFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
@@ -24,7 +24,7 @@ async function readProfileFile(file) {
 // A separate SQLite file supplies a process-scoped write lock. Do not
 // block the event loop while another handler is awaiting filesystem I/O.
 async function lockProfile(dir) {
-  await mkdir(dir, { recursive: true });
+  await mkdir(dir, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(join(dir, "presets.lock.sqlite"));
   try {
     db.exec("PRAGMA busy_timeout=0");
@@ -54,7 +54,7 @@ async function preferences(dir, { action, id }, read) {
       if (![...doc.list, ...doc.combos].some((p) => p.id === id)) return null;
     }
   }
-  await mkdir(dir, { recursive: true });
+  await mkdir(dir, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(join(dir, "preferences.sqlite"));
   try {
     db.exec(
@@ -83,9 +83,30 @@ async function preferences(dir, { action, id }, read) {
   }
 }
 
+// Older installations used the process umask for the directory containing
+// plaintext recovery data. Restrict the directory itself, including SQLite
+// sidecars, without changing the host profile or following a symlink.
+function protectExistingDirectory(dir) {
+  if (process.platform === "win32") return;
+  let fd;
+  try {
+    fd = openSync(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+    throw error;
+  }
+  try {
+    const { mode } = fstatSync(fd);
+    if (mode & 0o077) fchmodSync(fd, mode & 0o700);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 export function apply(ctx) {
   ctx.inject(["webServer", "profileContext", "agents", "sessions"], (scope) => {
     const dir = join(scope.profileContext.dir, "prompt-queue");
+    protectExistingDirectory(dir);
     const file = join(dir, "presets.json");
     let records;
     scope.effect(() => () => records?.close());
@@ -182,7 +203,7 @@ export function apply(ctx) {
                     throw e;
                 }
               }
-              await mkdir(dir, { recursive: true });
+              await mkdir(dir, { recursive: true, mode: 0o700 });
               const temp = join(dir, revision + ".tmp");
               try {
                 await writeFile(temp, body, { flag: "wx", mode: 0o600 });

@@ -3,18 +3,27 @@ import { once } from "node:events";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  rm,
+  stat,
+  writeFile,
+  readFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { apply } from "../src/index.js";
 
-async function profileServer(t, services = {}) {
+async function profileServer(t, services = {}, prepare) {
   const dir = await mkdtemp(join(tmpdir(), "pq-storage-"));
   const cleanups = [];
   t.after(async () => {
     for (const dispose of cleanups) dispose();
     await rm(dir, { recursive: true, force: true });
   });
+  await prepare?.(dir);
   let route;
   apply({
     inject(_, fn) {
@@ -50,6 +59,36 @@ async function profileServer(t, services = {}) {
     });
   };
   return { call, dir };
+}
+
+if (process.platform !== "win32") {
+  for (const existing of [false, true]) {
+    test("private queue storage on POSIX, existing=" + existing, async (t) => {
+      const { call, dir } = await profileServer(t, {}, async (root) => {
+        await chmod(root, 0o755);
+        if (existing) {
+          const path = join(root, "prompt-queue");
+          await mkdir(path);
+          await chmod(path, 0o755);
+          await writeFile(join(path, "marker"), "preserved");
+        }
+      });
+      const path = join(dir, "prompt-queue");
+      if (existing) {
+        assert.equal((await stat(path)).mode & 0o777, 0o700);
+        assert.equal(await readFile(join(path, "marker"), "utf8"), "preserved");
+      }
+      const response = await call({
+        operation: "run",
+        action: "read",
+        session: "example",
+      });
+      assert.equal(response.status, 200);
+      assert.ok((await stat(join(path, "runs.sqlite"))).isFile());
+      assert.equal((await stat(path)).mode & 0o777, 0o700);
+      assert.equal((await stat(dir)).mode & 0o777, 0o755);
+    });
+  }
 }
 
 test("profile route requires host authentication and rejects foreign or unmarked owner requests before reading or writing", async (t) => {

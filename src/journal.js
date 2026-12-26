@@ -58,7 +58,7 @@ export function unpack(body) {
 // Retain a generation even after clearing a run so delayed messages cannot
 // recreate a cleared queue. Each mutation is a single conditional SQL write.
 export function journal(dir) {
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(join(dir, "runs.sqlite"));
   try {
     return initialize(db);
