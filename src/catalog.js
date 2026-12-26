@@ -1,4 +1,4 @@
-import { resolvePreset } from "./library.js";
+import { createPresetResolver, resolvePreset } from "./library.js";
 import { currentLanguage } from "./i18n.js";
 import { describePlan, turnCount } from "./presets.js";
 
@@ -12,6 +12,7 @@ export function createCatalog() {
     const library = new Map(doc.library.map((x) => [x.id, x]));
     const list = new Map(doc.list.map((x) => [x.id, x]));
     const entries = new Map();
+    const resolve = createPresetResolver(library, list);
     for (const preset of [...doc.list, ...doc.combos]) {
       const dependencies = preset.parts
         ? preset.parts.map((id) =>
@@ -35,7 +36,7 @@ export function createCatalog() {
         let count = "—";
         let first, hasReview, needsInputs;
         try {
-          const plan = resolvePreset(preset, library, list);
+          const plan = resolve(preset);
           count = turnCount(plan);
           const row = plan.rows[0];
           first = row.task.title;

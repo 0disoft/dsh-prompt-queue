@@ -1,7 +1,7 @@
 import { t } from "./i18n.js";
 import { profileLimit as limit, serializeProfile } from "./profile.js";
 import { describePlan } from "./presets.js";
-import { identify, validate, resolvePreset } from "./library.js";
+import { identify, validate, createPresetResolver } from "./library.js";
 
 import {
   structureFormat,
@@ -82,9 +82,10 @@ export function checkPlans(doc, session) {
   const sources = new Map(doc.library.map((x) => [x.id, x]));
   const presets = new Map(doc.list.map((x) => [x.id, x]));
   const sizes = new Map();
+  const resolve = createPresetResolver(sources, presets);
   for (const p of [...doc.list, ...doc.combos]) {
     try {
-      describePlan(resolvePreset(p, sources, presets), { sizes, session });
+      describePlan(resolve(p), { sizes, session });
     } catch (e) {
       throw Error(p.name + " · " + e.message);
     }

@@ -175,7 +175,19 @@ export function partPreset(part, library, list) {
     };
 }
 
+// Scope reuse to one document pass. Each occurrence still gets its own
+// row objects so combo review gates cannot change another occurrence.
+export function createPresetResolver(library, list) {
+  const plans = new WeakMap();
+  return (preset) => resolve(preset, library, list, plans);
+}
+
 export function resolvePreset(preset, library, list) {
+  return resolve(preset, library, list, undefined);
+}
+
+function resolve(preset, library, list, plans) {
+  if (plans?.has(preset)) return plans.get(preset);
   if ("parts" in preset) {
     if (
       "rows" in preset ||
@@ -198,7 +210,12 @@ export function resolvePreset(preset, library, list) {
       if (!child || "parts" in child)
         throw Error(t("연결된 목록이나 프롬프트를 찾을 수 없습니다."));
       rows.push(
-        ...resolvePreset(child, library).rows.map((row) => ({
+        ...resolve(
+          child,
+          library,
+          undefined,
+          typeof id === "string" ? plans : undefined,
+        ).rows.map((row) => ({
           ...row,
           part: part + 1,
           partId: preset.partIds?.[part],
@@ -253,7 +270,9 @@ export function resolvePreset(preset, library, list) {
       });
   }
   if (!rows.length) throw Error(t("한 행 이상 사용하세요."));
-  return reviewed(preset, rows);
+  const plan = reviewed(preset, rows);
+  plans?.set(preset, plan);
+  return plan;
 }
 
 export function validate(doc) {
@@ -280,9 +299,10 @@ export function validate(doc) {
     required(text);
   }
   const library = new Map(doc.library.map((x) => [x.id, x]));
+  const resolve = createPresetResolver(library, list);
   for (const p of all) {
     try {
-      turnCount(resolvePreset(p, library, list));
+      turnCount(resolve(p));
     } catch (e) {
       throw Error(p.name + " · " + e.message);
     }

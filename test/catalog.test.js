@@ -47,6 +47,47 @@ test("catalog invalidates only changed sources, lists and their dependent combin
   assert.deepEqual(search(third.entries, "updated"), []);
 });
 
+test("catalog resolves a shared list once per edit and keeps combo gates local", () => {
+  const catalog = createCatalog();
+  let reads = 0;
+  const source = {
+    id: "s",
+    title: "shared",
+    get text() {
+      reads++;
+      return "{{input.place}}";
+    },
+  };
+  const doc = {
+    library: [source],
+    list: [
+      {
+        id: "l",
+        name: "list",
+        rows: [{ rowId: "r", ref: "s", repeat: 1, inputs: true }],
+      },
+    ],
+    combos: Array.from({ length: 20 }, (_, i) => ({
+      id: "c" + i,
+      name: "combo " + i,
+      parts: ["l", "l"],
+      partIds: ["a", "b"],
+      gates: i === 0 ? [{ name: "review", partId: "a", rowId: "r" }] : [],
+    })),
+  };
+  const { entries } = catalog(doc);
+  assert.equal(reads, 1);
+  assert.equal(entries.get("c0").hasReview, true);
+  assert.equal(entries.get("c1").hasReview, false);
+  assert.equal(entries.get("c19").count, 2);
+  const changed = catalog({
+    ...doc,
+    library: [{ id: "s", title: "shared", text: "missing input" }],
+  });
+  assert.equal(changed.entries.get("l").count, "—");
+  assert.equal(changed.entries.get("c19").count, "—");
+});
+
 test("quick summary follows enabled rows, nested reviews and invalid edits", () => {
   const catalog = createCatalog();
   const doc = initial();
