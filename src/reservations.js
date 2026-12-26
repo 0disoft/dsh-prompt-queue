@@ -1,7 +1,11 @@
-import { conflict, fingerprint } from "./host-store.js";
+import { conflict } from "./host-store.js";
 import { HOLD } from "./wire.js";
-
-const retention = 7 * 86400000;
+import {
+  commandTimeError,
+  fingerprint,
+  receiptCutoff,
+  validKey,
+} from "./receipts.js";
 
 export function initializeReservations(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS reservations(
@@ -16,18 +20,10 @@ export function initializeReservations(db) {
     .prepare(
       "SELECT coalesce(max(b.value), 0) AS serial FROM reservations r, json_each(r.result, '$.batches') b WHERE r.created >= ?",
     )
-    .get(Date.now() - retention).serial;
+    .get(receiptCutoff()).serial;
 }
 
-export function reservations({
-  db,
-  records,
-  queue,
-  watches,
-  busy,
-  confirmed,
-  validKey,
-}) {
+export function reservations({ db, records, queue, watches, busy, confirmed }) {
   const read = db.prepare(
     "SELECT revision,json_extract(body,'$.runId') AS runId FROM runs WHERE session=?",
   );
@@ -139,15 +135,14 @@ export function reservations({
       if (!validKey(id)) throw conflict(400);
       const old = db.prepare("SELECT * FROM reservations WHERE id=?").get(id);
       if (old) {
-        if (old.created < Date.now() - retention) throw conflict(410);
+        if (old.created < receiptCutoff()) throw conflict(410);
         if (old.targets !== targetHash || (digest && digest !== old.digest))
           throw conflict(409);
         return report(targets, JSON.parse(old.result), clientId);
       }
       if (mode === "receipt") return { accepted: false };
-      if (!Number.isSafeInteger(created) || created > Date.now() + 60000)
-        throw conflict(400);
-      if (created < Date.now() - retention) throw conflict(410);
+      const timeError = commandTimeError(created);
+      if (timeError) throw conflict(timeError);
     }
     if (!enabled()) throw conflict(409);
     const plan = confirmed(payload.plan);
@@ -180,7 +175,7 @@ export function reservations({
         if (response.error) throw conflict(response.error);
       }
       db.prepare("DELETE FROM reservations WHERE created<?").run(
-        Date.now() - retention,
+        receiptCutoff(),
       );
       db.prepare("INSERT INTO reservations VALUES(?,?,?,?,?)").run(
         id,

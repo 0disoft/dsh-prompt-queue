@@ -1,12 +1,8 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { canTransfer, MAX_TURNS } from "./wire.js";
 import { nativeHost } from "./native-host.js";
+import { fingerprint as digest, receiptCutoff, validKey } from "./receipts.js";
 
-const retention = 7 * 24 * 60 * 60 * 1000;
-const digest = (value) =>
-  createHash("sha256").update(JSON.stringify(value)).digest("hex");
-const validId = (id) =>
-  typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id);
 const validTexts = (texts) =>
   Array.isArray(texts) &&
   texts.length > 0 &&
@@ -98,7 +94,7 @@ export function batchStore(db, mutate, summaries) {
       typeof session !== "string" ||
       !session.trim() ||
       session.length > 512 ||
-      (batchId !== undefined && !validId(batchId)) ||
+      (batchId !== undefined && !validKey(batchId)) ||
       (action !== "status" && query && !batchId) ||
       (!query && !transfer && (action !== "submit" || !validTexts(texts))) ||
       (transfer &&
@@ -128,7 +124,7 @@ export function batchStore(db, mutate, summaries) {
         );
     let payload;
     const result = transaction(() => {
-      expire.run(Date.now() - retention);
+      expire.run(receiptCutoff());
       const row = query && !batchId ? pending.get(session) : get.get(id);
       if (row) {
         if (

@@ -35,6 +35,7 @@
     "src/journal.js",
     "src/native-host.js",
     "src/batches.js",
+    "src/receipts.js",
     "src/history.js",
     "src/native-history.js",
     "src/checkpoint.js",

@@ -2,12 +2,12 @@ import { checkpointWriter } from "./dispatch.js";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { mkdirSync } from "node:fs";
-import { randomUUID, createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { initialize, unpack, pack } from "./journal.js";
 import { HOLD, checkpointBytes, RUN_LIMIT } from "./wire.js";
+import { fingerprint } from "./receipts.js";
 
-export const fingerprint = (value) =>
-  createHash("sha256").update(JSON.stringify(value)).digest("hex");
+export { fingerprint };
 export const conflict = (status, message = "Queue state changed") =>
   Object.assign(Error(message), { status });
 

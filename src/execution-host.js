@@ -3,17 +3,15 @@ import { profileDispatch } from "./dispatch.js";
 import { initializeReservations, reservations } from "./reservations.js";
 import { createQueue } from "./runner.js";
 import { hostSessions } from "./host-sessions.js";
-import {
-  openExecution,
-  hostStore,
-  fingerprint,
-  conflict,
-} from "./host-store.js";
+import { openExecution, hostStore, conflict } from "./host-store.js";
 import { HOLD, MAX_TURNS } from "./wire.js";
+import {
+  commandTimeError,
+  fingerprint,
+  receiptCutoff,
+  validKey,
+} from "./receipts.js";
 
-const ttl = 7 * 86400000;
-const validKey = (value) =>
-  typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
 function confirmed(plan) {
   if (
     typeof plan?.name !== "string" ||
@@ -104,7 +102,6 @@ function initializeHost(storage, scope, optimize) {
     watches,
     busy,
     confirmed,
-    validKey,
   });
   function disconnect(id, clientId = undefined) {
     const clients = watches.get(id);
@@ -402,8 +399,8 @@ function initializeHost(storage, scope, optimize) {
       return { record, ...state };
     }
     if (!validKey(commandId)) throw conflict(400);
-    const prior = storage.receipt(commandId, Date.now() - ttl);
-    if (prior && prior.created < Date.now() - ttl) throw conflict(410);
+    const prior = storage.receipt(commandId, receiptCutoff());
+    if (prior && prior.created < receiptCutoff()) throw conflict(410);
     if (action === "receipt") {
       if (!prior || prior.digest !== data.digest) throw conflict(409);
       return prior.result ? JSON.parse(String(prior.result)) : { error: 423 };
@@ -414,14 +411,10 @@ function initializeHost(storage, scope, optimize) {
       if (!prior.result) throw conflict(423);
       return JSON.parse(String(prior.result));
     }
-    if (
-      !Number.isSafeInteger(data.created) ||
-      data.created > Date.now() + 60000
-    )
-      throw conflict(400);
-    if (data.created < Date.now() - ttl) throw conflict(410);
+    const timeError = commandTimeError(data.created);
+    if (timeError) throw conflict(timeError);
     if (busy.has(id)) throw conflict(409);
-    db.prepare("DELETE FROM commands WHERE created<?").run(Date.now() - ttl);
+    db.prepare("DELETE FROM commands WHERE created<?").run(receiptCutoff());
     db.prepare("INSERT INTO commands VALUES(?,?,?,NULL)").run(
       commandId,
       digest,
