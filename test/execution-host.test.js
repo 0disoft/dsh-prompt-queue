@@ -963,3 +963,40 @@ test("an accepted append survives two failed reads and synchronizes without repl
     else delete globalThis.window;
   }
 });
+
+test("status rechecks the journal across completion and a new run in the same session", async (t) => {
+  const f = fixture(t);
+  const host = f.open();
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const request = start();
+  request.payload.plan.items = [{ text: "A" }];
+  const first = await host.execute(request);
+  const seen = await host.execute(status);
+  assert.equal(seen.runId, first.runId);
+  const stale = {
+    ...status,
+    snapshot: seen.snapshot,
+    since: seen.revision,
+    expectedRevision: seen.revision,
+    runId: seen.runId,
+  };
+  const unchanged = await host.execute({ ...stale, runId: "wrong" });
+  assert.equal(unchanged.runId, first.runId);
+  assert.equal(unchanged.run, undefined);
+  f.finish();
+  t.mock.timers.tick(200);
+  await tick();
+  const done = await host.execute(stale);
+  assert.equal(done.runId, null);
+  assert.ok(done.revision > first.revision);
+  const next = await host.execute({
+    ...start(),
+    expectedRevision: done.revision,
+  });
+  assert.ok(next.runId);
+  assert.notEqual(next.runId, first.runId);
+  const current = await host.execute(stale);
+  assert.equal(current.runId, next.runId);
+  assert.equal(current.revision, host.read("s").revision);
+  assert.equal(current.run.total, 2);
+});

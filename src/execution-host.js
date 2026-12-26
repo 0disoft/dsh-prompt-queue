@@ -139,11 +139,21 @@ function initializeHost(storage, scope, optimize) {
   }
   const snapshots = new WeakMap();
   const gates = new Map();
+  // Every journal write advances revision. Check it in the same statement
+  // and skip parsing the checkpoint only for a host-observed match.
+  const cursors = new Map();
   const cursor = db.prepare(
-    "SELECT revision,json_extract(body,'$.runId') AS runId FROM runs WHERE session=?",
+    "SELECT revision, CASE WHEN revision=? THEN ? ELSE json_extract(body,'$.runId') END AS runId FROM runs WHERE session=?",
   );
   function view(id) {
-    const row = cursor.get(id);
+    const cached = cursors.get(id);
+    const row = cursor.get(cached?.revision ?? null, cached?.runId ?? null, id);
+    if (!row?.runId) cursors.delete(id);
+    else if (row.revision !== cached?.revision) {
+      if (!cached && cursors.size >= 256)
+        cursors.delete(cursors.keys().next().value);
+      cursors.set(id, row);
+    }
     const run = queue.get(id) ?? null;
     if (run && !snapshots.has(run)) snapshots.set(run, crypto.randomUUID());
     if (
