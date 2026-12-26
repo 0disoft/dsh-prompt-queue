@@ -501,3 +501,231 @@ test("losing ownership after the next reservation prevents the next RPC", async 
     db.close();
   }
 });
+
+async function sharedFixture(t) {
+  const f = fixture(t);
+  const host = f.open();
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  const req = start();
+  req.sync = true;
+  req.payload.sharedReview = true;
+  req.payload.plan.items = [
+    { text: "A", review: true },
+    { text: "B", review: true },
+    { text: "C" },
+  ];
+  await host.execute(req);
+  const advance = async () => {
+    f.finish();
+    t.mock.timers.tick(200);
+    await tick();
+  };
+  await advance();
+  const read = (clientId = "first", options = {}) =>
+    host.execute({ ...status, clientId, sync: true, ...options });
+  const send = (state, action, payload = state.gate, clientId = "second") => ({
+    ...command(state, action, payload),
+    clientId,
+    sync: true,
+  });
+  const pump = async () => {
+    const view = await read("second");
+    await read("second", {
+      expectedRevision: view.revision,
+      runId: view.runId,
+    });
+    await tick();
+  };
+  return { ...f, host, read, send, advance, pump };
+}
+
+test("closing the first screen retains exactly one shared approval across handoff and receipt loss", async (t) => {
+  const f = await sharedFixture(t);
+  const a = await f.read();
+  assert.equal(a.gate.stepId, a.run.pending[0].key);
+  await f.host.execute({ ...base, action: "detach" });
+  t.mock.timers.tick(20000);
+  await tick();
+  const b = await f.read("second");
+  assert.deepEqual(b.gate, a.gate);
+  assert.deepEqual(await f.host.execute(f.send(b, "resume", null)), {
+    error: 409,
+  });
+  const approve = f.send(b, "approve");
+  const ack = await f.host.execute(approve);
+  assert.ok(ack.revision > b.revision);
+  const { fingerprint } = await import("../src/host-store.js");
+  assert.deepEqual(
+    await f.host.execute({
+      ...base,
+      clientId: "second",
+      action: "receipt",
+      commandId: approve.commandId,
+      digest: fingerprint(approve),
+    }),
+    ack,
+  );
+  assert.deepEqual(await f.host.execute(approve), ack);
+  await f.pump();
+  assert.equal(f.sent.length, 2);
+  await f.advance();
+  const next = await f.read();
+  assert.notEqual(next.gate.gateId, b.gate.gateId);
+  assert.deepEqual(await f.host.execute(f.send(next, "approve", b.gate)), {
+    error: 409,
+  });
+  assert.deepEqual(await f.host.execute(f.send(b, "approve")), { error: 409 });
+  await f.pump();
+  assert.equal(f.sent.length, 2);
+  assert.deepEqual((await f.read()).gate, next.gate);
+});
+
+for (const [first, second] of [
+  ["approve", "approve"],
+  ["stop", "approve"],
+  ["approve", "stop"],
+])
+  test("only one shared action wins: " + first + " vs " + second, async (t) => {
+    const f = await sharedFixture(t);
+    const a = await f.read();
+    const b = await f.read("second");
+    const [winner, loser] = await Promise.allSettled([
+      f.host.execute(f.send(a, first, a.gate, "first")),
+      f.host.execute(f.send(b, second)),
+    ]);
+    assert.equal(winner.status, "fulfilled");
+    assert.equal(winner.value.error, undefined);
+    assert.equal(loser.reason.status, 409);
+    await f.pump();
+    assert.equal(f.sent.length, first === "stop" ? 1 : 2);
+    assert.equal((await f.read()).run.active, first !== "stop");
+  });
+
+test("edits invalidate the displayed gate and missing revisions return a full projection", async (t) => {
+  const f = await sharedFixture(t);
+  const a = await f.read();
+  const change = async (state, action, value) =>
+    f.host.execute(
+      f.send(state, "change", { key: state.gate.stepId, action, value }),
+    );
+  await change(a, "edit", "Edited");
+  const delta = await f.read("first", {
+    snapshot: a.snapshot,
+    since: a.revision,
+  });
+  assert.equal(delta.delta.from, a.revision);
+  assert.equal(a.run.pending[0].text, "B");
+  assert.equal(delta.delta.patch.pending[0].text, "Edited");
+  assert.notEqual(delta.gate.gateId, a.gate.gateId);
+  assert.equal(delta.gate.stepId, a.gate.stepId);
+  assert.deepEqual(await f.host.execute(f.send(delta, "approve", a.gate)), {
+    error: 409,
+  });
+  await change(delta, "down");
+  const full = await f.read("first", {
+    snapshot: a.snapshot,
+    since: a.revision,
+  });
+  assert.equal(full.delta, undefined);
+  assert.equal(full.run.pending[0].text, "C");
+  assert.notEqual(full.gate.stepId, a.gate.stepId);
+  assert.deepEqual(await f.host.execute(f.send(full, "approve", delta.gate)), {
+    error: 409,
+  });
+  assert.equal(f.sent.length, 1);
+});
+
+test("foreign profile cannot use or resolve another profile's approval", async (t) => {
+  const first = await sharedFixture(t);
+  const other = fixture(t);
+  const second = other.open();
+  const a = await first.read();
+  const approve = first.send(a, "approve");
+  assert.deepEqual(await second.execute(approve), { error: 409 });
+  assert.equal((await second.execute({ ...status, sync: true })).run, null);
+  assert.deepEqual((await first.read()).gate, a.gate);
+  assert.equal(first.sent.length, 1);
+  assert.equal(other.sent.length, 0);
+});
+
+test("turning off sharing keeps the review and requires a fresh single-screen decision", async (t) => {
+  const f = await sharedFixture(t);
+  const b = await f.read("second");
+  const ack = await f.host.execute(f.send(b, "disableSharing", null));
+  assert.ok(ack.revision > b.revision);
+  assert.equal((await f.read()).run, null);
+  assert.deepEqual(
+    await f.host.execute(f.send(b, "approve", b.gate, "first")),
+    { error: 423 },
+  );
+  assert.deepEqual(await f.host.execute(f.send(b, "resume", null)), {
+    error: 409,
+  });
+  const next = await f.read("second");
+  assert.equal(next.run.sharedReview, false);
+  assert.equal(next.gate, null);
+  assert.equal(next.run.reason, HOLD.review);
+  assert.equal(f.sent.length, 1);
+  const resumed = await f.host.execute(f.send(next, "resume", null));
+  assert.ok(resumed.revision > next.revision);
+  await f.pump();
+  assert.equal(f.sent.length, 2);
+});
+
+test("an unresolved previous request cannot be confirmed with approve or resume", async (t) => {
+  const f = fixture(t);
+  const h = f.open();
+  const req = start();
+  req.sync = true;
+  req.payload.sharedReview = true;
+  await h.execute(req);
+  await h.execute({ ...base, action: "detach" });
+  await tick();
+  const view = await h.execute({ ...base, action: "inspect", sync: true });
+  assert.ok(view.record.state.current);
+  assert.equal(view.gate, null);
+  for (const action of ["approve", "resume"]) {
+    assert.deepEqual(
+      await h.execute({ ...command(view, action), sync: true }),
+      { error: 409 },
+    );
+  }
+  assert.equal(h.read("s").state.current.text, "A");
+  assert.equal(f.sent.length, 1);
+});
+
+test("a second client reconciles lost approval by receipt and never resubmits", async (t) => {
+  const f = await sharedFixture(t);
+  const { remoteQueue } = await import("../src/remote-queue.js");
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
+  globalThis.window = new EventTarget();
+  const actions = [];
+  const q = remoteQueue(
+    async (doc) => {
+      actions.push(doc.action);
+      const result = await f.host.execute(JSON.parse(JSON.stringify(doc)));
+      if (result.error)
+        throw Object.assign(Error("rejected"), { rejected: true });
+      if (doc.action === "approve") throw Error("lost after acceptance");
+      return JSON.parse(JSON.stringify(result));
+    },
+    { pending: () => false },
+  );
+  t.after(() => {
+    q.dispose();
+    if (previous) Object.defineProperty(globalThis, "window", previous);
+    else delete globalThis.window;
+  });
+  await q.inspect("s");
+  const gate = q.get("s").gate;
+  assert.ok(gate);
+  assert.equal(await q.approve("s", gate), true);
+  assert.deepEqual(actions, ["inspect", "approve", "receipt", "status"]);
+  await f.pump();
+  await f.advance();
+  await q.inspect("s");
+  assert.notEqual(q.get("s").gate.gateId, gate.gateId);
+  assert.equal(await q.approve("s", gate), false);
+  await f.pump();
+  assert.equal(f.sent.length, 2);
+});

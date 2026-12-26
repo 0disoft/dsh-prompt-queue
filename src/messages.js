@@ -1,4 +1,25 @@
 export const messages = {
+  "다른 화면에서도 조작 허용 · 해제하면 이 화면에서만 조작": {
+    en: "Allow control on other screens · Uncheck to use only this screen",
+    "zh-Hans": "允许其他窗口操作 · 取消勾选后仅限此窗口",
+    es: "Permitir otras pantallas · Desmarca para controlar solo desde aquí",
+    fr: "Autoriser les autres écrans · Décochez pour limiter le contrôle à cet écran",
+    hi: "अन्य स्क्रीन से नियंत्रण की अनुमति दें · केवल इस स्क्रीन के लिए चयन हटाएँ",
+  },
+  "이번 실행만 · 같은 프로필의 다른 화면에서도 검토 및 조작 허용": {
+    en: "Allow review and control from other screens on this profile for this run",
+    "zh-Hans": "仅本次运行 · 允许同一配置下的其他窗口审核与操作",
+    es: "Permitir revisar y controlar esta ejecución desde otras pantallas del mismo perfil",
+    fr: "Autoriser la validation et le contrôle de cette exécution sur les autres écrans du même profil",
+    hi: "इस बार इसी प्रोफ़ाइल की अन्य स्क्रीन पर समीक्षा और नियंत्रण की अनुमति दें",
+  },
+  "검토 대상이 달라졌거나 이미 처리됐습니다. 최신 상태를 확인하세요.": {
+    en: "This review changed or was already handled. Check the latest state.",
+    "zh-Hans": "审核内容已更改或已处理。请查看最新状态。",
+    es: "La revisión cambió o ya se procesó. Consulta el estado actual.",
+    fr: "Cette validation a changé ou a déjà été traitée. Vérifiez l’état actuel.",
+    hi: "समीक्षा बदल चुकी है या पूरी हो गई है। नवीनतम स्थिति देखें।",
+  },
   "이번 실행만 · 창을 닫아도 계속 (DSH 호스트 실행 중에만)": {
     en: "Keep this run going after closing the window (requires a running DSH host)",
     "zh-Hans": "仅本次运行 · 关闭窗口后继续（DSH 主机须保持运行）",

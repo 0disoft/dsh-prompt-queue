@@ -51,11 +51,15 @@ async function request(doc) {
       Error(
         response.status === 423
           ? t("다른 호스트 또는 이전 버전의 실행 기록을 확인하세요.")
-          : response.status === 413
+          : response.status === 409 && doc.action === "approve"
             ? t(
-                "저장 용량을 초과했습니다. 목록은 2 MiB, 실행은 8 MiB까지 저장됩니다.",
+                "검토 대상이 달라졌거나 이미 처리됐습니다. 최신 상태를 확인하세요.",
               )
-            : t("세션 또는 실행 상태를 다시 확인하세요."),
+            : response.status === 413
+              ? t(
+                  "저장 용량을 초과했습니다. 목록은 2 MiB, 실행은 8 MiB까지 저장됩니다.",
+                )
+              : t("세션 또는 실행 상태를 다시 확인하세요."),
       ),
       { rejected: response.status < 500 },
     );
@@ -269,17 +273,19 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
   const [advanced, setAdvanced] = useState(false);
   const [autoResume, setAutoResume] = useState(false);
   const [background, setBackground] = useState(false);
+  const [sharedReview, setSharedReview] = useState(false);
   useEffect(() => {
     return queue.watchResume(sessionId);
   }, [queue, sessionId]);
   useEffect(() => {
     if (active) {
       setAdvanced(true);
-      if (run?.automatic) setRecord(null);
+      if (run?.automatic || run?.sharedReview) setRecord(null);
       setAutoResume(false);
       setBackground(false);
+      setSharedReview(false);
     }
-  }, [active, run?.automatic]);
+  }, [active, run?.automatic, run?.sharedReview]);
   const [feedback, setFeedback] = useState(null);
   const [receipt, setReceipt] = useState(null);
   useEffect(() => {
@@ -345,8 +351,15 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
       if (advanced) {
         sending.current = true;
         try {
-          await queue.start(sessionId, plan, autoResume, background);
+          await queue.start(
+            sessionId,
+            plan,
+            autoResume,
+            background,
+            sharedReview,
+          );
           setBackground(false);
+          setSharedReview(false);
           onAccepted?.();
           return true;
         } catch (e) {
@@ -400,7 +413,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
         setSaving(false);
       }
     },
-    [sessionId, queue, advanced, waiting, autoResume, background],
+    [sessionId, queue, advanced, waiting, autoResume, background, sharedReview],
   );
   const opening = useRef(0);
   function close() {
@@ -416,6 +429,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
     if (!queue.get(sessionId)?.active) setAdvanced(false);
     setAutoResume(false);
     setBackground(false);
+    setSharedReview(false);
     dialog.current.close();
   }
   async function open(language = readPreference()) {
@@ -555,6 +569,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
                     if (!mode) {
                       setAutoResume(false);
                       setBackground(false);
+                      setSharedReview(false);
                     }
                     setAdvanced(mode);
                     setFeedback(null);
@@ -591,6 +606,19 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
                   onChange={(e) => setBackground(e.target.checked)}
                 />
                 {t("이번 실행만 · 창을 닫아도 계속 (DSH 호스트 실행 중에만)")}
+              </label>
+            )}
+            {advanced && (
+              <label className="pq-auto">
+                <input
+                  type="checkbox"
+                  disabled={saving}
+                  checked={sharedReview}
+                  onChange={(e) => setSharedReview(e.target.checked)}
+                />
+                {t(
+                  "이번 실행만 · 같은 프로필의 다른 화면에서도 검토 및 조작 허용",
+                )}
               </label>
             )}
             {feedback?.error && (

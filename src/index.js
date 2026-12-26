@@ -161,6 +161,7 @@ export function apply(ctx) {
                     protocol: 2,
                     authority: "host",
                     background: true,
+                    sharedReview: true,
                   }),
                 );
               if (req.method === "GET")

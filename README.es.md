@@ -1,6 +1,6 @@
 # DSH Prompt Queue
 
-> **1.1.0** · Antes de actualizar, comprueba los envíos pendientes en 0.x, cierra todas las ventanas y los servidores y copia el perfil. El trabajo sin enviar se migra en pausa. runs.sqlite conserva texto sin cifrar. No vuelvas a ejecutar la cola antigua.
+> **1.2.0** · Antes de actualizar, comprueba los envíos pendientes en 0.x, cierra todas las ventanas y los servidores y copia el perfil. El trabajo sin enviar se migra en pausa. runs.sqlite conserva texto sin cifrar. No vuelvas a ejecutar la cola antigua.
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
@@ -9,6 +9,8 @@ Plugin de cliente web para DeepSeek Harness `>=0.3.0-rc.4`.
 **Cola nativa** añade la lista o combinación completa a DSH de forma predeterminada, incluso durante una ejecución. Pueden esperar 100 turnos, sin contar el actual. Si el lote no cabe, no se añade nada. Gestiona los mensajes en el chat. Elige **Ejecución avanzada** para enviar turno a turno, revisar, repetir con condiciones y recuperar la ejecución.
 
 La ejecución avanzada continúa cuando la solicitud termina correctamente y la sesión queda libre. Para reanudar al volver a abrir la misma sesión, activa la opción antes de cada ejecución (desactivada por defecto). Continuar con la ventana cerrada es una opción independiente, desactivada por defecto y válida solo para esta ejecución mientras el host DSH siga activo. Desmárcala para pausar después del turno actual. El permiso caduca al reiniciar el host. Las revisiones, pausas manuales, otras entradas y resultados inciertos requieren tu intervención.
+
+**Revisión compartida** está desactivada por defecto. Antes de iniciar una ejecución avanzada, permite el control desde otras pantallas del propietario en el mismo perfil. Durante la revisión puedes cerrar la primera y aprobar el siguiente mensaje en otra. Los cambios renuevan la revisión. Solo se aplica la primera aprobación o parada. La ejecución en segundo plano requiere permiso aparte.
 
 Antes de guardar o importar, **Comparar cambios** muestra los turnos modificados y las revisiones por lista y combinación. Selecciona un texto vinculado para verlo. Actualiza los resúmenes para verificar los turnos transferidos en el mismo registro. Solo se cuentan los finales confirmados por DSH. Sin historial o enlace de lote, el resultado puede quedar sin verificar. Solo se mide el tiempo de ejecución avanzada.
 
@@ -34,7 +36,7 @@ Requisitos: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.1.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.2.0.tgz
 ```
 
 Reinicia el perfil web después de instalar. Para desinstalar (las listas guardadas se conservan):

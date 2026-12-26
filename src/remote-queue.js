@@ -42,15 +42,35 @@ export function remoteQueue(request, submissions) {
       clientId,
       connected: local.watchers > 0,
       auto: auto && !submissions.pending(id),
+      sync: true,
+      since: local.revision,
       snapshot: local.snapshot,
       expectedRevision: local.revision,
       runId: local.runId,
     });
     if (local.sequence !== ticket) return result.record;
+    if (result.delta) {
+      const { from, base, patch } = result.delta;
+      if (
+        !local.run ||
+        from !== local.revision ||
+        base !== local.snapshot ||
+        result.runId !== local.runId ||
+        ![from, from + 1].includes(result.revision)
+      ) {
+        local.snapshot = undefined;
+        return refresh(id, "inspect");
+      }
+      result.run = { ...local.run, ...patch };
+    }
     local.snapshot = result.snapshot;
     local.revision = result.revision;
     local.runId = result.runId;
-    if (result.run !== undefined) notify(local, result.run);
+    if (result.run !== undefined) {
+      notify(local, result.run ? { ...result.run, gate: result.gate } : null);
+    } else if (local.run && local.run.gate?.gateId !== result.gate?.gateId) {
+      notify(local, { ...local.run, gate: result.gate });
+    }
     return result.record;
   }
   async function command(id, action, payload = null, record = null) {
@@ -66,6 +86,7 @@ export function remoteQueue(request, submissions) {
       const doc = {
         operation: "command",
         action,
+        sync: true,
         session: id,
         clientId,
         commandId: crypto.randomUUID(),
@@ -115,6 +136,12 @@ export function remoteQueue(request, submissions) {
   function control(id, action, payload = null) {
     const local = state(id);
     const runId = local.runId;
+    if (
+      action === "stop" &&
+      payload &&
+      (local.control || payload.gateId !== local.run?.gate?.gateId)
+    )
+      return Promise.resolve(false);
     const send = () => command(id, action, payload).catch(() => false);
     // A quick Stop after Resume must not disappear while its reply is in flight.
     // Never defer a turn cancellation or an approval to another step.
@@ -182,8 +209,10 @@ export function remoteQueue(request, submissions) {
       const record = await refresh(id, "inspect");
       return state(id).run?.active ? null : record;
     },
-    start: (id, plan, autoResume, background = false) =>
-      command(id, "start", { plan, autoResume, background }),
+    start: (id, plan, autoResume, background = false, sharedReview = false) =>
+      command(id, "start", { plan, autoResume, background, sharedReview }),
+    approve: (id, gate) => control(id, "approve", gate),
+    disableSharing: (id) => control(id, "disableSharing"),
     disableBackground: (id) => control(id, "disableBackground"),
     async admitRecovery(id, record, decision) {
       await command(id, "recover", { decision, result: record.result }, record);
@@ -195,7 +224,7 @@ export function remoteQueue(request, submissions) {
     append: (id, plan) => control(id, "append", { plan }),
     pause: (id) => control(id, "pause"),
     resume: (id) => control(id, "resume"),
-    stop: (id) => control(id, "stop"),
+    stop: (id, gate) => control(id, "stop", gate),
     cancel: (id) => control(id, "cancel"),
     change: (id, key, action, value) =>
       control(id, "change", { key, action, value }),

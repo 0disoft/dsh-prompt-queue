@@ -25,13 +25,17 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
   } = run;
   const edit = useCallback(
     (item) => {
-      queue.pause(id);
-      setDraft({ key: item?.key, text: item?.text ?? "" });
+      if (!run.gate) queue.pause(id);
+      setDraft({ key: item?.key, text: item?.text ?? "", gate: run.gate });
       say("");
     },
-    [queue, id],
+    [queue, id, run.gate],
   );
   async function apply() {
+    if (draft.gate && draft.gate.gateId !== queue.get(id)?.gate?.gateId)
+      return say(
+        t("검토 대상이 달라졌거나 이미 처리됐습니다. 최신 상태를 확인하세요."),
+      );
     if (
       !(await queue.change(
         id,
@@ -108,6 +112,26 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
               )}
             </p>
           )}
+          {run.gate && !draft && (
+            <div
+              key={run.gate.gateId}
+              aria-live="polite"
+              className="pq-current"
+            >
+              <strong>{t("승인 후 다음 전송")}</strong>
+              <p>{pending[0].text}</p>
+            </div>
+          )}
+          {run.sharedReview && (
+            <label className="pq-auto">
+              <input
+                type="checkbox"
+                checked
+                onChange={() => queue.disableSharing(id)}
+              />
+              {t("다른 화면에서도 조작 허용 · 해제하면 이 화면에서만 조작")}
+            </label>
+          )}
           {run.background && (
             <label className="pq-auto">
               <input
@@ -149,8 +173,17 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
             {reason ? (
               <button
                 className="start"
-                disabled={!!draft || !canResume(run)}
-                onClick={() => queue.resume(id)}
+                key={run.gate?.gateId}
+                disabled={
+                  !!draft ||
+                  !canResume(run) ||
+                  (review && run.sharedReview && !run.gate)
+                }
+                onClick={() =>
+                  review && run.sharedReview
+                    ? queue.approve(id, run.gate)
+                    : queue.resume(id)
+                }
               >
                 {review ? t("승인 후 계속") : t("재개")}
               </button>
@@ -180,7 +213,7 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
             >
               {t("현재 턴 취소")}
             </button>
-            <button onClick={() => queue.stop(id)}>
+            <button onClick={() => queue.stop(id, run.gate)}>
               {t("남은 전송 중단")}
             </button>
           </div>

@@ -1,6 +1,6 @@
 # DSH Prompt Queue
 
-> **1.1.0** · Before upgrading, reconcile pending requests in 0.x, close all 0.x clients and hosts and back up the profile. Unsent work migrates on hold. The old runs.sqlite retains plaintext. Never replay an old queue after cutover.
+> **1.2.0** · Before upgrading, reconcile pending requests in 0.x, close all 0.x clients and hosts and back up the profile. Unsent work migrates on hold. The old runs.sqlite retains plaintext. Never replay an old queue after cutover.
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
@@ -9,6 +9,8 @@ A web client plugin for DeepSeek Harness `>=0.3.0-rc.4`.
 **Native queue** is the default. It appends a whole list or combination to DSH, even during a run. Up to 100 turns may wait, excluding the current turn. If the batch does not fit, nothing is added. Manage queued messages in the chat. Select **Advanced run** for per-turn dispatch, review points, conditional repeats and PQ recovery.
 
 Advanced runs continue after the previous request completes successfully and the session becomes idle. To continue when you reopen the same session, opt in before starting each run (off by default). Separately, opt in to continue with the window closed for this run only. This is off by default and requires the DSH host to stay running. Uncheck during a run to pause after the current turn. Host restarts clear consent. Review points, manual pauses, other input and uncertain results still require your attention.
+
+**Shared review** is off by default. Before starting an advanced run, allow review and control on other owner screens in the same profile. At a review point, close the first screen and approve the displayed next message from another. Edits refresh the target. Only the first competing approval or stop takes effect. Background execution requires separate consent.
 
 Use **Compare changes** before saving or importing to check changed turns and review positions in each list and combination. Select a linked prompt to inspect it. Open or refresh **Run summaries** to check transferred turns in the same record. Only verified DSH completions count. Missing history or expired batch links can leave results unverified. Timing covers advanced execution only.
 
@@ -34,7 +36,7 @@ Requirements: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.1.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.2.0.tgz
 ```
 
 Restart the web profile after installation. To remove the plugin (saved lists are kept):

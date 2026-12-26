@@ -1144,12 +1144,28 @@ try {
     .getByText("미리보기", { exact: true })
     .click();
   await settings.getByLabel("1턴 후 검토").check();
+  const share = settings.getByLabel(/같은 프로필의 다른 화면에서도 검토/);
+  assert.equal(await share.isChecked(), false);
+  await share.check();
   await away.check();
   assert.equal(await optIn.isChecked(), false);
   await settings.getByText("고급 실행 시작 · 3턴", { exact: true }).click();
   await settings
     .getByText("검토 대기", { exact: true })
     .waitFor({ timeout: 45000 });
+  const observer = await context.newPage();
+  await observer.goto(settings.url());
+  await observer
+    .locator('[title="Prompt Queue"]')
+    .first()
+    .click({ timeout: 20000 });
+  await observer
+    .getByText("승인 후 계속", { exact: true })
+    .waitFor({ timeout: 15000 });
+  assert.equal(
+    await observer.locator(".pq-current p").innerText(),
+    await settings.locator(".pq-current p").innerText(),
+  );
   const runningAway = settings.getByLabel(/창을 닫아도 계속 · 해제하면/);
   assert.equal(await runningAway.isChecked(), true);
   await runningAway.click();
@@ -1176,8 +1192,46 @@ try {
   await append.getByRole("button", { name: "닫기", exact: true }).click();
   assert.equal(await settings.locator(".pq-batch").count(), 4);
   assert.equal(await settings.locator(".pq-pending article").count(), 86);
+  await observer.locator(".pq-pending article").nth(85).waitFor();
   await settings.getByText("남은 전송 중단", { exact: true }).click();
   await settings.locator(".pq-run[data-live=false]").waitFor();
+  await observer.locator(".pq-run[data-live=false]").waitFor();
+  console.log(
+    "Verified shared review, pending updates and terminal state across two screens",
+  );
+  // Start on B and close it at the gate. A must see the same pending message.
+  await observer.reload();
+  await observer
+    .locator('[title="Prompt Queue"]')
+    .first()
+    .click({ timeout: 20000 });
+  await observer.locator(".pq-mode button").last().click();
+  await observer.locator(".pq-quick input").fill("Test");
+  await observer
+    .getByRole("option", { name: /^Test\s/ })
+    .first()
+    .click();
+  await observer
+    .locator(".pq-quick + footer")
+    .getByText("미리보기", { exact: true })
+    .click();
+  await observer.getByLabel("1턴 후 검토").check();
+  await observer.getByLabel(/같은 프로필의 다른 화면에서도 검토/).check();
+  await observer.getByText("고급 실행 시작 · 3턴", { exact: true }).click();
+  await observer
+    .getByText("승인 후 계속", { exact: true })
+    .waitFor({ timeout: 45000 });
+  const nextPrompt = await observer.locator(".pq-current p").innerText();
+  await observer.close();
+  const approve = settings.getByText("승인 후 계속", { exact: true });
+  await approve.waitFor({ timeout: 20000 });
+  assert.equal(await settings.locator(".pq-current p").innerText(), nextPrompt);
+  await approve.click();
+  await settings
+    .locator(".pq-run")
+    .getByText(/3\/3 · 완료/)
+    .waitFor({ timeout: 45000 });
+  console.log("Verified shared approval after closing the original screen");
   await settings
     .getByRole("button", { name: "실행 요약", exact: true })
     .click();

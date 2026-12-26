@@ -543,3 +543,22 @@ test("two tabs with the same batch ID both see one native receipt and one insert
     403,
   );
 });
+
+test("review sync and approval require same-origin owner access to this profile", async (t) => {
+  const { call } = await profileServer(t);
+  for (const action of ["status", "inspect", "approve", "disableSharing"]) {
+    const msg = {
+      operation: "command",
+      session: "s",
+      clientId: "screen",
+      action,
+      sync: true,
+    };
+    assert.equal((await call(msg, "guest")).status, 403);
+    assert.equal(
+      (await call(msg, "owner", { site: "cross-site" })).status,
+      403,
+    );
+    assert.equal((await call(msg, "owner", { marker: "1" })).status, 403);
+  }
+});

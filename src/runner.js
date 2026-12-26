@@ -242,7 +242,7 @@ export function createQueue(sessions, store) {
     runs.get(id)?.hold?.(HOLD.manual);
   }
   function resume(id) {
-    runs.get(id)?.resume?.();
+    return runs.get(id)?.resume?.();
   }
   function change(id, key, action, value) {
     return runs.get(id)?.change?.(key, action, value) ?? false;
@@ -285,6 +285,7 @@ export function createQueue(sessions, store) {
       onAccepted = null,
       autoResume = false,
       background = false,
+      sharedReview = false,
       automatic = null,
     },
   ) {
@@ -404,6 +405,7 @@ export function createQueue(sessions, store) {
         free: freeTurns(state),
         automatic: !!automatic,
         background,
+        sharedReview,
         canAppend:
           !signal.aborted &&
           !cancelling &&
@@ -438,6 +440,7 @@ export function createQueue(sessions, store) {
       persist();
       publish();
       wake?.();
+      return true;
     }
     // Only transient busy snapshots may clear themselves. Preserve any
     // intervening user input even if its inbox entry disappears immediately.
@@ -641,6 +644,14 @@ export function createQueue(sessions, store) {
         return tail;
       },
       append,
+      disableSharing() {
+        if (!sharedReview || !handle || signal.aborted) return false;
+        sharedReview = false;
+        // Fence every command issued before returning to a single screen.
+        persist();
+        publish();
+        return true;
+      },
       disableBackground() {
         background = false;
         if (state.reason === HOLD.external && state.cause === "busy") {
@@ -919,7 +930,15 @@ export function createQueue(sessions, store) {
       onAccepted,
       autoResume = false,
       background = false,
-    ) => start(id, preset, reviews, { onAccepted, autoResume, background }),
+      sharedReview = false,
+    ) =>
+      start(id, preset, reviews, {
+        onAccepted,
+        autoResume,
+        background,
+        sharedReview,
+      }),
+    disableSharing: (id) => runs.get(id)?.disableSharing?.(),
     disableBackground: (id) => runs.get(id)?.disableBackground?.(),
     append: (id, preset) => runs.get(id)?.append?.(preset) ?? false,
     stop,

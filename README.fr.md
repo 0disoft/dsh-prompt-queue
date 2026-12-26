@@ -1,6 +1,6 @@
 # DSH Prompt Queue
 
-> **1.1.0** · Avant la mise à jour, vérifiez les envois en attente dans 0.x, fermez toutes les fenêtres et les hôtes et sauvegardez le profil. Les tâches à envoyer restent en pause. runs.sqlite conserve le texte en clair. Ne relancez pas l’ancienne file.
+> **1.2.0** · Avant la mise à jour, vérifiez les envois en attente dans 0.x, fermez toutes les fenêtres et les hôtes et sauvegardez le profil. Les tâches à envoyer restent en pause. runs.sqlite conserve le texte en clair. Ne relancez pas l’ancienne file.
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
@@ -9,6 +9,8 @@ Plugin client web pour DeepSeek Harness `>=0.3.0-rc.4`.
 Par défaut, **File native** ajoute la liste ou la combinaison entière à DSH, même en cours d’exécution. La limite de 100 tours en attente exclut le tour actif. Si le lot dépasse la limite, aucun message n’est ajouté. Gérez la file dans la conversation. Choisissez **Exécution avancée** pour l’envoi tour par tour, les validations, la répétition conditionnelle et la reprise.
 
 L’exécution avancée continue après la réussite de la requête, une fois la session inactive. Pour reprendre à la réouverture de la même session, activez cette option avant chaque exécution (désactivée par défaut). Continuer fenêtre fermée est une option distincte, désactivée par défaut pour chaque exécution. L’hôte DSH doit rester actif. Décochez pour suspendre après le tour en cours. Le redémarrage de l’hôte annule cette autorisation. Les validations, pauses manuelles, autres saisies et résultats incertains exigent une intervention.
+
+**Validation partagée** est désactivée par défaut. Avant une exécution avancée, autorisez les autres écrans du propriétaire du même profil à la contrôler. À une pause de validation, fermez le premier écran et confirmez le prochain message sur un autre. Toute modification renouvelle la validation. Seule la première confirmation ou demande d’arrêt est appliquée. Le fonctionnement en arrière-plan reste indépendant.
 
 Avant l’enregistrement ou l’importation, **Comparer les modifications** indique les tours modifiés et les points de validation par liste et combinaison. Sélectionnez un texte lié pour le consulter. Actualisez les résumés pour vérifier les tours transférés dans le même résultat. Seules les fins confirmées par DSH comptent. Sans historique ou lien de lot, la fin peut rester non vérifiée. Seule l’exécution avancée est chronométrée.
 
@@ -34,7 +36,7 @@ Prérequis : Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.1.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.2.0.tgz
 ```
 
 Redémarrez le profil web après l’installation. Pour désinstaller (les listes enregistrées sont conservées) :

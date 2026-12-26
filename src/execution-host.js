@@ -7,7 +7,7 @@ import {
   fingerprint,
   conflict,
 } from "./host-store.js";
-import { MAX_TURNS } from "./wire.js";
+import { HOLD, MAX_TURNS } from "./wire.js";
 
 const ttl = 7 * 86400000;
 const validKey = (value) =>
@@ -74,28 +74,39 @@ export function executionHost(dir, scope) {
     });
   }
   const queue = createQueue(hostSessions(scope, beforeNext), store);
-  function disconnect(id) {
-    const watcher = watches.get(id);
-    if (!watcher) return;
-    clearTimeout(watcher.timer);
-    watcher.close?.();
+  function disconnect(id, clientId = undefined) {
+    const clients = watches.get(id);
+    if (!clients) return;
+    for (const [key, watcher] of clients) {
+      if (clientId !== undefined && key !== clientId) continue;
+      clearTimeout(watcher.timer);
+      watcher.close?.();
+      clients.delete(key);
+    }
+    if (clients.size) return;
     watches.delete(id);
-    // A screen lease and a live host run have different lifetimes.
-    if (!queue.get(id)?.background) queue.detach(id);
+    const run = queue.get(id);
+    // A shared gate stays on the host without granting unattended execution.
+    if (!run?.background && !(run?.sharedReview && run.reason === HOLD.review))
+      queue.detach(id);
   }
   function heartbeat(id, clientId, auto = false) {
-    const watcher = watches.get(id) ?? { clientId };
-    if (watcher.clientId !== clientId) return;
+    const clients = watches.get(id) ?? new Map();
+    if (clients.size && !clients.has(clientId) && !queue.get(id)?.sharedReview)
+      return;
+    const watcher = clients.get(clientId) ?? {};
     clearTimeout(watcher.timer);
-    watcher.timer = setTimeout(() => disconnect(id), 15000);
+    watcher.timer = setTimeout(() => disconnect(id, clientId), 15000);
     watcher.timer.unref();
-    watches.set(id, watcher);
+    clients.set(clientId, watcher);
+    watches.set(id, clients);
     if (auto && !watcher.close && !queue.get(id)?.active) {
       queue.forget(id);
       watcher.close = queue.watchResume(id);
     }
   }
   const snapshots = new WeakMap();
+  const gates = new Map();
   const cursor = db.prepare(
     "SELECT revision,json_extract(body,'$.runId') AS runId FROM runs WHERE session=?",
   );
@@ -103,12 +114,73 @@ export function executionHost(dir, scope) {
     const row = cursor.get(id);
     const run = queue.get(id) ?? null;
     if (run && !snapshots.has(run)) snapshots.set(run, crypto.randomUUID());
+    if (
+      run?.sharedReview &&
+      run.reason === HOLD.review &&
+      run.pending.length &&
+      row?.runId
+    ) {
+      const prior = gates.get(id);
+      const stepId = run.pending[0].key;
+      if (
+        prior?.runId !== row.runId ||
+        prior.revision !== row.revision ||
+        prior.stepId !== stepId
+      )
+        gates.set(id, {
+          runId: row.runId,
+          revision: row.revision,
+          stepId,
+          gateId: crypto.randomUUID(),
+        });
+    } else gates.delete(id);
     return {
+      gate: gates.get(id) ?? null,
       revision: row?.revision ?? 0,
       runId: row?.runId ?? null,
       run,
       snapshot: run ? snapshots.get(run) : null,
     };
+  }
+  // Retain only weak references to prior projections. A missing baseline,
+  // a different execution or a skipped revision always gets a full view.
+  const projections = new Map();
+  function project(data, state) {
+    const { run, revision, runId, snapshot } = state;
+    if (!run?.sharedReview || data.sync !== true) {
+      if (snapshot && snapshot === data.snapshot) delete state.run;
+      return state;
+    }
+    const prior = projections.get(data.snapshot);
+    if (!projections.has(snapshot)) {
+      if (projections.size >= 256)
+        projections.delete(projections.keys().next().value);
+      projections.set(snapshot, { runId, revision, ref: new WeakRef(run) });
+    }
+    const base = prior?.ref.deref();
+    if (
+      base &&
+      prior.runId === runId &&
+      prior.revision === data.since &&
+      (revision === data.since || revision === data.since + 1)
+    ) {
+      delete state.run;
+      if (snapshot !== data.snapshot) {
+        const patch = {};
+        for (const [key, value] of Object.entries(run)) {
+          if (base[key] === value) continue;
+          if (
+            key === "pending" &&
+            base.pending.length === value.length &&
+            value.every((item, i) => base.pending[i] === item)
+          )
+            continue;
+          patch[key] = value ?? null;
+        }
+        state.delta = { from: data.since, base: data.snapshot, patch };
+      }
+    }
+    return state;
   }
   async function mutate(id, data) {
     const { action, payload, expectedRevision, runId } = data;
@@ -124,7 +196,9 @@ export function executionHost(dir, scope) {
         (payload?.autoResume !== undefined &&
           typeof payload.autoResume !== "boolean") ||
         (payload?.background !== undefined &&
-          typeof payload.background !== "boolean")
+          typeof payload.background !== "boolean") ||
+        (payload?.sharedReview !== undefined &&
+          typeof payload.sharedReview !== "boolean")
       )
         throw conflict(400);
       if (active || saved.state) throw conflict(409);
@@ -135,6 +209,7 @@ export function executionHost(dir, scope) {
         undefined,
         payload?.autoResume === true,
         payload?.background === true,
+        payload?.sharedReview === true,
       );
       await settle();
       if (!queue.get(id)?.active) {
@@ -161,6 +236,11 @@ export function executionHost(dir, scope) {
     } else {
       if (!active) throw conflict(409);
       switch (action) {
+        case "disableSharing":
+          if (!queue.disableSharing(id)) throw conflict(409);
+          for (const key of watches.get(id)?.keys() ?? [])
+            if (key !== data.clientId) disconnect(id, key);
+          break;
         case "disableBackground":
           if (!queue.get(id).background) throw conflict(409);
           queue.disableBackground(id);
@@ -168,10 +248,32 @@ export function executionHost(dir, scope) {
         case "pause":
           queue.pause(id);
           break;
+        case "approve": {
+          const { gate, run } = view(id);
+          if (
+            !gate ||
+            run.current ||
+            !payload ||
+            gate.gateId !== payload.gateId ||
+            gate.stepId !== payload.stepId ||
+            gate.runId !== payload.runId ||
+            gate.revision !== payload.revision ||
+            !queue.resume(id)
+          )
+            throw conflict(409);
+          break;
+        }
         case "resume":
-          queue.resume(id);
+          if (
+            queue.get(id).sharedReview &&
+            queue.get(id).reason === HOLD.review
+          )
+            throw conflict(409);
+          if (!queue.resume(id)) throw conflict(409);
           break;
         case "stop":
+          if (payload?.gateId && payload.gateId !== view(id).gate?.gateId)
+            throw conflict(409);
           queue.stop(id);
           break;
         case "cancel":
@@ -220,15 +322,19 @@ export function executionHost(dir, scope) {
     }
     if (data.operation !== "command") throw conflict(400);
     if (!validKey(data.clientId)) throw conflict(400);
-    const watcher = watches.get(id);
-    const other = watcher && watcher.clientId !== data.clientId;
+    const clients = watches.get(id);
+    const shared = queue.get(id)?.sharedReview && data.sync === true;
+    const other =
+      (clients && !clients.has(data.clientId) && !shared) ||
+      (queue.get(id)?.sharedReview && !shared);
     if (action === "detach") {
-      if (!other) disconnect(id);
+      disconnect(id, data.clientId);
       return {};
     }
     if (action === "status") {
       const state = view(id);
-      if (other && state.run?.active) return { ...state, run: null };
+      if (other && state.run?.active)
+        return { ...state, run: null, gate: null, snapshot: null };
       if (data.connected === true && (state.run?.active || state.runId)) {
         if (other && !state.run?.active && data.auto) disconnect(id);
         heartbeat(id, data.clientId, !!data.auto && !!state.runId);
@@ -238,14 +344,14 @@ export function executionHost(dir, scope) {
         )
           waits.get(id)?.();
       }
-      if (state.snapshot && state.snapshot === data.snapshot) delete state.run;
-      return state;
+      return project(data, state);
     }
     if (action === "inspect") {
       const record = await queue.inspect(id);
       const state = view(id);
       if (other) {
         state.run = null;
+        state.gate = null;
         state.snapshot = null;
       }
       return { record, ...state };
@@ -282,7 +388,12 @@ export function executionHost(dir, scope) {
       let result;
       try {
         if (other && queue.get(id)?.active) throw conflict(423);
-        if (other) disconnect(id);
+        if (queue.get(id)?.active && queue.get(id).sharedReview && !shared)
+          throw conflict(409);
+        if (action === "approve" && (!shared || !queue.get(id)?.active))
+          throw conflict(409);
+        if (other || (!queue.get(id)?.active && action === "start"))
+          disconnect(id);
         heartbeat(id, data.clientId);
         result = await mutate(id, data);
       } catch (error) {
