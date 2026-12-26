@@ -353,7 +353,9 @@ export function Editor({
   const typing = useRef(null);
   const [diff, setDiff] = useState(null);
   const [managing, manage] = useState(!start);
-  const [reviews, setReviews] = useState();
+  const [reviews, setReviews] = useState(
+    /** @type {number[] | undefined} */ (undefined),
+  );
   function toggleReview(i) {
     const indices = items.flatMap((item, j) => (item.review ? [j] : []));
     setReviews(
@@ -716,7 +718,7 @@ export function Editor({
           sourceId ? "pq-source" : preview ? "pq-preview" : "pq-manager"
         }
         key={sourceId ?? (preview ? "preview" : id)}
-        inert={busy ? "" : undefined}
+        inert={busy || undefined}
         onFocusCapture={(event) => {
           typing.current = event.target.matches(
             "textarea,input:not([type]),input[type=text],input[type=number]",

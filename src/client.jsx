@@ -63,21 +63,20 @@ async function request(doc) {
     if (response.status === 423)
       throw rejected(t("고급 실행 기록을 먼저 확인하세요."));
     if (response.ok) return response.json();
-    if (response.status !== 413)
-      throw Error(
-        t(
-          "등록 결과를 확인할 수 없습니다. 다시 시도하기 전에 대화와 기본 큐를 확인하세요.",
-        ),
-      );
+    throw Error(
+      t(
+        "등록 결과를 확인할 수 없습니다. 다시 시도하기 전에 대화와 기본 큐를 확인하세요.",
+      ),
+    );
   }
   if (response.status === 409 && doc?.operation === "run")
     throw Error(
       t("다른 창에서 실행 기록을 변경했습니다. PQ를 다시 열어 주세요."),
     );
   if (response.status === 409) {
-    const error = Error(t("다른 창에서 저장한 변경이 있습니다."));
-    error.latest = await response.json();
-    throw error;
+    throw Object.assign(Error(t("다른 창에서 저장한 변경이 있습니다.")), {
+      latest: await response.json(),
+    });
   }
   if (response.status === 413)
     throw Error(
@@ -106,7 +105,7 @@ async function loadLists() {
   };
 }
 
-function Header({ pref, dirty, saving, change, children }) {
+function Header({ pref, dirty, saving, change, children = null }) {
   return (
     <header>
       <strong>Prompt Queue</strong>
@@ -257,6 +256,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
   useEffect(() => {
     if (!active) setReceipt(submissions.pending(sessionId));
   }, [active, sessionId]);
+  const [receiptIssue, setReceiptIssue] = useState("");
   async function resolveBatch(action) {
     if (
       action === "acknowledge" &&
@@ -268,6 +268,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
     )
       return;
     setSaving(true);
+    setReceiptIssue("");
     try {
       const result = await submissions.check(sessionId, action);
       const remaining = submissions.pending(sessionId);
@@ -283,6 +284,11 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
         );
       }
     } catch {
+      setReceiptIssue(
+        t(
+          "등록 결과 조회에 실패했습니다. 연결을 확인하고 다시 조회하세요. 메시지는 재전송하지 않았습니다.",
+        ),
+      );
       setReceipt(submissions.pending(sessionId));
     } finally {
       setSaving(false);
@@ -376,6 +382,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
     setPreference(language);
     setLanguage(language || hostLanguage());
     const ticket = ++opening.current;
+    setReceiptIssue("");
     if (!dialog.current.open) dialog.current.showModal();
     setFeedback(null);
     setRecord(null);
@@ -465,6 +472,18 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
                     "등록 결과를 확인할 수 없습니다. 다시 시도하기 전에 대화와 기본 큐를 확인하세요.",
                   )}
             </small>
+            {receiptIssue && <small role="alert">{receiptIssue}</small>}
+            <Diagnostic
+              mode="native"
+              step={1}
+              code={
+                receiptIssue
+                  ? "host"
+                  : receipt.status === "wake"
+                    ? "wake"
+                    : "unknown"
+              }
+            />
             <div>
               <button disabled={saving} onClick={() => resolveBatch("status")}>
                 {t("등록 결과 조회")}

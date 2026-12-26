@@ -197,7 +197,10 @@ PQ 상단 **실행 요약**의 **실행 요약 보관**은 기본으로 꺼져 �
 
 ## 개발 및 검증
 
+개발 검증에서 `npm run typecheck`는 src의 JS와 JSX를 검사합니다. `npm run smoke`는 기준 호스트 `0.3.0-rc.4`를 요구합니다. 다른 설치본은 후보로 별도 검증하세요. 고급 실행은 이벤트 순번이 끊기면 다음 전송을 멈춥니다. 해당 세션에서 결과를 확인한 뒤 복구하세요.
+
 ```sh
+npm run typecheck
 npm test                   # 빌드 및 단위 테스트
 npm run benchmark:storage  # 15·21·100턴 모의 실행 저장 요청 횟수·바이트 측정 (21턴 699,209바이트 한도 검증)
 npm run smoke              # 임시 웹 프로필 설치 및 모의 모델 기반 E2E 검증 (DSH + Chrome 필요)

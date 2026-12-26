@@ -252,7 +252,13 @@ export function Transfer({ sessionId, doc, id, stage, say }) {
   );
 }
 
-export function ImportReview({ sessionId, incoming, accept, cancel, back }) {
+export function ImportReview({
+  sessionId,
+  incoming,
+  accept,
+  cancel,
+  back = null,
+}) {
   const { list, combos, library, conflicts } = incoming;
   const [selected, select] = useState(combos[0] ?? list[0]);
   const sources = new Map(library.map((x) => [x.id, x]));

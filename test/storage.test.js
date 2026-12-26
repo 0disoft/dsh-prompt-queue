@@ -166,20 +166,26 @@ test("profile storage: owner only, validated, revision checked, survives a new c
 });
 test("independent host instances serialize a shared profile and return the winner on conflict", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "pq-hosts-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const children = [];
+  t.after(async () => {
+    // Windows cannot unlink the profile lock while either host is alive.
+    await Promise.all(
+      children.map(async (child) => {
+        if (child.exitCode !== null || child.signalCode !== null) return;
+        const exited = once(child, "exit");
+        if (child.connected) child.disconnect();
+        await exited;
+      }),
+    );
+    await rm(dir, { recursive: true, force: true });
+  });
   function host() {
     const child = fork(
       new URL("./helpers/profile-host.js", import.meta.url),
       [dir],
       { windowsHide: true, execArgv: [] },
     );
-    t.after(async () => {
-      if (child.exitCode === null && child.signalCode === null) {
-        const exited = once(child, "exit");
-        child.disconnect();
-        await exited;
-      }
-    });
+    children.push(child);
     return async (doc = null) => {
       const message = once(child, "message", {
         signal: AbortSignal.timeout(10000),

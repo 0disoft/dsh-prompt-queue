@@ -194,7 +194,10 @@ When starting a run, duplicate prompt bodies are sent once; subsequent updates s
 
 ## Development and Verification
 
+Run `npm run typecheck` to check JS and JSX in src. `npm run smoke` requires the baseline host `0.3.0-rc.4`. Test newer builds separately as candidates. A gap in event sequence numbers stops automatic dispatch. Check the result in the same session before recovery.
+
 ```sh
+npm run typecheck
 npm test                   # Build and run unit tests
 npm run benchmark:storage  # Measure 15/21/100-turn save requests and bytes (enforces 699,209-byte cap at 21 turns)
 npm run smoke              # Install into a temporary web profile and run mock-model E2E checks (DSH + Chrome required)

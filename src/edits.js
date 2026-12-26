@@ -3,7 +3,15 @@
 export const editLimit = 20;
 export const editBytes = 8 * 1024 * 1024;
 
-function selection(doc, { id, rowId, sourceId, rowIndex }) {
+function selection(
+  doc,
+  {
+    id = undefined,
+    rowId = undefined,
+    sourceId = undefined,
+    rowIndex = undefined,
+  },
+) {
   const preset =
     doc.list.find((p) => p.id === id) ??
     doc.combos.find((p) => p.id === id) ??

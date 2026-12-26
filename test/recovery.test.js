@@ -2443,6 +2443,7 @@ async function interruptedAuto(t, options = {}) {
 }
 for (const mode of [
   "verified",
+  "gap",
   "busy",
   "off",
   "manual",
@@ -2465,6 +2466,10 @@ for (const mode of [
       h.push("turn/end", { turn: 1, reason: { kind: "aborted" } });
       h.session.value.running = false;
     } else if (mode !== "busy" && mode !== "missing") h.end();
+    if (mode === "gap") {
+      const binding = await h.sessions.retain("s").ready;
+      binding.eventSource.getSnapshot().entries.at(-1).event.seq++;
+    }
     if (mode === "partial") h.session.value.historyWasPartial = true;
     if (mode === "followed") {
       h.push("turn/start", { turn: 2 });

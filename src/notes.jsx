@@ -1,6 +1,6 @@
 import { currentLanguage } from "./i18n.js";
 
-export function Notes({ children, warn }) {
+export function Notes({ children, warn = false }) {
   const sentences = new Intl.Segmenter(currentLanguage(), {
     granularity: "sentence",
   });

@@ -194,7 +194,10 @@ Au démarrage, les textes dupliqués ne sont envoyés qu’une fois ; les sauveg
 
 ## Développement et vérification
 
+Vérifiez les fichiers JS et JSX de src avec `npm run typecheck`. La commande `npm run smoke` exige la version de référence `0.3.0-rc.4`. Testez les autres versions séparément. Une rupture de séquence interrompt l’envoi automatique. Vérifiez le résultat dans la même session avant la reprise.
+
 ```sh
+npm run typecheck
 npm test                   # Build et tests unitaires
 npm run benchmark:storage  # Mesure les requêtes et octets sur 15/21/100 tours (plafond de 699 209 octets à 21 tours)
 npm run smoke              # Installe dans un profil web temporaire avec modèle simulé (DSH + Chrome requis)

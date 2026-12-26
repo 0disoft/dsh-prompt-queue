@@ -3,7 +3,7 @@ import { createCatalog } from "./catalog.js";
 import { changeImpact } from "./impact.js";
 import { t } from "./i18n.js";
 
-export function Changes({ base, doc, session, openSource }) {
+export function Changes({ base = null, doc, session, openSource }) {
   const { rows, library } = useMemo(() => {
     const catalog = createCatalog();
     const before = catalog(base ?? { list: [], combos: [], library: [] });

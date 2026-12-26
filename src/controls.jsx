@@ -270,15 +270,7 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
     </section>
   );
 }
-const Pending = memo(function Pending({
-  item,
-  first,
-  i,
-  lastIndex,
-  id,
-  queue,
-  edit,
-}) {
+function PendingRow({ item, first, i, lastIndex, id, queue, edit }) {
   const act = (action) => queue.change(id, item.key, action);
   return (
     <article>
@@ -317,4 +309,5 @@ const Pending = memo(function Pending({
       </div>
     </article>
   );
-});
+}
+const Pending = memo(PendingRow);

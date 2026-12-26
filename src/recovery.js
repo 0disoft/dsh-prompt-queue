@@ -21,6 +21,7 @@ export function recoveryStore(post, locks = navigator.locks) {
     if (typeof locks?.request !== "function")
       throw Error(t("Web Locks가 없어 실행 소유권을 확인할 수 없습니다."));
     const owner = crypto.randomUUID();
+    /** @type {() => void} */
     let release;
     const lock = new Promise((resolve, reject) => {
       locks
@@ -30,7 +31,7 @@ export function recoveryStore(post, locks = navigator.locks) {
           (handle) => {
             if (!handle) return reject(Error(t("다른 창에서 실행 중입니다.")));
             return new Promise((unlock) => {
-              release = unlock;
+              release = () => unlock(undefined);
               resolve();
             });
           },

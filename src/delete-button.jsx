@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { t } from "./i18n.js";
 import { exampleRemoval, listRemoval } from "./removal.js";
 
-export function DeleteButton({ doc, preset, update }) {
+export function DeleteButton({ doc, preset = null, update }) {
   const ref = useRef(null);
   const [plan, setPlan] = useState(null);
   const label = !preset

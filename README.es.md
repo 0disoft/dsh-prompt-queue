@@ -194,7 +194,10 @@ Al iniciar una ejecución, los cuerpos duplicados se envían una sola vez; las a
 
 ## Desarrollo y verificación
 
+Usa `npm run typecheck` para revisar JS y JSX en src. `npm run smoke` requiere la versión de referencia `0.3.0-rc.4`. Las demás se prueban por separado. Si falta un evento, se detiene el envío automático. Comprueba el resultado en la misma sesión antes de recuperar.
+
 ```sh
+npm run typecheck
 npm test                   # Compilación y pruebas unitarias
 npm run benchmark:storage  # Mide solicitudes y bytes en 15/21/100 turnos (tope de 699.209 bytes en 21 turnos)
 npm run smoke              # Instala en un perfil web temporal y ejecuta E2E con modelo simulado (DSH + Chrome)

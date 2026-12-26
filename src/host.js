@@ -167,6 +167,16 @@ function scan(entries, after, id, previous) {
       (!Number.isSafeInteger(seq) || seq !== lastSeq + 1 || type === "turn/end")
     )
       return null;
+    // A missing interval can hide an intervening request even with a
+    // matching RPC and end marker. DSH histories start at zero or one.
+    if (
+      seq !== (lastSeq ?? after) + 1 &&
+      !(lastSeq === undefined && after === -1 && seq === 1)
+    )
+      throw new OutcomeError(
+        "sequence",
+        t("DSH 이벤트 순서를 확인할 수 없습니다."),
+      );
     lastSeq = seq;
     // A manual turn may start before the previous receipt/idle update arrives.
     if (completed && type === "turn/start") {

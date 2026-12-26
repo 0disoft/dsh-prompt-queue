@@ -197,7 +197,8 @@ export async function inspect(sessions, store, id) {
     const snap = session.getSnapshot();
     if (isSessionBusy(session, snap)) return { ...record, result: "busy" };
     const unknown = (evidence) => ({ ...record, result: "unknown", evidence });
-    if (snap.historyLoadStatus === "error") return unknown("load");
+    if (["loading", "error"].includes(snap.historyLoadStatus))
+      return unknown("load");
     if (snap.historyWasPartial) return unknown("partial");
     if (snap.openState !== "open" || snap.removed) return unknown("closed");
     try {
@@ -277,7 +278,14 @@ export function createQueue(sessions, store) {
     id,
     preset,
     reviews,
-    { record, decision, admitted, onAccepted, autoResume, automatic } = {},
+    {
+      record = null,
+      decision = null,
+      admitted = null,
+      onAccepted = null,
+      autoResume = false,
+      automatic = null,
+    },
   ) {
     if (runs.get(id)?.controller) return;
     if (
@@ -364,6 +372,7 @@ export function createQueue(sessions, store) {
       return tail;
     }
     const run = {};
+    let finalSnapshot;
     runs.set(id, run);
     function publish() {
       const {
@@ -441,11 +450,9 @@ export function createQueue(sessions, store) {
       try {
         const inbox = requireHost(binding);
         const snap = binding.session.getSnapshot();
-        if (
-          foreignPending(snap, inbox.getSnapshot()) ||
-          !verifiedTurn(binding, state.anchor)
-        ) {
-          state = { ...state, cause: "pending" };
+        const pending = foreignPending(snap, inbox.getSnapshot());
+        if (pending || !verifiedTurn(binding, state.anchor)) {
+          state = { ...state, cause: pending ? "pending" : "cursor" };
           persist();
           publish();
           return;
@@ -858,7 +865,7 @@ export function createQueue(sessions, store) {
         status += summaryWarning + t(" · PQ를 다시 열어 기록을 확인하세요.");
 
       // Do not retain prompt bodies or session bindings in finished runs.
-      run.snapshot = {
+      finalSnapshot = {
         name,
         completed,
         total,
@@ -874,10 +881,10 @@ export function createQueue(sessions, store) {
         cancelled: total - completed - skipped - transferred,
         notice: [cancelNotice, cleanup.notice].filter(Boolean).join(" · "),
       };
-      runs.set(id, { snapshot: run.snapshot });
+      runs.set(id, { snapshot: finalSnapshot });
       notify(id);
     }
-    return run.snapshot;
+    return finalSnapshot;
   }
   return {
     start: (id, preset, reviews, onAccepted, autoResume = false) =>

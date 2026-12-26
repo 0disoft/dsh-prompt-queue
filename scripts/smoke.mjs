@@ -1447,6 +1447,58 @@ async function checkNavigation(context, url) {
     assert.equal(await steps.nth(2).getAttribute("aria-pressed"), "true");
     await checkFit();
   }
+  let failLookup = false;
+  const actions = [];
+  await page.route("**/prompt-queue/presets", (route) => {
+    const req = route.request();
+    if (req.method() !== "POST") return route.fallback();
+    const body = req.postDataJSON();
+    if (body.operation !== "native") return route.fallback();
+    actions.push(body.action);
+    return failLookup
+      ? route.fulfill({ status: 503 })
+      : route.fulfill({
+          json: { batchId: "private-batch", status: "unknown" },
+        });
+  });
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text) => {
+          window.pqCopied = text;
+        },
+      },
+    }),
+  );
+  for (const code of ["en", "zh-Hans", "es", "fr", "hi", "ko"]) {
+    failLookup = false;
+    await panel.locator(".pq-language").selectOption(code);
+    const diagnostic = panel.locator(".pq-mode .pq-diagnostic button");
+    await diagnostic.waitFor();
+    await panel.locator(".pq-quick").waitFor();
+    failLookup = true;
+    const lookup = panel.locator(".pq-mode > div:last-child button").first();
+    await lookup.click();
+    await panel.locator(".pq-mode [role=alert]").nth(1).waitFor();
+    await diagnostic.click();
+    assert.deepEqual(await page.evaluate(() => JSON.parse(window.pqCopied)), {
+      version: JSON.parse(readFileSync("package.json")).version,
+      mode: "native",
+      step: 1,
+      reason: "host",
+    });
+    for (const width of [360, 560, 870]) {
+      await panel.evaluate((node, w) => (node.style.width = w + "px"), width);
+      await checkFit();
+      assert.ok(await lookup.isVisible());
+      assert.ok(await diagnostic.isVisible());
+    }
+  }
+  assert.deepEqual(actions, Array(12).fill("status"));
+  console.log(
+    "Verified failed receipt lookups, private diagnostics and no replays in six languages",
+  );
   await page.close();
   console.log(
     "Verified step focus and quick summary in six languages at 360/560/870px",

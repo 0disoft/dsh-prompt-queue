@@ -68,7 +68,7 @@ function enforce(size, where) {
 }
 
 /**
- * @template {object} Fields
+ * @template {Record<string,unknown>} Fields
  * @param {Fields} fields
  */
 export function runRequest(fields) {

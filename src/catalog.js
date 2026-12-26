@@ -31,10 +31,9 @@ export function createCatalog() {
           : dependencies
               .filter(Boolean)
               .map((source) => normalize(source.title));
-        let count = "—",
-          first,
-          hasReview,
-          needsInputs;
+        /** @type {number|string} */
+        let count = "—";
+        let first, hasReview, needsInputs;
         try {
           const plan = resolvePreset(preset, library, list);
           count = turnCount(plan);

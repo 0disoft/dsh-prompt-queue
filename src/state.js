@@ -8,7 +8,7 @@ export function initialState({
   pending,
   record,
   decision,
-  autoResume,
+  autoResume = false,
 }) {
   const saved = record?.state;
   const state = {

@@ -1,4 +1,12 @@
 export const messages = {
+  "등록 결과 조회에 실패했습니다. 연결을 확인하고 다시 조회하세요. 메시지는 재전송하지 않았습니다.":
+    {
+      en: "Could not check the batch. Check your connection and try the lookup again. No messages were resent.",
+      "zh-Hans": "查询登记结果失败。请检查连接并重新查询。未重新发送消息。",
+      es: "No se pudo consultar el lote. Comprueba la conexión y vuelve a consultar. No se reenviaron mensajes.",
+      fr: "Impossible de vérifier le lot. Vérifiez la connexion et relancez la consultation. Aucun message n’a été renvoyé.",
+      hi: "बैच की जाँच नहीं हो सकी। कनेक्शन जाँचकर फिर से स्थिति देखें। संदेश दोबारा नहीं भेजे गए।",
+    },
   "조건부 반복은 최대 턴 수로 비교합니다.": {
     en: "Conditional repeats use the maximum turn count.",
     "zh-Hans": "按最大轮数比较条件重复。",

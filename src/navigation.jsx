@@ -34,14 +34,7 @@ export function Icon({ name }) {
   );
 }
 
-const QuickOption = memo(function QuickOption({
-  entry,
-  selected,
-  uid,
-  pick,
-  input,
-  unit,
-}) {
+function QuickOptionRow({ entry, selected, uid, pick, input, unit }) {
   const { preset, count } = entry;
   const key = preset.id;
   return (
@@ -63,7 +56,8 @@ const QuickOption = memo(function QuickOption({
       </small>
     </button>
   );
-});
+}
+const QuickOption = memo(QuickOptionRow);
 
 export function Quick({
   entries,
@@ -229,7 +223,7 @@ export function Quick({
   );
 }
 
-export function StepList({ preset, library, choose, selected }) {
+export function StepList({ preset, library, choose, selected = null }) {
   const active = useRef(null);
   const [focused, setFocused] = useState(null);
   const expanded = focused ?? selected;

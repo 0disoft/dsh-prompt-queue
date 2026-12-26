@@ -194,7 +194,10 @@ PQ 顶部 **运行摘要** 中的 **保留运行摘要** 默认关闭。开启�
 
 ## 开发与验证
 
+使用 `npm run typecheck` 检查 src 中的 JS 和 JSX。`npm run smoke` 要求基准版本 `0.3.0-rc.4`。其他版本需单独验证。事件序号不连续时会停止自动发送。恢复前请在同一会话中核实结果。
+
 ```sh
+npm run typecheck
 npm test                   # 构建并运行单元测试
 npm run benchmark:storage  # 测量 15/21/100 轮模拟运行保存次数与字节数（校验 21 轮不超过 699,209 字节）
 npm run smoke              # 安装到临时 Web 配置并用模拟模型做 E2E 验证（需要 DSH 和 Chrome）

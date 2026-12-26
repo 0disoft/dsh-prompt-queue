@@ -165,7 +165,7 @@ function initialize(db) {
     } else if (action === "recover" || action === "discard") {
       // Capture the very same revision that the user inspected.
       if (
-        !row?.body ||
+        typeof row?.body !== "string" ||
         row.generation !== generation ||
         row.revision !== revision ||
         JSON.parse(row.body).runId !== expectedRun

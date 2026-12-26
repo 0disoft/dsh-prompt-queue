@@ -111,6 +111,7 @@ const known = new Set([
   "unknown",
   "capacity",
   "guided",
+  "wake",
 ]);
 export function reasonCode(state) {
   if (state.reason === HOLD.review) return "review";

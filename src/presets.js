@@ -168,7 +168,9 @@ function resultInstruction() {
   return instruction ? "\n\n" + instruction : marker;
 }
 
-export function compilePlan(plan, { session, reviews, sizes, values } = {}) {
+/** @param {{session?:string,reviews?:number[],sizes?:Map<string,number>,values?:Record<string,string>}} [options] */
+export function compilePlan(plan, options = {}) {
+  const { session, reviews, sizes, values } = options;
   if (plan.inputKeys) throw Error(t("모든 실행 값을 입력하세요."));
   if (
     reviews === undefined &&

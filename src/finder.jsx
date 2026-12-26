@@ -88,7 +88,15 @@ export function Finder({ entries, preset, select, prefs }) {
   );
 }
 
-export function SourceButton({ label, children, disabled, ...props }) {
+export function SourceButton({
+  label,
+  children,
+  disabled = false,
+  sources,
+  choose,
+  exclude = undefined,
+  empty = undefined,
+}) {
   const [open, setOpen] = useState(false);
   const trigger = useRef(null);
   return (
@@ -104,7 +112,7 @@ export function SourceButton({ label, children, disabled, ...props }) {
       </button>
       {open && (
         <Picker
-          {...props}
+          {...{ sources, choose, exclude, empty }}
           close={() => {
             setOpen(false);
             trigger.current?.focus();
