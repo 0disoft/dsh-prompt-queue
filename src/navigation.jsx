@@ -1,3 +1,4 @@
+import { admission } from "./execution.js";
 import { useMemo, memo, useRef, useEffect, useId, useState } from "react";
 import { t } from "./i18n.js";
 import { groupMatches } from "./catalog.js";
@@ -64,7 +65,16 @@ const QuickOption = memo(function QuickOption({
   );
 });
 
-export function Quick({ entries, prefs, id, activate, active }) {
+export function Quick({
+  entries,
+  prefs,
+  id,
+  activate,
+  active,
+  advanced,
+  waiting,
+  planFor,
+}) {
   const [query, setQuery] = useState("");
   const [picked, pick] = useState(id);
   const [limit, more] = useState(32);
@@ -79,7 +89,14 @@ export function Quick({ entries, prefs, id, activate, active }) {
   const index = ids.indexOf(selected);
   const visibleLimit = Math.max(limit, index + 1);
   const entry = entries.get(selected);
-  const disabled = active || !entry || !Number.isInteger(entry.count);
+  let plan, problem;
+  try {
+    if (entry) plan = planFor(entry);
+  } catch (error) {
+    problem = error.message;
+  }
+  const info = admission(plan, advanced, waiting);
+  const disabled = active || !plan || info.blocked;
   useEffect(() => {
     if (!active) input.current?.focus();
   }, [active]);
@@ -175,6 +192,14 @@ export function Quick({ entries, prefs, id, activate, active }) {
               {t("최대 {}턴", entry.count)} ·{" "}
               {entry.hasReview ? t("검토 있음") : t("검토 없음")}
             </strong>
+            {(problem || info.detail) && (
+              <small
+                className="pq-admission"
+                role={problem || info.blocked ? "alert" : "status"}
+              >
+                {problem || info.detail}
+              </small>
+            )}
           </aside>
         )}
       </main>
@@ -197,14 +222,7 @@ export function Quick({ entries, prefs, id, activate, active }) {
           disabled={disabled}
           onClick={() => activate(selected, "run")}
         >
-          {entry?.needsInputs ? (
-            t("실행 입력")
-          ) : (
-            <>
-              {entry?.count ?? "—"}
-              {t("턴 실행")}
-            </>
-          )}
+          {entry ? info.label : t("실행")}
         </button>
       </footer>
     </>

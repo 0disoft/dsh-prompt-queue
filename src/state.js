@@ -85,6 +85,7 @@ function finishTurn(state, skip, none) {
     waitingReview: review ? current.reviewName : undefined,
     prior: stop ? null : group || null,
     reason: review ? HOLD.review : state.reason,
+    cause: review ? undefined : state.cause,
   };
 }
 
@@ -199,12 +200,17 @@ export function transition(state, event) {
         state.reason === event.reason
       )
         return state;
-      return { ...state, reason: event.reason };
+      return { ...state, reason: event.reason, cause: event.cause };
     case "wait":
       return { ...state, status: t("다음 전송 보류") };
     case "resume":
       if (!canResume(state)) return state;
-      return { ...state, waitingReview: undefined, reason: "" };
+      return {
+        ...state,
+        waitingReview: undefined,
+        reason: "",
+        cause: undefined,
+      };
     case "reserve":
       if (state.reason || state.current || !state.pending.length)
         throw Error(t("전송할 수 없는 상태입니다."));
@@ -283,6 +289,7 @@ export function checkpoint(s) {
     skipped,
     autoSkipped,
     reason,
+    ...(s.cause ? { cause: s.cause } : {}),
     pending,
     current,
     requestId,

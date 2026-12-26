@@ -1,3 +1,5 @@
+import { Diagnostic } from "./diagnostic.jsx";
+import { causeLabel, reasonCode } from "./execution.js";
 import { AppendDialog } from "./append.jsx";
 import { t } from "./i18n.js";
 import { canResume } from "./state.js";
@@ -42,6 +44,8 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
     say("");
   }
   const review = reason === HOLD.review;
+  const code = reasonCode(run);
+  const label = causeLabel(code);
   return (
     <section className="pq-run" data-live={active}>
       <div role="status">
@@ -66,11 +70,18 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
                 : ""}
               {run.cancelled ? t(" · 미완료 ") + run.cancelled : ""}
             </span>
-            {reason && <b>{t(reason)}</b>}
+            {reason && <b>{label || t(reason)}</b>}
           </div>
         </>
       )}
-      {notice && <p role="alert">{notice}</p>}
+      {notice && notice !== label && <p role="alert">{notice}</p>}
+      {(reason || run.cause) && (
+        <Diagnostic
+          mode="advanced"
+          code={code}
+          step={Math.min(total, completed + skipped + 1)}
+        />
+      )}
       {error && !draft && <p role="alert">{error}</p>}
       {active && (
         <>

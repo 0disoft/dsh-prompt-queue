@@ -83,7 +83,10 @@ function isTurnContext(source) {
     case "skill-invocation":
       return source.form === "instructions";
     case "compact-checkpoint":
-      return typeof source.compactionId === "string" && source.compactionId.length > 0;
+      return (
+        typeof source.compactionId === "string" &&
+        source.compactionId.length > 0
+      );
     case "todo-reminder":
       return source.form === "snapshot";
     case "model-selection":
@@ -231,10 +234,12 @@ export function check(session, inbox, id, hold) {
       }),
     )
   ) {
-    if (!hold) throw Error(t("다른 대기 메시지가 있습니다."));
+    if (!hold)
+      throw new OutcomeError("pending", t("다른 대기 메시지가 있습니다."));
     hold();
   }
-  if (!id && turnActive(s)) throw Error(t("현재 턴이 끝난 뒤 실행하세요."));
+  if (!id && turnActive(s))
+    throw new OutcomeError("busy", t("현재 턴이 끝난 뒤 실행하세요."));
   if (id && (s.promptError || s.lastAgentError))
     throw Error(t("DSH 오류를 확인하세요."));
   return !isSessionBusy(session, s, q);

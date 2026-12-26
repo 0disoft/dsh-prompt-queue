@@ -1,4 +1,6 @@
 import { t, languages, setLanguage, currentLanguage } from "./i18n.js";
+import { admission, watchCapacity } from "./execution.js";
+import { Diagnostic } from "./diagnostic.jsx";
 import { starterLists } from "./starter.js";
 import { History } from "./history.jsx";
 import { Restore } from "./restore.jsx";
@@ -27,12 +29,15 @@ async function storage(doc) {
   });
   if (doc?.operation === "native") {
     if (response.status === 409)
-      throw Error(
-        t(
-          "남은 자리 {}턴 · 요청 {}턴. 전체 등록을 취소했습니다.",
-          (await response.json()).available,
-          doc.count ?? doc.texts.length,
+      throw Object.assign(
+        Error(
+          t(
+            "남은 자리 {}턴 · 요청 {}턴. 전체 등록을 취소했습니다.",
+            (await response.json()).available,
+            doc.count ?? doc.texts.length,
+          ),
         ),
+        { code: "capacity" },
       );
     if (response.status === 503)
       throw Error(t("기본 큐를 사용할 수 없습니다. 고급 실행을 선택하세요."));
@@ -193,8 +198,8 @@ function readPreference() {
   return "";
 }
 
-/** @param {{ sessionId: string, queue: ReturnType<typeof createQueue>, hostLanguage: () => string }} props */
-function Composer({ sessionId, queue, hostLanguage }) {
+/** @param {{ sessionId: string, queue: ReturnType<typeof createQueue>, sessions: Parameters<typeof watchCapacity>[0], hostLanguage: () => string }} props */
+function Composer({ sessionId, queue, hostLanguage, sessions }) {
   const [preference, setPreference] = useState(readPreference);
   const dialog = useRef(null);
   const run = useSyncExternalStore(
@@ -220,6 +225,12 @@ function Composer({ sessionId, queue, hostLanguage }) {
   useEffect(() => {
     if (run?.transferred) setAdvanced(false);
   }, [run]);
+  const [waiting, setWaiting] = useState(null);
+  useEffect(() => {
+    setWaiting(null);
+    if (data && !active && !advanced)
+      return watchCapacity(sessions, sessionId, setWaiting);
+  }, [data, active, advanced, sessionId, sessions]);
   const sending = useRef(false);
   const start = useCallback(
     async (plan, onAccepted) => {
@@ -229,12 +240,12 @@ function Composer({ sessionId, queue, hostLanguage }) {
         queue.start(sessionId, plan, undefined, onAccepted);
         return true;
       }
-      if (plan.items.some((item) => item.review || item.group)) {
+      const info = admission(plan, false, waiting);
+      if (info.blocked) {
         setFeedback({
           error: true,
-          text: t(
-            "검토 지점이나 조건부 반복이 있습니다. 고급 실행을 선택하세요.",
-          ),
+          text: info.detail,
+          code: info.shortage ? "capacity" : "guided",
         });
         return false;
       }
@@ -256,6 +267,7 @@ function Composer({ sessionId, queue, hostLanguage }) {
       } catch (error) {
         setFeedback({
           error: true,
+          code: error.code === "capacity" ? "capacity" : "host",
           text:
             error instanceof TypeError ||
             error instanceof DOMException ||
@@ -271,7 +283,7 @@ function Composer({ sessionId, queue, hostLanguage }) {
         setSaving(false);
       }
     },
-    [sessionId, queue, advanced],
+    [sessionId, queue, advanced, waiting],
   );
   const opening = useRef(0);
   function close() {
@@ -383,6 +395,13 @@ function Composer({ sessionId, queue, hostLanguage }) {
                   : t("DSH에 일괄 등록 · 최대 100턴 대기")}
               </small>
             </div>
+            {feedback?.error && (
+              <Diagnostic
+                mode="native"
+                step={1}
+                code={feedback.code ?? "host"}
+              />
+            )}
             {feedback && (
               <small role={feedback.error ? "alert" : "status"}>
                 {feedback.text}
@@ -427,6 +446,8 @@ function Composer({ sessionId, queue, hostLanguage }) {
             preferences={preferences}
             busy={saving}
             active={active}
+            advanced={advanced}
+            waiting={waiting}
             start={start}
           />
         ) : (
@@ -510,6 +531,7 @@ export function apply(ctx) {
         <Composer
           key={sessionId}
           queue={queue}
+          sessions={ctx.sessions}
           sessionId={sessionId}
           hostLanguage={hostLanguage}
         />

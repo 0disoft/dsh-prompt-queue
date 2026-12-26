@@ -1,3 +1,5 @@
+import { Diagnostic } from "./diagnostic.jsx";
+import { causeLabel, reasonCode } from "./execution.js";
 import { Notes } from "./notes.jsx";
 import { t } from "./i18n.js";
 import { taskLabel, nextReview } from "./progress.js";
@@ -71,6 +73,9 @@ export function Restore({ record, queue, id, refresh, setSaving }) {
   const { current, pending, name, completed, total, skipped } = state;
   const choices = recoveryPreview(record);
   const projected = choices[0]?.state;
+  const code =
+    record.evidence ??
+    (result === "ready" && state.reason ? reasonCode(state) : result);
   const rest = projected ? projected.pending.slice(1) : pending;
   async function choose(action) {
     if (
@@ -157,6 +162,12 @@ export function Restore({ record, queue, id, refresh, setSaving }) {
           }[result]
         }
       </p>
+      {causeLabel(code) && <p>{causeLabel(code)}</p>}
+      <Diagnostic
+        mode="advanced"
+        code={code}
+        step={Math.min(total, completed + skipped + 1)}
+      />
       {projected ? (
         <RecoveryTarget
           state={projected}

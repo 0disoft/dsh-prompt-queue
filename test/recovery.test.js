@@ -1088,7 +1088,15 @@ for (const kind of ["pending", "inbox", "running", "finished"]) {
       assert.equal(abandoned, 1);
       assert.equal(h.requests.length, 0);
       assert.equal(q.get("s").reason, "외부 입력 확인");
+      const cause =
+        kind === "finished"
+          ? "cursor"
+          : kind === "running"
+            ? "busy"
+            : "pending";
+      assert.equal(q.get("s").cause, cause);
       const saved = await store.read("s");
+      assert.equal(saved.state.cause, cause);
       assert.equal(saved.state.current, undefined);
       assert.equal(saved.state.requestId, undefined);
       assert.deepEqual(
@@ -1218,6 +1226,7 @@ test("a manual turn before the receipt does not label a valid model result inval
   accept({ ok: true });
   await tick();
   assert.equal(q.get("s").reason, "외부 입력 확인");
+  assert.equal(q.get("s").cause, "followed");
   assert.equal(h.requests.length, 1);
   q.stop("s");
   await run;

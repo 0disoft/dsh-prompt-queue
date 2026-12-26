@@ -26,7 +26,7 @@ Requisitos: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.28.1.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.29.0.tgz
 ```
 
 Reinicia el perfil web después de instalar. Para desinstalar (las listas guardadas se conservan):
@@ -39,7 +39,10 @@ dsh plugin --profile web remove @0disoft/dsh-prompt-queue
 
 1. Abre **PQ** junto al editor en una sesión normal.
 2. Elige una lista predeterminada o pulsa **Nueva lista** para indicar nombre, texto y repeticiones. **Guardar** escribe en `prompt-queue/presets.json` dentro del perfil de DSH.
-3. Abre **Vista previa** para comprobar el orden y el texto final y pulsa **N turnos · Ejecutar**. Los cambios sin guardar también se aplican a la ejecución actual.
+3. Abre **Vista previa** para comprobar el orden y el texto final y pulsa **Añadir N turnos a DSH**. Los cambios sin guardar también se aplican a la ejecución actual.
+
+   Comprueba los turnos pendientes y el espacio restante. El servidor vuelve a comprobar la capacidad al enviar. Usa **Iniciar ejecución avanzada** para revisiones o repeticiones condicionales. **Copiar diagnóstico** solo incluye versión del complemento, modo, número de paso y código del motivo.
+
 4. **Ejecución avanzada** · Cerrar el panel mantiene la cola en marcha. Usa **Detener envíos pendientes** para frenar el siguiente envío, o **Cancelar turno actual** para pedir además la cancelación del turno en curso.
 
 ### Listas predeterminadas

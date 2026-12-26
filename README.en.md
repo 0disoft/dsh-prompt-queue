@@ -26,7 +26,7 @@ Requirements: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.28.1.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.29.0.tgz
 ```
 
 Restart the web profile after installation. To remove the plugin (saved lists are kept):
@@ -39,7 +39,10 @@ dsh plugin --profile web remove @0disoft/dsh-prompt-queue
 
 1. Open **PQ** beside the composer in a regular session.
 2. Select a default list or choose **New list** to enter a name, prompt text, and repeat count. **Save** writes to `prompt-queue/presets.json` in the DSH profile.
-3. Open **Preview** to verify the order and final text, then click **N turns · Run**. Unsaved edits are applied to the current run.
+3. Open **Preview** to verify the order and final text, then click **Queue N turns in DSH**. Unsaved edits are applied to the current run.
+
+   Check pending turns and remaining capacity. The server rechecks capacity on submission. Choose **Start advanced run** for reviews or conditional repeats. **Copy diagnostics** on hold and recovery screens includes only the plugin version, mode, step number and reason code.
+
 4. **Advanced run** · Closing the panel keeps the queue running. Use **Stop remaining prompts** to prevent subsequent sends, or **Cancel current turn** to also request cancellation of the active turn.
 
 ### Default Lists

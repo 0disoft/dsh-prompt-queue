@@ -46,21 +46,24 @@ async function send(
       signal.throwIfAborted();
       if (!allowed()) {
         submission.abandon();
-        return false;
+        return { blocked: "cancelled" };
       }
       const currentInbox = requireHost(binding);
       let foreign = false;
       check(session, currentInbox, id, () => {
         foreign = true;
       });
-      if (
-        foreign ||
-        session.getSnapshot().running ||
-        lastSeq(eventSource) !== after
-      ) {
+      const blocked = foreign
+        ? "pending"
+        : session.getSnapshot().running
+          ? "busy"
+          : lastSeq(eventSource) !== after
+            ? "cursor"
+            : null;
+      if (blocked) {
         // No prompt RPC has been made. Return this reservation to the queue.
         submission.abandon();
-        return false;
+        return { blocked };
       }
     }
   } catch (e) {
@@ -98,7 +101,7 @@ async function send(
               }
             : null,
         );
-        if (foreign) external();
+        if (foreign) external(followed ? "followed" : "pending");
         own(
           !foreign && matched && !completed && session.getSnapshot().running
             ? () => {
@@ -324,6 +327,7 @@ export function createQueue(sessions, store) {
       transferred = 0;
     /** @type {(() => void) | undefined} */
     let wake;
+    let terminalCause;
     function dispatch(type, data) {
       const next = transition(state, { type, ...data });
       if (state === next) return false;
@@ -365,6 +369,7 @@ export function createQueue(sessions, store) {
         pending: [...pending],
         current,
         reason,
+        cause: state.cause,
         status,
         notice,
         active: true,
@@ -379,8 +384,8 @@ export function createQueue(sessions, store) {
       };
       notify(id);
     }
-    function hold(reason) {
-      if (signal.aborted || !dispatch("hold", { reason })) return;
+    function hold(reason, cause) {
+      if (signal.aborted || !dispatch("hold", { reason, cause })) return;
       persist();
       publish();
     }
@@ -630,7 +635,10 @@ export function createQueue(sessions, store) {
           try {
             check(binding.session, requireHost(binding));
           } catch (e) {
-            dispatch("hold", { reason: HOLD.external });
+            dispatch("hold", {
+              reason: HOLD.external,
+              cause: e instanceof OutcomeError ? e.evidence : "host",
+            });
             await persist();
             // Stop, detach or a final skip can happen before wake is installed.
             if (signal.aborted || !state.pending.length) break;
@@ -655,7 +663,7 @@ export function createQueue(sessions, store) {
           state.current.text,
           signal,
           report,
-          () => hold(HOLD.external),
+          (cause) => hold(HOLD.external, cause),
           own,
           store
             ? async (rpc, cursor) => {
@@ -670,9 +678,13 @@ export function createQueue(sessions, store) {
         publish();
         const submitted = await sent;
         signal.throwIfAborted();
-        if (submitted === false) {
+        if (submitted.blocked) {
           dispatch("return");
-          if (!state.reason) dispatch("hold", { reason: HOLD.external });
+          if (!state.reason)
+            dispatch("hold", {
+              reason: HOLD.external,
+              cause: submitted.blocked,
+            });
         } else dispatch("completed", { none: submitted.none });
         if (store) await persist(submitted?.verdict);
       }
@@ -680,6 +692,8 @@ export function createQueue(sessions, store) {
       dispatch("end", { status: "완료" });
       discard = true;
     } catch (e) {
+      if (!signal.aborted)
+        terminalCause = e instanceof OutcomeError ? e.evidence : "host";
       // DSH can publish the terminal event before the cancel RPC settles.
       // Wait for success (abort) or rejection, but allow stop/detach to exit.
       if (state.cancelling && !signal.aborted) {
@@ -756,6 +770,9 @@ export function createQueue(sessions, store) {
         status,
         active: false,
         ...(transferred ? { transferred } : {}),
+        ...((failure || terminalCause) && {
+          cause: failure ? "storage" : terminalCause,
+        }),
         cancelled: total - completed - skipped - transferred,
         notice: [cancelNotice, cleanup.notice].filter(Boolean).join(" · "),
       };

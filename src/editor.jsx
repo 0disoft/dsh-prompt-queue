@@ -1,3 +1,4 @@
+import { admission } from "./execution.js";
 import { DeleteButton } from "./delete-button.jsx";
 import { currentLanguage, t } from "./i18n.js";
 import { MAX_TURNS } from "./wire.js";
@@ -331,6 +332,8 @@ export function Editor({
   writable,
   save,
   start,
+  advanced,
+  waiting,
   active,
   dirty,
   busy,
@@ -638,6 +641,9 @@ export function Editor({
           prefs={prefs}
           id={id}
           active={active || busy}
+          advanced={advanced}
+          waiting={waiting}
+          planFor={(entry) => selectedPlan(entry, library, listMap, sessionId)}
           activate={(key, action) => {
             select(key);
             if (action === "lists") {
@@ -685,6 +691,7 @@ export function Editor({
     } catch (e) {
       error = e.message;
     }
+  const info = admission(plan, advanced, waiting);
   const pinned = prefs?.pinned?.includes(id);
   const index = edits.current.rowIndex;
   const selected = preset?.rows?.[index];
@@ -981,6 +988,14 @@ export function Editor({
             )}
           </div>
         )}
+        {start && !sourceId && plan && info.detail && (
+          <small
+            className="pq-admission"
+            role={info.blocked ? "alert" : "status"}
+          >
+            {info.detail}
+          </small>
+        )}
         {(error || !writable || dirty.current) && (
           <small className="pq-footer-status" role={error ? "alert" : "status"}>
             {error ||
@@ -1063,17 +1078,10 @@ export function Editor({
               {start && (
                 <button
                   className="start"
-                  disabled={busy || active || !!error}
+                  disabled={busy || active || !!error || info.blocked}
                   onClick={() => launch(plan, id)}
                 >
-                  {plan?.inputKeys ? (
-                    t("실행 입력")
-                  ) : (
-                    <>
-                      {items.length}
-                      {t("턴 실행")}
-                    </>
-                  )}
+                  {info.label}
                 </button>
               )}
             </>

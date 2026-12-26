@@ -41,6 +41,7 @@ const scalar = [
   "autoSkipped",
   "prior",
   "reason",
+  "cause",
   "requestId",
   "after",
 ];

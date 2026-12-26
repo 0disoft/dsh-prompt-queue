@@ -26,7 +26,7 @@ Prérequis : Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.28.1.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.29.0.tgz
 ```
 
 Redémarrez le profil web après l’installation. Pour désinstaller (les listes enregistrées sont conservées) :
@@ -39,7 +39,10 @@ dsh plugin --profile web remove @0disoft/dsh-prompt-queue
 
 1. Ouvrez **PQ** près de la zone de saisie dans une session standard.
 2. Choisissez une liste par défaut ou cliquez sur **Nouvelle liste** pour saisir le nom, le texte et le nombre de répétitions. **Enregistrer** écrit dans `prompt-queue/presets.json` du profil DSH.
-3. Ouvrez **Aperçu** pour vérifier l’ordre et le texte final, puis cliquez sur **N tours · Lancer**. Les modifications non enregistrées s’appliquent aussi à l’exécution en cours.
+3. Ouvrez **Aperçu** pour vérifier l’ordre et le texte final, puis cliquez sur **Ajouter N tours à DSH**. Les modifications non enregistrées s’appliquent aussi à l’exécution en cours.
+
+   Vérifiez les tours en attente et les places restantes. Le serveur vérifie à nouveau la capacité lors de l’envoi. Choisissez **Exécution avancée** pour les validations ou les répétitions conditionnelles. **Copier le diagnostic** ne copie que la version du plugin, le mode, le numéro d’étape et le code du motif.
+
 4. **Exécution avancée** · Fermer le panneau laisse la file active. Utilisez **Arrêter les envois restants** pour bloquer les envois suivants, ou **Annuler le tour en cours** pour demander aussi l’interruption du tour actif.
 
 ### Listes par défaut

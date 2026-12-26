@@ -402,6 +402,10 @@ export const layout = `
   font-variant-numeric:tabular-nums;
   text-align:right;
 }
+.pq-window .pq-admission{display:block;flex-basis:100%;line-height:1.5;font-size:var(--pq-fs-sm);overflow-wrap:anywhere;color:var(--pq-mid);font-variant-numeric:tabular-nums}
+.pq-window .pq-admission[role=alert]{color:var(--pq-fg);font-weight:600}
+.pq-window .pq-diagnostic{display:flex;align-items:center;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere}
+.pq-window .pq-diagnostic code{white-space:pre-wrap;overflow-wrap:anywhere}
 .pq-window .pq-keys{margin-right:var(--pq-sp-2);color:var(--pq-quiet)}
 
 /* Settings & Manager workspace */

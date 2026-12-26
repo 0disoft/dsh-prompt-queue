@@ -108,7 +108,10 @@ try {
   await checkLegacy(page, profile);
   mark("legacy");
 
-  await page.locator('[title="Prompt Queue"]').first().click({ timeout: 30000 });
+  await page
+    .locator('[title="Prompt Queue"]')
+    .first()
+    .click({ timeout: 30000 });
   const language = page.locator(".pq-language");
   const manage = async (tab = page) =>
     tab.locator(".pq-quick + .pq-actions .pq-link").click();
@@ -517,10 +520,10 @@ try {
     .locator(".pq-picker[open]")
     .getByRole("option", { name: /Closing note/ })
     .click();
-  await page.getByText("1턴 실행", { exact: true }).waitFor();
+  await page.getByText("기본 큐에 1턴 추가", { exact: true }).waitFor();
   await click("＋ 목록 연결");
   await page.getByLabel("2번째 목록", { exact: true }).selectOption("major");
-  await page.getByText("7턴 실행", { exact: true }).waitFor();
+  await page.getByText("기본 큐에 7턴 추가", { exact: true }).waitFor();
   await click("저장");
   await page.getByText("DSH 프로필에 저장했습니다.").waitFor();
   await page.reload();
@@ -561,7 +564,7 @@ try {
   await checkDropdown(page.getByLabel("1번째 목록", { exact: true }));
   await page.getByLabel("1번째 목록", { exact: true }).selectOption("major");
   await page.getByLabel("2번째 목록", { exact: true }).selectOption("deep");
-  await page.getByText("21턴 실행", { exact: true }).waitFor();
+  await page.getByText("기본 큐에 21턴 추가", { exact: true }).waitFor();
   await click("표현 다듬기 6");
   await step();
   await page
@@ -609,7 +612,7 @@ try {
   await step();
   await page.getByLabel("1번 아래로").click();
   await page.getByLabel("2번 사용").uncheck();
-  await page.getByText("10턴 실행", { exact: true }).waitFor();
+  await page.getByText("기본 큐에 10턴 추가", { exact: true }).waitFor();
   await back();
   await click("＋ 새 목록");
   await page.getByLabel("목록 이름", { exact: true }).fill("Test");
@@ -661,13 +664,15 @@ try {
     .waitFor();
   await page.getByText("요약 새로고침", { exact: true }).waitFor();
   await click("요약 닫기");
-  await click("5턴 실행");
+  assert.ok(
+    await page.getByText("기본 큐에 5턴 추가", { exact: true }).isDisabled(),
+  );
   await page
-    .locator(".pq-mode [role=alert]")
+    .locator(".pq-admission[role=alert]")
     .filter({ hasText: /고급 실행/ })
     .waitFor();
   await page.locator(".pq-mode button").last().click();
-  await click("5턴 실행");
+  await click("고급 실행 시작 · 5턴");
   await page
     .locator(".pq-run")
     .getByText(/자동 종료로 3턴 절약/)
@@ -700,7 +705,7 @@ try {
   );
   await page.locator(".pq-window textarea").last().fill("Reply OK this time.");
   await page.getByLabel("1턴 후 검토").check();
-  await click("3턴 실행");
+  await click("고급 실행 시작 · 3턴");
 
   await page.locator(".pq-window [role=status]").getByText("Test").waitFor();
   await page
@@ -784,6 +789,24 @@ try {
     .last()
     .click();
   await page.getByText("완료 1 · 건너뜀 1 · 대기 2").waitFor();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text) => {
+          window.pqCopied = text;
+        },
+      },
+    });
+  });
+  await page.locator(".pq-run .pq-diagnostic button").click();
+  const copied = await page.evaluate(() => JSON.parse(window.pqCopied));
+  assert.deepEqual(copied, {
+    version: JSON.parse(readFileSync("package.json")).version,
+    mode: "advanced",
+    step: 3,
+    reason: "review",
+  });
   await click("승인 후 계속");
   await page
     .getByText(/3\/4 · 완료/)
@@ -835,7 +858,7 @@ try {
   await page.getByText("최대 3턴 · 검토 없음", { exact: true }).waitFor();
   assert.ok((await page.locator(".pq-target").textContent()).length > 8);
   await page.locator(".pq-mode button").last().click();
-  await click("3턴 실행");
+  await click("고급 실행 시작 · 3턴");
   await page
     .getByText(/턴 종료 대기/)
     .first()
@@ -853,7 +876,7 @@ try {
     await page.locator('[title="Prompt Queue"]').first().innerText(),
     "PQ 0/3",
   );
-  await click("3턴 실행");
+  await click("고급 실행 시작 · 3턴");
   await page
     .getByText(/턴 종료 대기/)
     .first()
@@ -924,7 +947,12 @@ try {
   const manager = settings.locator(".pq-settings");
   await manager.locator(".pq-step").first().click();
   assert.equal(await manager.locator(".pq-inspect textarea").count(), 1);
-  assert.equal(await manager.getByText(/턴 실행$/).count(), 0);
+  assert.equal(
+    await manager
+      .getByText(/기본 큐에 \d+턴 추가|고급 실행 시작 · \d+턴/)
+      .count(),
+    0,
+  );
   await manager.locator(".pq-side .pq-link").first().click();
   await manager.getByText("＋ 새 목록", { exact: true }).click();
   await manager.getByLabel("목록 이름").fill("Settings test");
@@ -1037,7 +1065,7 @@ try {
     expected,
   );
   assert.equal(starts, 1);
-  await settings.getByText("1턴 실행", { exact: true }).click();
+  await settings.getByText("고급 실행 시작 · 1턴", { exact: true }).click();
   await settings
     .locator(".pq-run")
     .getByText(/1\/1 · 완료/)
@@ -1056,7 +1084,7 @@ try {
     .getByText("미리보기", { exact: true })
     .click();
   await settings.getByLabel("1턴 후 검토").check();
-  await settings.getByText("3턴 실행", { exact: true }).click();
+  await settings.getByText("고급 실행 시작 · 3턴", { exact: true }).click();
   await settings
     .getByText("검토 대기", { exact: true })
     .waitFor({ timeout: 45000 });
@@ -1269,6 +1297,7 @@ async function checkNavigation(context, url) {
     await summary.waitFor();
     assert.ok((await summary.innerText()).includes(titles[0]));
     assert.match(await summary.innerText(), /3/);
+    await summary.locator(".pq-admission").waitFor();
     for (const width of [360, 560, 870]) {
       await panel.evaluate((node, w) => (node.style.width = w + "px"), width);
       await checkFit();

@@ -26,7 +26,7 @@ DeepSeek Harness `>=0.3.0-rc.4` 的 Web 客户端插件。
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.28.1.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.29.0.tgz
 ```
 
 安装后请重启 Web 配置文件。卸载命令如下（已保存的列表会保留）：
@@ -39,7 +39,10 @@ dsh plugin --profile web remove @0disoft/dsh-prompt-queue
 
 1. 在普通会话中，打开输入框旁的 **PQ**。
 2. 选择默认列表，或点击 **新建列表** 填写名称、正文和重复次数。**保存** 会写入 DSH 配置文件下的 `prompt-queue/presets.json`。
-3. 点击 **预览** 确认顺序与最终正文后，点击 **N轮 · 运行**。未保存的编辑也会应用于本次运行。
+3. 点击 **预览** 确认顺序与最终正文后，点击 **加入默认队列 · N 轮**。未保存的编辑也会应用于本次运行。
+
+   查看排队轮数和添加后的剩余容量。提交时服务器会重新检查容量。检查点或条件重复请使用**开始高级运行**。暂停或恢复时，**复制诊断信息**仅包含插件版本、运行模式、步骤编号和原因代码。
+
 4. **高级运行** · 关闭面板不会中断运行。仅阻止后续发送请点击 **停止后续发送**，同时取消当前轮次请点击 **取消当前轮次**。
 
 ### 默认列表

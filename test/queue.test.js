@@ -308,7 +308,9 @@ test("external queue pauses automatic sending until explicit resume", async () =
   await tick();
   assert.equal(f.requests.length, 1);
   assert.equal(f.queue.get("s").reason, "외부 입력 확인");
+  assert.equal(f.queue.get("s").cause, "pending");
   f.queue.resume("s");
+  assert.equal(f.queue.get("s").cause, undefined);
   await tick();
   assert.equal(f.requests.length, 2);
   f.queue.stop("s");
@@ -903,24 +905,27 @@ for (const [target, source] of [
   ["next-step", { kind: "unknown", form: "instructions" }],
   ["next-turn", advisor],
 ]) {
-  test("advisor does not mask external " + target + " " + source.kind, async () => {
-    const f = fixture();
-    const run = f.queue.start("s", defaults[0]);
-    await tick();
-    f.begin();
-    f.requests[0].resolve({ ok: true });
-    f.inbox.value["next-step"].push({ source: advisor });
-    f.inbox.value[target].push({ source });
-    f.inbox.notify();
-    f.inbox.value["next-step"] = [];
-    f.inbox.value["next-turn"] = [];
-    f.inbox.notify();
-    f.end();
-    await tick();
-    assert.equal(f.queue.get("s").reason, "외부 입력 확인");
-    assert.equal(f.requests.length, 1);
-    f.queue.stop("s");
-    await run;
-    f.verify();
-  });
+  test(
+    "advisor does not mask external " + target + " " + source.kind,
+    async () => {
+      const f = fixture();
+      const run = f.queue.start("s", defaults[0]);
+      await tick();
+      f.begin();
+      f.requests[0].resolve({ ok: true });
+      f.inbox.value["next-step"].push({ source: advisor });
+      f.inbox.value[target].push({ source });
+      f.inbox.notify();
+      f.inbox.value["next-step"] = [];
+      f.inbox.value["next-turn"] = [];
+      f.inbox.notify();
+      f.end();
+      await tick();
+      assert.equal(f.queue.get("s").reason, "외부 입력 확인");
+      assert.equal(f.requests.length, 1);
+      f.queue.stop("s");
+      await run;
+      f.verify();
+    },
+  );
 }

@@ -1,3 +1,4 @@
+import { admission } from "./execution.js";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { createCatalog } from "./catalog.js";
 import { resolvePreset } from "./library.js";
@@ -53,8 +54,11 @@ export function AppendDialog({ run, loadLists, id, queue, close }) {
     }
   }, [catalog, selected, id]);
   const plan = preview ?? choice?.outline;
-  const needed = plan?.items.length;
-  const shortage = needed > run.free;
+  const {
+    count: needed,
+    shortage,
+    detail,
+  } = admission(plan, true, run.pending.length, run.free);
   function add() {
     if (plan.inputKeys) return ask(true);
     if (!queue.append(id, plan))
@@ -131,15 +135,7 @@ export function AppendDialog({ run, loadLists, id, queue, close }) {
           )}
           {added > 0 && <p role="status">{t("{}회 추가했습니다.", added)}</p>}
           {(shortage || error || choice.error) && (
-            <p role="alert">
-              {shortage
-                ? t(
-                    "남은 자리 {}턴 · 필요한 자리 {}턴. 일부만 추가하지 않습니다.",
-                    run.free,
-                    needed,
-                  )
-                : error || choice.error}
-            </p>
+            <p role="alert">{shortage ? detail : error || choice.error}</p>
           )}
           <div className="pq-actions">
             {preview && <button onClick={() => show(null)}>{t("취소")}</button>}
