@@ -162,6 +162,7 @@ export function apply(ctx) {
                     authority: "host",
                     background: true,
                     sharedReview: true,
+                    reservations: true,
                   }),
                 );
               if (req.method === "GET")

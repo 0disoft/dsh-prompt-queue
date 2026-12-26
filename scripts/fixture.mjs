@@ -1,9 +1,26 @@
-export function apply() {
+import { existsSync, writeFileSync } from "node:fs";
+export function apply(ctx) {
   if (
     !process.env.DSH_HOME.includes("pq-smoke-") ||
     process.env.DEEPSEEK_API_KEY !== "test-only"
   )
     throw Error("Only for isolated smoke tests");
+  // Seed a second real agent only when the isolated web test requests one.
+  const probe = process.env.PQ_SECOND_AGENT;
+  if (ctx && probe)
+    ctx.inject(["agents", "agentDefaultModel"], (scope) => {
+      const timer = setInterval(async () => {
+        if (!existsSync(probe + ".request")) return;
+        clearInterval(timer);
+        const handle = await scope.agents.create({
+          agentOptions: scope.agentDefaultModel.currentSelection(),
+          meta: { cwd: process.cwd() },
+        });
+        scope.effect(() => () => handle.dispose());
+        writeFileSync(probe, handle.agent.id);
+      }, 200);
+      scope.effect(() => () => clearInterval(timer));
+    });
   const real = globalThis.fetch;
   globalThis.fetch = async (input, options) => {
     const url = String(input.url ?? input);

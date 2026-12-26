@@ -363,10 +363,15 @@ export function createQueue(sessions, store) {
       return true;
     }
     let tail = Promise.resolve();
+    let pendingSaves = 0;
     function persist(verdict) {
       if (!handle || signal.aborted) return tail;
       const value = checkpoint(state);
-      tail = tail.then(() => handle.write("save", value, verdict));
+      pendingSaves++;
+      tail = tail.then(() => {
+        pendingSaves--;
+        return handle.write("save", value, verdict);
+      });
       tail.catch((e) => {
         failure = asError(e, t("실행 기록 저장 요청 실패"));
         controller.abort();
@@ -470,7 +475,7 @@ export function createQueue(sessions, store) {
         /* retain the hold until the host can be inspected */
       }
     }
-    function append(preset) {
+    function planAppend(preset, offset = 0) {
       if (
         signal.aborted ||
         state.terminal ||
@@ -479,49 +484,100 @@ export function createQueue(sessions, store) {
         (store && !handle)
       )
         return false;
+      const plan = compilePlan(preset, { session: id });
+      const slots = freeTurns(state);
+      if (plan.items.length > slots)
+        throw Error(
+          t(
+            "남은 자리 {}턴 · 필요한 자리 {}턴. 일부만 추가하지 않습니다.",
+            slots,
+            plan.items.length,
+          ),
+        );
+      // Group numbers start at one for each compiled plan. Allocate new
+      // numbers beyond all live groups, including a recovered prior result.
+      let group = Math.max(
+        state.prior ?? 0,
+        state.current?.group ?? 0,
+        ...state.pending.map((x) => x.group ?? 0),
+      );
+      const groups = new Map();
+      const batch = serial + offset + 1;
+      const items = plan.items.map((item, i) => {
+        if (item.group && !groups.has(item.group))
+          groups.set(item.group, ++group);
+        return {
+          ...item,
+          key: batch + i,
+          batch,
+          batchName: plan.name,
+          ...(item.group ? { group: groups.get(item.group) } : {}),
+        };
+      });
+      const next = transition(state, { type: "append", items });
+      if (next === state) return false;
+      measureRun(
+        name,
+        next.current ? [next.current, ...next.pending] : next.pending,
+        id,
+        undefined,
+        plan.name,
+        next.waitingReview,
+      );
+
+      return { next, batch, end: batch + items.length - 1 };
+    }
+    function stageAppend(preset, offset, expected) {
+      if (
+        !binding ||
+        !handle?.stage ||
+        pendingSaves ||
+        state.reason === HOLD.external ||
+        (!state.current && !state.pending.length)
+      )
+        return null;
+      const snap = binding.session.getSnapshot();
+      const inbox = requireHost(binding);
+      if (
+        snap.openState !== "open" ||
+        snap.removed ||
+        !cleanHistory(snap) ||
+        foreignPending(snap, inbox.getSnapshot(), state.requestId)
+      )
+        return null;
+      if (!state.current) {
+        if (isSessionBusy(binding.session, snap)) return null;
+      } else if (state.phase !== "prepared") {
+        if (!snap.running || !state.requestId) return null;
+        const proof = outcome(
+          binding.eventSource,
+          state.after,
+          state.requestId,
+        );
+        if (!proof.matched || proof.followed || proof.completed) return null;
+      }
+      const staged = planAppend(preset, offset);
+      if (!staged) return null;
+      const { next, batch, end } = staged;
+      const write = handle.stage(checkpoint(next), expected);
+      return {
+        batch,
+        message: write.message,
+        install() {
+          write.accept();
+          serial = Math.max(serial, end);
+          state = next;
+          notice = "";
+        },
+        publish,
+      };
+    }
+    function append(preset) {
       try {
-        const plan = compilePlan(preset, { session: id });
-        const slots = freeTurns(state);
-        if (plan.items.length > slots)
-          throw Error(
-            t(
-              "남은 자리 {}턴 · 필요한 자리 {}턴. 일부만 추가하지 않습니다.",
-              slots,
-              plan.items.length,
-            ),
-          );
-        // Group numbers start at one for each compiled plan. Allocate new
-        // numbers beyond all live groups, including a recovered prior result.
-        let group = Math.max(
-          state.prior ?? 0,
-          state.current?.group ?? 0,
-          ...state.pending.map((x) => x.group ?? 0),
-        );
-        const groups = new Map();
-        const batch = serial + 1;
-        const items = plan.items.map((item, i) => {
-          if (item.group && !groups.has(item.group))
-            groups.set(item.group, ++group);
-          return {
-            ...item,
-            key: batch + i,
-            batch,
-            batchName: plan.name,
-            ...(item.group ? { group: groups.get(item.group) } : {}),
-          };
-        });
-        const next = transition(state, { type: "append", items });
-        if (next === state) return false;
-        measureRun(
-          name,
-          next.current ? [next.current, ...next.pending] : next.pending,
-          id,
-          undefined,
-          plan.name,
-          next.waitingReview,
-        );
-        serial += items.length;
-        state = next;
+        const staged = planAppend(preset);
+        if (!staged) return false;
+        serial = staged.end;
+        state = staged.next;
       } catch (e) {
         notice = e.message;
         publish();
@@ -644,6 +700,7 @@ export function createQueue(sessions, store) {
         return tail;
       },
       append,
+      stageAppend,
       disableSharing() {
         if (!sharedReview || !handle || signal.aborted) return false;
         sharedReview = false;
@@ -783,6 +840,17 @@ export function createQueue(sessions, store) {
           await sessions.beforeNext(id, signal);
           signal.throwIfAborted();
           if (state.reason || state.pending[0]?.key !== key) continue;
+          // The foreground screen may have waited while another actor started
+          // work. Re-enter the hold path before reserving this pending item.
+          if (
+            state.completed &&
+            isSessionBusy(
+              binding.session,
+              binding.session.getSnapshot(),
+              inbox.getSnapshot(),
+            )
+          )
+            continue;
         }
         // Reserve the step before crossing the storage boundary.
         dispatch("reserve");
@@ -940,6 +1008,10 @@ export function createQueue(sessions, store) {
       }),
     disableSharing: (id) => runs.get(id)?.disableSharing?.(),
     disableBackground: (id) => runs.get(id)?.disableBackground?.(),
+    activeIds: () =>
+      [...runs.keys()].filter((id) => runs.get(id)?.snapshot?.active),
+    stageAppend: (id, preset, offset, expected) =>
+      runs.get(id)?.stageAppend?.(preset, offset, expected),
     append: (id, preset) => runs.get(id)?.append?.(preset) ?? false,
     stop,
     pause,

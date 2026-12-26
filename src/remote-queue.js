@@ -159,6 +159,14 @@ export function remoteQueue(request, submissions) {
     return result;
   }
   return {
+    bundle: (id, payload) =>
+      request({
+        operation: "command",
+        action: "bundle",
+        session: id,
+        clientId,
+        payload,
+      }),
     get: (id) => state(id).run,
     subscribe(id, fn) {
       const local = state(id);

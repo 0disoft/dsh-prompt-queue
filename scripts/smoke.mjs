@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { tmpdir } from "node:os";
 import {
+  existsSync,
   mkdirSync,
   unlinkSync,
   mkdtempSync,
@@ -38,6 +39,7 @@ const env = {
   ...process.env,
   ELECTRON_RUN_AS_NODE: "1",
   DSH_HOME: join(root, "dsh"),
+  PQ_SECOND_AGENT: join(root, "extra-session"),
   HOME: root,
   USERPROFILE: root,
   DEEPSEEK_API_KEY: "test-only",
@@ -1193,6 +1195,69 @@ try {
   assert.equal(await settings.locator(".pq-batch").count(), 4);
   assert.equal(await settings.locator(".pq-pending article").count(), 86);
   await observer.locator(".pq-pending article").nth(85).waitFor();
+  writeFileSync(env.PQ_SECOND_AGENT + ".request", "1");
+  for (let n = 0; n < 150 && !existsSync(env.PQ_SECOND_AGENT); n++)
+    await sleep(100);
+  const extra = readFileSync(env.PQ_SECOND_AGENT, "utf8");
+  const ready = await settings.evaluate(async (session) => {
+    const start = await fetch("./prompt-queue/v2/commands", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Prompt-Queue": "2" },
+      body: JSON.stringify({
+        operation: "command",
+        session,
+        action: "start",
+        clientId: "extra",
+        sync: true,
+        commandId: crypto.randomUUID(),
+        created: Date.now(),
+        expectedRevision: 0,
+        runId: null,
+        payload: {
+          sharedReview: true,
+          plan: {
+            name: "Other chat",
+            items: [{ text: "Test", review: true }, { text: "Later" }],
+          },
+        },
+      }),
+    });
+    return start.status;
+  }, extra);
+  assert.equal(ready, 200);
+  await settings
+    .getByRole("button", { name: "대기열에 추가", exact: true })
+    .click();
+  const preset = await append.locator("select").inputValue();
+  await append.locator("select").selectOption("minor-full");
+  async function chooseBoth() {
+    await append.getByRole("button", { name: "여러 대화에 예약" }).click();
+    const boxes = append.locator(".pq-target input");
+    await boxes.nth(1).waitFor({ timeout: 10000 });
+    assert.equal(await boxes.count(), 2);
+    assert.equal(await boxes.first().isChecked(), false);
+    await boxes.first().check();
+    await boxes.last().check();
+    await append.getByRole("button", { name: "미리보기", exact: true }).click();
+    await append.getByText("2개 대화에 예약", { exact: true }).waitFor();
+  }
+  await chooseBoth();
+  assert.ok(
+    await append.getByText("2개 대화에 예약", { exact: true }).isDisabled(),
+  );
+  await append.getByText("취소", { exact: true }).click();
+  await append.locator("select").selectOption(preset);
+  await chooseBoth();
+  await append.getByText("2개 대화에 예약", { exact: true }).click();
+  await append
+    .getByText(/선택한 대화 2개에 각각 3턴을 예약했습니다/)
+    .waitFor({ timeout: 10000 });
+  await append.getByText("직접 확인 후 닫기", { exact: true }).click();
+  await append.getByRole("button", { name: "닫기", exact: true }).click();
+  await observer.locator(".pq-pending article").nth(88).waitFor();
+  console.log(
+    "Verified all-or-nothing multi-chat reservations on two real DSH agents",
+  );
   await settings.getByText("남은 전송 중단", { exact: true }).click();
   await settings.locator(".pq-run[data-live=false]").waitFor();
   await observer.locator(".pq-run[data-live=false]").waitFor();

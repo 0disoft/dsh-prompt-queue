@@ -1,4 +1,5 @@
 import { setImmediate as settle } from "node:timers/promises";
+import { reservations } from "./reservations.js";
 import { createQueue } from "./runner.js";
 import { hostSessions } from "./host-sessions.js";
 import {
@@ -74,6 +75,15 @@ export function executionHost(dir, scope) {
     });
   }
   const queue = createQueue(hostSessions(scope, beforeNext), store);
+  const bundle = reservations({
+    db,
+    records,
+    queue,
+    watches,
+    busy,
+    confirmed,
+    validKey,
+  });
   function disconnect(id, clientId = undefined) {
     const clients = watches.get(id);
     if (!clients) return;
@@ -322,6 +332,7 @@ export function executionHost(dir, scope) {
     }
     if (data.operation !== "command") throw conflict(400);
     if (!validKey(data.clientId)) throw conflict(400);
+    if (action === "bundle") return bundle(data);
     const clients = watches.get(id);
     const shared = queue.get(id)?.sharedReview && data.sync === true;
     const other =

@@ -202,6 +202,28 @@ export function hostStore(records, scope, transferIds, db) {
     held.add(session);
     return {
       write,
+      stage(state, expected) {
+        if (
+          revision !== expected ||
+          !held.has(session) ||
+          !ownership.get(session, owner, generation, revision)
+        )
+          throw conflict(409);
+        if (checkpointBytes(state) > RUN_LIMIT) throw conflict(413);
+        return {
+          message: {
+            session,
+            owner,
+            generation,
+            revision,
+            action: "save",
+            state,
+          },
+          accept() {
+            revision++;
+          },
+        };
+      },
       verify() {
         if (
           !held.has(session) ||

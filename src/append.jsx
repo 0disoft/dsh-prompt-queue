@@ -1,3 +1,4 @@
+import { Reserve } from "./reserve.jsx";
 import { admission } from "./execution.js";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { createCatalog } from "./catalog.js";
@@ -15,6 +16,7 @@ export function AppendDialog({ run, loadLists, id, queue, close }) {
   const [input, ask] = useState(false);
   const [preview, show] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [multi, setMulti] = useState(false);
   const [added, setAdded] = useState(0);
   const [firstName] = useState(run.name);
   useEffect(() => {
@@ -90,11 +92,21 @@ export function AppendDialog({ run, loadLists, id, queue, close }) {
         <RunInputs
           name={plan.name}
           keys={plan.inputKeys}
-          cancel={() => ask(false)}
+          cancel={() => {
+            ask(false);
+            setMulti(false);
+          }}
           prepare={(values) => {
             show(compilePlan(choice.plan, { session: id, values }));
             ask(false);
           }}
+        />
+      ) : multi ? (
+        <Reserve
+          id={id}
+          queue={queue}
+          plan={plan}
+          back={() => setMulti(false)}
         />
       ) : catalog ? (
         <>
@@ -143,6 +155,15 @@ export function AppendDialog({ run, loadLists, id, queue, close }) {
             <p role="alert">{shortage ? detail : error || choice.error}</p>
           )}
           <div className="pq-actions">
+            <button
+              disabled={adding || !plan}
+              onClick={() => {
+                setMulti(true);
+                if (plan.inputKeys) ask(true);
+              }}
+            >
+              {t("여러 대화에 예약")}
+            </button>
             {preview && <button onClick={() => show(null)}>{t("취소")}</button>}
             <button
               className="start"

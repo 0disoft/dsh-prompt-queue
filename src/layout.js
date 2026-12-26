@@ -930,6 +930,14 @@ dialog.pq-window:has(>.pq-preview,>.pq-source,>.pq-fill,>.pq-restore){width:min(
 }
 .pq-window:has(.pq-run[data-live=true])>.pq-run{max-height:72dvh;border-bottom:0}
 .pq-window:has(.pq-run[data-live=true])>:is(main,footer,small){display:none}
+.pq-window .pq-append:has(.pq-reserve){width:min(640px,88vw)}
+.pq-window .pq-reserve{overflow-wrap:anywhere;line-height:1.6}
+.pq-window .pq-reserve p{margin:14px 0}
+.pq-window .pq-target{display:flex;align-items:flex-start;gap:10px;padding:7px 0}
+.pq-window .pq-target input{margin-top:.35em}
+.pq-window .pq-target small{display:block;color:var(--pq-quiet)}
+.pq-window .pq-target b{color:var(--pq-blue)}
+.pq-window .pq-append .pq-actions{flex-wrap:wrap}
 .pq-window .pq-append select{display:block;width:100%}
 .pq-window .pq-append ol{max-height:30vh;overflow:auto;white-space:pre-wrap}
 .pq-window .pq-append .pq-actions{margin-top:16px}

@@ -58,7 +58,7 @@ export function checkpointBytes(state) {
  */
 function enforce(size, where) {
   if (size > RUN_LIMIT)
-    throw Error(
+    throw RangeError(
       where +
         t(" · 실행 저장 요청이 8 MiB 한도를 최소 ") +
         (size - RUN_LIMIT).toLocaleString(currentLanguage()) +

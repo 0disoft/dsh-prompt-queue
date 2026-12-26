@@ -223,6 +223,18 @@ export function initialize(db) {
   const batches = batchStore(db, mutate, summaries);
   return {
     native: batches.submit,
+    // The caller owns the profile transaction and installs live states only
+    // after the receipt and all checkpoint writes commit together.
+    reserve(message) {
+      if (
+        !db.isTransaction ||
+        message.action !== "save" ||
+        batches.blocked(message.session)
+      )
+        return { error: 409 };
+      return mutate(message);
+    },
+    blocked: batches.blocked,
     close: () => db.close(),
     handle(message, scope) {
       const { action, operation } = message;
