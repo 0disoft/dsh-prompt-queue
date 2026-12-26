@@ -133,7 +133,10 @@ export function openExecution(dir, optimize = false) {
   try {
     try {
       legacy.exec("PRAGMA locking_mode=EXCLUSIVE; BEGIN IMMEDIATE");
-    } catch {
+    } catch (error) {
+      // SQLite extended result codes retain the primary code in the low byte.
+      const primary = error?.errcode & 0xff;
+      if (primary !== 5 && primary !== 6) throw error; // BUSY or LOCKED
       throw conflict(423, "Another host owns this profile");
     }
     db = new DatabaseSync(join(dir, "runs-v2.sqlite"));

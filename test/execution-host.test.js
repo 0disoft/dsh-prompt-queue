@@ -887,3 +887,13 @@ test("reservation initialization failure releases both databases and permits ret
   assert.equal(f.open().read("s").state, null);
   assert.deepEqual(f.sent, []);
 });
+
+test("invalid legacy database preserves the SQLite error instead of reporting another owner", (t) => {
+  const f = fixture(t);
+  const file = join(f.dir, "runs.sqlite");
+  const invalid = Buffer.alloc(1024, 65);
+  writeFileSync(file, invalid);
+  assert.throws(() => f.open(), { errcode: 26 });
+  assert.deepEqual(readFileSync(file), invalid);
+  assert.deepEqual(f.sent, []);
+});

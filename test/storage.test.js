@@ -579,3 +579,22 @@ test("the command route rejects malformed auto flags before a status handoff", a
     assert.equal((await call({ ...status, auto })).status, 200);
   }
 });
+
+test("a corrupt execution database returns an opaque server error and can be reopened after repair", async (t) => {
+  const { call, dir } = await profileServer(t);
+  const root = join(dir, "prompt-queue");
+  await mkdir(root, { recursive: true });
+  const path = join(root, "runs.sqlite");
+  await writeFile(path, Buffer.alloc(1024, 65));
+  const query = {
+    operation: "command",
+    action: "status",
+    session: "chat",
+    clientId: "screen",
+  };
+  const response = await call(query);
+  assert.equal(response.status, 500);
+  assert.equal(await response.text(), "");
+  await writeFile(path, "");
+  assert.equal((await call(query)).status, 200);
+});
