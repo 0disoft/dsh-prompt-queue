@@ -440,3 +440,55 @@ test("removed reservation stays inactive after recovery and a new append in the 
   assert.equal((await lookup()).results[0], "inactive");
   assert.notEqual(host.read("c").state.pending.at(-1).batch, batch.batch);
 });
+
+test("a deferred commit failure publishes no reservation and retry installs each batch once", async (t) => {
+  const f = await fixture(t);
+  const req = f.request(2);
+  const before = f.snapshots();
+  const live = () =>
+    Promise.all(
+      req.targets.map(({ session }) =>
+        f.host.execute({ ...f.base, session, action: "status" }),
+      ),
+    );
+  const screens = await live();
+  const receipt = () =>
+    f.bundle({ mode: "receipt", id: req.id, targets: req.targets });
+
+  // Let all checkpoint writes and the receipt INSERT succeed. Only COMMIT
+  // checks the missing parent, unlike a trigger aborting an individual write.
+  f.db.exec(`
+    CREATE TABLE required_parent(id INTEGER PRIMARY KEY);
+    CREATE TABLE commit_check(id INTEGER REFERENCES required_parent(id)
+      DEFERRABLE INITIALLY DEFERRED);
+    CREATE TRIGGER check_reservation AFTER INSERT ON reservations
+      BEGIN INSERT INTO commit_check VALUES(1); END;
+  `);
+  await assert.rejects(f.bundle(req), /FOREIGN KEY constraint failed/);
+  assert.deepEqual(f.snapshots(), before);
+  assert.deepEqual(await live(), screens);
+  assert.deepEqual(await receipt(), { accepted: false });
+  assert.deepEqual(f.sent, ["a", "b", "c"]);
+
+  f.db.exec("INSERT INTO required_parent VALUES(1)");
+  const accepted = await f.bundle(req);
+  assert.equal(accepted.accepted, true);
+  assert.deepEqual(await receipt(), accepted);
+  assert.deepEqual(await f.bundle(req), accepted);
+  const after = f.snapshots();
+  const visible = await live();
+  for (const [i, saved] of after.entries()) {
+    assert.equal(saved.revision, before[i].revision + 1);
+    const pending = saved.state.pending;
+    assert.equal(pending.length, before[i].state.pending.length + 2);
+    assert.deepEqual(pending.slice(-2).map((item) => item.text), [
+      "Prompt 0",
+      "Prompt 1",
+    ]);
+    assert.deepEqual(
+      visible[i].run.pending.map((item) => item.key),
+      pending.map((item) => item.key),
+    );
+  }
+  assert.deepEqual(f.sent, ["a", "b", "c"]);
+});
