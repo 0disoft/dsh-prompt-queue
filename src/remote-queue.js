@@ -216,12 +216,15 @@ export function remoteQueue(request, submissions) {
       local.watchers++;
       let stopped = false,
         timer;
-      async function poll(first = false) {
+      // A skipped or failed poll has not completed the reopen handshake.
+      let first = true;
+      async function poll() {
         try {
           if (!local.busy && !local.reading) {
             local.reading = true;
             try {
               await refresh(id, "status", first);
+              first = false;
             } finally {
               local.reading = false;
             }
@@ -236,7 +239,7 @@ export function remoteQueue(request, submissions) {
         if (!stopped) timer = setTimeout(poll, delay);
       }
       local.schedule = schedule;
-      poll(true);
+      poll();
       const stop = () => {
         if (!stopped) {
           stopped = true;
