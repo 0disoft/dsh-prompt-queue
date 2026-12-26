@@ -98,38 +98,76 @@ function isTurnContext(source) {
   }
 }
 
+// A stateless scan remains authoritative for recovery, cancellation and commit.
 export function outcome(source, after, id) {
-  const entries = source.getSnapshot().entries;
-  const events = [];
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const { type, event } = entries[i];
-    if (type !== "event") continue;
-    if (!Number.isSafeInteger(event?.seq))
-      throw new OutcomeError(
-        "sequence",
-        t("DSH 이벤트 순서를 확인할 수 없습니다."),
-      );
-    if (event.seq <= after) break;
+  return scan(source.getSnapshot().entries, after, id).result;
+}
+
+// Keep the cursor local to one RPC. Only extend an append-only snapshot.
+// Replacement, compaction, sequence gaps and terminal decisions use a full scan.
+export function trackOutcome(source, after, id) {
+  let cursor;
+  return () => {
+    const entries = source.getSnapshot().entries;
+    const previous = cursor;
+    cursor = undefined;
     if (
-      [
-        "turn/start",
-        "user/message",
-        "turn/end",
-        "assistant/message",
-        "assistant/attempt",
-        "step/start",
-        "tool/result",
-      ].includes(event.type)
-    )
-      events.push(event);
+      previous?.last &&
+      previous.seq > after &&
+      entries === previous.entries &&
+      entries.length >= previous.length &&
+      (!previous.start ||
+        entries[previous.start.index] === previous.start.entry) &&
+      (!previous.owner ||
+        (entries[previous.owner.index] === previous.owner.entry &&
+          previous.owner.entry.event.data?.source?.rpcId === id)) &&
+      entries[previous.length - 1]?.event === previous.last &&
+      previous.last.seq === previous.seq
+    ) {
+      if (entries.length === previous.length && !previous.result.completed) {
+        cursor = previous;
+        return previous.result;
+      }
+      if (!previous.result.completed)
+        cursor = scan(entries, after, id, previous);
+    }
+    cursor ??= scan(entries, after, id);
+    return cursor.result;
+  };
+}
+
+function scan(entries, after, id, previous) {
+  let start = previous?.length ?? entries.length;
+  if (!previous) {
+    while (start > 0) {
+      const entry = entries[start - 1];
+      if (entry.type === "event") {
+        if (!Number.isSafeInteger(entry.event?.seq))
+          throw new OutcomeError(
+            "sequence",
+            t("DSH 이벤트 순서를 확인할 수 없습니다."),
+          );
+        if (entry.event.seq <= after) break;
+      }
+      start--;
+    }
   }
-  let turn,
-    endSeq,
-    final,
-    matched = false,
+  let { turn, final, matched = false, seq: lastSeq } = previous ?? {};
+  let turnStart = previous?.start,
+    owner = previous?.owner;
+  let endSeq,
     followed = false,
     completed = false;
-  for (const { type, data, seq } of events.reverse()) {
+  for (let i = start; i < entries.length; i++) {
+    const entry = entries[i];
+    if (entry.type !== "event") continue;
+    const { type, data, seq } = entry.event ?? {};
+    if (
+      previous &&
+      (!Number.isSafeInteger(seq) || seq !== lastSeq + 1 || type === "turn/end")
+    )
+      return null;
+    lastSeq = seq;
     // A manual turn may start before the previous receipt/idle update arrives.
     if (completed && type === "turn/start") {
       followed = true;
@@ -141,6 +179,7 @@ export function outcome(source, after, id) {
       if (data.turn == null)
         throw new OutcomeError("conflict", t("DSH 턴 번호가 없습니다."));
       turn = data.turn;
+      turnStart = { index: i, entry };
     } else if (type === "assistant/message") {
       final = matched && !completed ? data : undefined;
     } else if (
@@ -157,7 +196,8 @@ export function outcome(source, after, id) {
           t("다른 입력 또는 불완전한 기록을 감지했습니다."),
         );
       matched = true;
-    } else {
+      owner = { index: i, entry };
+    } else if (type === "turn/end") {
       if (data.reason?.kind !== "completed")
         throw new OutcomeError(
           matched && turn === data.turn && data.reason?.kind
@@ -174,6 +214,37 @@ export function outcome(source, after, id) {
       endSeq = seq;
     }
   }
+  const last = entries.at(-1);
+  const result = describeOutcome({
+    matched,
+    completed,
+    followed,
+    endSeq,
+    final,
+    turn,
+  });
+  return {
+    entries,
+    length: entries.length,
+    start: turnStart,
+    owner,
+    last: last?.type === "event" ? last.event : null,
+    seq: lastSeq,
+    turn,
+    final,
+    matched,
+    result,
+  };
+}
+
+function describeOutcome({
+  matched,
+  completed,
+  followed,
+  endSeq,
+  final,
+  turn,
+}) {
   const verdict = completed ? finding(final, turn) || "invalid" : undefined;
   return {
     matched,

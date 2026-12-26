@@ -14,6 +14,7 @@ import {
   isSessionBusy,
   lastSeq,
   outcome,
+  trackOutcome,
   OutcomeError,
   requireHost,
   requestId,
@@ -92,11 +93,12 @@ async function send(
     function fail(reason) {
       if (settle()) reject(asError(reason, t("메시지 전송 실패")));
     }
+    const readOutcome = trackOutcome(eventSource, after, id);
     function observe() {
       if (done || !id) return;
       try {
         const { matched, completed, followed, none, verdict, hasFinal } =
-          outcome(eventSource, after, id);
+          readOutcome();
         let foreign = !!followed;
         const idle = check(
           session,
@@ -589,7 +591,10 @@ export function createQueue(sessions, store) {
     function own(fn) {
       const changed = !!fn !== !!cancelTurn;
       cancelTurn = fn;
-      if (fn && dispatch("running")) persist();
+      // Both signals identify the same in-flight RPC. The first one is
+      // durable. Recovery always consults DSH for liveness and completion.
+      const accepted = state.phase === "accepted";
+      if (fn && dispatch("running") && !accepted) persist();
       if (changed) publish();
     }
     function report(status) {

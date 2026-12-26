@@ -90,8 +90,12 @@ try {
     assert.equal(q.get("test").status, "완료");
     assert.equal(n, count);
     console.log({ count, writes, wire });
-    if (count === 21)
+    if (count === 21) {
       assert.ok(wire <= 699209, `Storage budget exceeded: ${wire}`);
+      assert.ok(wire <= 27587 * 1.1, "21-turn payload grew by more than 10%");
+    }
+    if (count === 100)
+      assert.ok(writes <= 302, "Unexpected intermediate writes");
   }
 } finally {
   db.close();

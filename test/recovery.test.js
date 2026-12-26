@@ -2545,3 +2545,45 @@ test("opted-in ready checkpoint needs its original completion and only one tab w
   a.dispose();
   b.dispose();
 });
+
+for (const first of ["accepted", "running"]) {
+  test("one durable in-flight checkpoint, first signal " + first, async (t) => {
+    const db = setup(t),
+      h = host(),
+      phases = [];
+    const prompt = h.session.prompt;
+    let acknowledge;
+    h.session.prompt = async (...args) => {
+      const result = await prompt(...args);
+      if (first === "running")
+        await new Promise((resolve) => {
+          acknowledge = resolve;
+        });
+      return result;
+    };
+    const queue = createQueue(
+      h.sessions,
+      db.store((msg) => {
+        if (msg.action === "save") phases.push(msg.state.phase);
+      }),
+    );
+    const run = queue.start("s", preset);
+    await tick();
+    h.begin();
+    await tick();
+    acknowledge?.();
+    await tick();
+    assert.deepEqual(phases, ["prepared", first]);
+    queue.dispose();
+    await run;
+    db.reopen();
+    const restored = createQueue(h.sessions, db.store());
+    const busy = await restored.inspect("s");
+    assert.equal(busy.result, "busy");
+    assert.equal(busy.state.phase, first);
+    assert.equal(busy.state.requestId, h.requests[0].rpcId);
+    h.end();
+    assert.equal((await restored.inspect("s")).result, "completed");
+    assert.equal(h.requests.length, 1);
+  });
+}

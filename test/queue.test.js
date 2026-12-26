@@ -1,3 +1,4 @@
+import { outcome, trackOutcome } from "../src/host.js";
 import { initial, resolvePreset } from "../src/library.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -973,3 +974,113 @@ for (const count of [14, 23, 100])
       }
     },
   );
+
+test("10,000 events in small batches agree with a fresh scan at every notification", (t) => {
+  const entries = [];
+  const source = { getSnapshot: () => ({ entries }) };
+  const read = trackOutcome(source, -1, "q");
+  const inspected = new Set();
+  let incremental = 0,
+    full = 0;
+  function push(type, data = {}) {
+    const event = { type, data, seq: entries.length };
+    entries.push({
+      type: "event",
+      get event() {
+        inspected.add(event.seq);
+        return event;
+      },
+    });
+  }
+  push("turn/start", { turn: 1 });
+  push("user/message", { source: { kind: "user", rpcId: "q" } });
+  for (let batch = 1; batch <= 1000; batch++) {
+    while (entries.length < batch * 10 && entries.length < 9998)
+      push(
+        [
+          "tool/result",
+          "step/start",
+          "assistant/attempt",
+          "tool/output",
+          "user/message",
+        ][entries.length % 5],
+        { source: { kind: "ptc-mode" } },
+      );
+    if (batch === 1000) {
+      push("assistant/message", {
+        turn: 1,
+        message: {
+          role: "assistant",
+          content: [{ type: "text", text: '{"pq_result":"none"}' }],
+        },
+      });
+      push("turn/end", { turn: 1, reason: { kind: "completed" } });
+    }
+    inspected.clear();
+    const result = read();
+    incremental += inspected.size;
+    inspected.clear();
+    assert.deepEqual(result, outcome(source, -1, "q"));
+    full += inspected.size;
+    if (batch === 1000) assert.equal(result.none, true);
+  }
+  assert.equal(entries.length, 10000);
+  t.diagnostic(JSON.stringify({ incremental, full }));
+  assert.ok(incremental <= full * 0.3);
+});
+
+test("cursor invalidation after replacement, truncation, reordered events and late conflicts", () => {
+  const event = (seq, type, data) => ({
+    type: "event",
+    event: { seq, type, data },
+  });
+  const begin = event(0, "turn/start", { turn: 1 });
+  const message = (id) =>
+    event(1, "user/message", { source: { kind: "user", rpcId: id } });
+  const tool = event(2, "tool/result", {});
+  const log = { entries: [begin, message("q"), tool] };
+  const source = { getSnapshot: () => log };
+  const read = trackOutcome(source, -1, "q");
+  function compare() {
+    const inspect = (fn) => {
+      try {
+        return fn();
+      } catch (error) {
+        return { error: error.evidence };
+      }
+    };
+    const actual = inspect(read);
+    assert.deepEqual(
+      actual,
+      inspect(() => outcome(source, -1, "q")),
+    );
+    return actual;
+  }
+  assert.ok(compare().matched);
+  log.entries = [begin, message("other"), tool];
+  assert.equal(compare().error, "conflict");
+  log.entries = [begin, message("q"), tool];
+  assert.ok(compare().matched);
+  log.entries.length = 1;
+  assert.equal(compare().matched, false);
+  log.entries.push(message("q"), tool);
+  assert.ok(compare().matched);
+  log.entries[1] = message("other");
+  assert.equal(compare().error, "conflict");
+  log.entries[1] = message("q");
+  compare();
+  log.entries.push(event(-1, "step/start", {}));
+  assert.equal(compare().matched, false);
+  log.entries.pop();
+  compare();
+  log.entries.push(event(NaN, "tool/result", {}));
+  assert.equal(compare().error, "sequence");
+  log.entries.pop();
+  compare();
+  log.entries.push(
+    event(3, "turn/end", { turn: 1, reason: { kind: "completed" } }),
+  );
+  assert.ok(compare().completed);
+  log.entries.push(event(4, "turn/start", { turn: 2 }));
+  assert.ok(compare().followed);
+});

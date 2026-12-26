@@ -32,7 +32,7 @@ DeepSeek Harness `>=0.3.0-rc.4` 웹 클라이언트용 플러그인입니다.
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.31.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.32.0.tgz
 ```
 
 설치 후 웹 프로필을 다시 시작합니다. 제거할 때는 아래 명령을 실행합니다(저장된 목록은 유지됩니다).
