@@ -172,8 +172,7 @@ test("wake failure may only wake the same queued batch, never insert it again", 
   assert.equal(f.starts, 1);
   assert.equal(f.inserts, 1);
 });
-test("rollback after handoff splice fences the advanced checkpoint until receipt reconciliation", (t) => {
-  const f = fixture(t);
+function startHandoff(f) {
   const claim = f.handle({
     action: "start",
     session: "s",
@@ -191,13 +190,60 @@ test("rollback after handoff splice fences the advanced checkpoint until receipt
       pending: [{ key: 2, text: "remaining", review: false }],
     },
   });
-  const transfer = {
+  assert.equal(claim.error, undefined);
+  return {
     ...lookup,
     action: "transfer",
     ...claim,
     owner: "test",
     count: 1,
   };
+}
+
+test("dismissing an uncertain handoff retires its checkpoint atomically across restarts", (t) => {
+  const f = fixture(t);
+  const transfer = startHandoff(f);
+  const before = f.read();
+  const acknowledge = { ...lookup, action: "acknowledge" };
+  const insert = f.agent.inbox.splice;
+  f.agent.inbox.splice = (...args) => {
+    insert(...args);
+    throw Error("lost splice result");
+  };
+  assert.throws(() => f.post(transfer), /lost splice result/);
+  f.agent.inbox.splice = insert;
+  assert.equal(f.queue.length, 1);
+  // DSH drained the queue and no longer has the matching event.
+  f.queue.length = 0;
+  f.events.length = 0;
+  f.reopen();
+  assert.equal(f.post(lookup).status, "unknown");
+  f.sql.exec(
+    "CREATE TRIGGER fail_dismiss BEFORE UPDATE ON native_batches WHEN NEW.phase='dismissed' BEGIN SELECT RAISE(ABORT, 'dismiss write failed'); END",
+  );
+  assert.throws(() => f.post(acknowledge), /dismiss write failed/);
+  f.reopen();
+  assert.deepEqual(f.read(), before);
+  assert.equal(f.post(lookup).status, "unknown");
+  assert.equal(f.handle({ ...transfer, action: "clear" }).error, 409);
+  f.sql.exec("DROP TRIGGER fail_dismiss");
+  assert.deepEqual(f.post(acknowledge), { status: "dismissed" });
+  f.reopen();
+  const after = f.read();
+  assert.equal(after.state, null);
+  assert.equal(after.revision, before.revision + 1);
+  for (const message of [lookup, acknowledge, transfer]) {
+    assert.deepEqual(f.post(message), { status: "dismissed" });
+  }
+  assert.deepEqual(f.read(), after);
+  assert.equal(f.inserts, 1);
+  assert.equal(f.starts, 0);
+  assert.equal(f.queue.length, 0);
+});
+
+test("rollback after handoff splice fences the advanced checkpoint until receipt reconciliation", (t) => {
+  const f = fixture(t);
+  const transfer = startHandoff(f);
   f.sql.exec(
     "PRAGMA foreign_keys=ON; CREATE TABLE parent(id INTEGER PRIMARY KEY); CREATE TABLE fail_commit(ref INTEGER REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED); CREATE TRIGGER fail_mark AFTER UPDATE ON native_batches WHEN NEW.phase='waking' BEGIN INSERT INTO fail_commit VALUES(1); END",
   );
