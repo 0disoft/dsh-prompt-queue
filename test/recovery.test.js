@@ -2326,3 +2326,222 @@ test("live external hold moves only untouched pending items after the session go
   assert.equal(h.requests.length, 1);
   assert.equal(await queue.inspect("s"), null);
 });
+
+test("metadata between preparation and dispatch does not require resume", async (t) => {
+  const db = setup(t),
+    h = host(),
+    q = createQueue(
+      h.sessions,
+      db.store((msg) => {
+        if (msg.state?.phase === "prepared") {
+          h.push("session/title", {});
+          h.push("user/message", {
+            source: { kind: "chatgpt-connect-advisor", form: "instructions" },
+          });
+        }
+      }),
+    );
+  const done = q.start("s", preset);
+  for (let i = 0; i < 2; i++) {
+    await tick();
+    assert.equal(h.requests.length, i + 1);
+    h.begin();
+    h.end();
+  }
+  assert.equal((await done).completed, 2);
+});
+for (const intervention of ["none", "manual", "other", "partial"])
+  test("busy after verified completion: " + intervention, async (t) => {
+    const db = setup(t),
+      h = host();
+    let once = true;
+    const q = createQueue(
+      h.sessions,
+      db.store((msg) => {
+        if (once && msg.state?.completed === 1) {
+          once = false;
+          h.session.value.running = true;
+        }
+      }),
+    );
+    const done = q.start("s", preset);
+    await tick();
+    h.begin();
+    h.end();
+    await tick();
+    assert.equal(q.get("s").cause, "busy");
+    if (intervention === "manual") {
+      h.push("turn/start", { turn: 77 });
+      h.push("user/message", { source: { kind: "user", rpcId: "foreign" } });
+      h.push("turn/end", { turn: 77, reason: { kind: "completed" } });
+    }
+    if (intervention === "other") {
+      h.inbox.value["next-turn"] = [{ source: { rpcId: "other" } }];
+      h.inbox.notify();
+      h.inbox.value["next-turn"] = [];
+    }
+    if (intervention === "partial") h.session.value.historyWasPartial = true;
+    h.session.value.running = false;
+    h.session.notify();
+    await tick();
+    if (intervention === "none") {
+      assert.equal(h.requests.length, 2);
+      h.begin();
+      h.end();
+      assert.equal((await done).completed, 2);
+    } else {
+      assert.equal(h.requests.length, 1);
+      q.stop("s");
+      await done;
+    }
+  });
+test("history becoming partial during the second reservation blocks dispatch", async (t) => {
+  const db = setup(t),
+    h = host();
+  const q = createQueue(
+    h.sessions,
+    db.store((msg) => {
+      if (msg.state?.phase === "prepared" && h.requests.length === 1)
+        h.session.value.historyWasPartial = true;
+    }),
+  );
+  const done = q.start("s", preset);
+  await tick();
+  h.begin();
+  h.end();
+  await tick();
+  assert.equal(q.get("s").cause, "cursor");
+  assert.equal(h.requests.length, 1);
+  q.stop("s");
+  await done;
+});
+
+async function interruptedAuto(t, options = {}) {
+  const db = setup(t),
+    h = host(),
+    q = createQueue(h.sessions, db.store());
+  const done = q.start(
+    "s",
+    {
+      name: "auto",
+      rows: [
+        { text: "first", repeat: 1 },
+        { text: "next", repeat: 1 },
+      ],
+    },
+    options.review ? [0] : [],
+    undefined,
+    options.enabled !== false,
+  );
+  await tick();
+  h.begin();
+  await tick();
+  if (options.pause) q.pause("s");
+  q.dispose();
+  await done;
+  return { db, h };
+}
+for (const mode of [
+  "verified",
+  "busy",
+  "off",
+  "manual",
+  "partial",
+  "cancel",
+  "review",
+  "followed",
+  "pending",
+  "missing",
+  "changed",
+  "ambiguous",
+])
+  test("reopen opt-in: " + mode, async (t) => {
+    const { db, h } = await interruptedAuto(t, {
+      enabled: mode !== "off",
+      pause: mode === "manual",
+      review: mode === "review",
+    });
+    if (mode === "cancel") {
+      h.push("turn/end", { turn: 1, reason: { kind: "aborted" } });
+      h.session.value.running = false;
+    } else if (mode !== "busy" && mode !== "missing") h.end();
+    if (mode === "partial") h.session.value.historyWasPartial = true;
+    if (mode === "followed") {
+      h.push("turn/start", { turn: 2 });
+      h.push("turn/end", { turn: 2, reason: { kind: "completed" } });
+    }
+    if (mode === "pending")
+      h.inbox.value["next-turn"] = [
+        { source: { kind: "user", rpcId: "other" } },
+      ];
+    if (mode === "missing") h.session.value.running = false;
+    if (mode === "ambiguous")
+      h.push("user/message", { source: { kind: "unknown" } });
+    const next = createQueue(
+      h.sessions,
+      db.store((msg) => {
+        if (mode === "changed" && msg.action === "recover")
+          h.push("turn/start", { turn: 99 });
+      }),
+    );
+    const close = next.watchResume("s");
+    await tick();
+    await tick();
+    if (mode === "busy") {
+      assert.equal(h.requests.length, 1);
+      h.end();
+      await tick();
+      await tick();
+    }
+    if (["verified", "busy"].includes(mode)) {
+      assert.deepEqual(
+        h.requests.map((r) => r.text),
+        ["first", "next"],
+      );
+      h.begin();
+      h.end();
+      await tick();
+      assert.equal(next.get("s").completed, 2);
+      assert.equal((await db.store().read("s")).state, null);
+    } else {
+      assert.equal(h.requests.length, 1);
+      if (mode === "review") assert.equal(next.get("s").reason, "검토 대기");
+      next.dispose();
+      await tick();
+    }
+    close();
+  });
+test("opted-in ready checkpoint needs its original completion and only one tab wins", async (t) => {
+  const { db, h } = await interruptedAuto(t);
+  h.end();
+  const store = db.store();
+  const old = await store.read("s");
+  const { requestId, after } = old.state;
+  const handle = await store.acquire("s", old, "recover");
+  await handle.write("save", {
+    ...old.state,
+    completed: 1,
+    current: undefined,
+    requestId: undefined,
+    after: undefined,
+    phase: "ready",
+    anchor: { requestId, after, conditional: false },
+  });
+  handle.release();
+  const a = createQueue(h.sessions, db.store()),
+    b = createQueue(h.sessions, db.store());
+  a.watchResume("s");
+  b.watchResume("s");
+  await tick();
+  await tick();
+  assert.deepEqual(
+    h.requests.map((r) => r.text),
+    ["first", "next"],
+  );
+  h.begin();
+  h.end();
+  await tick();
+  assert.equal((await store.read("s")).state, null);
+  a.dispose();
+  b.dispose();
+});

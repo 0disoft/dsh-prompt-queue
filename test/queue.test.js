@@ -929,3 +929,47 @@ for (const [target, source] of [
     },
   );
 }
+
+for (const count of [14, 23, 100])
+  test(
+    "unattended PTC + advisor, alternating completion and receipt order: " +
+      count +
+      " x 10",
+    async () => {
+      for (let round = 0; round < 10; round++) {
+        const f = fixture();
+        const rows = Array.from({ length: count }, (_, i) => ({
+          text: "item-" + i,
+          repeat: 1,
+        }));
+        const done = f.queue.start("s", { name: "batch", rows });
+        for (const [i, row] of rows.entries()) {
+          await tick();
+          assert.equal(f.requests.length, i + 1);
+          const req = f.requests[i];
+          assert.equal(req.part.text, row.text);
+          f.begin();
+          f.push("user/message", { source: { kind: "ptc-mode" } });
+          const source = {
+            kind: "chatgpt-connect-advisor",
+            form: "instructions",
+          };
+          f.inbox.value["next-step"] = [{ source }];
+          f.inbox.notify();
+          f.inbox.value["next-step"] = [];
+          f.inbox.notify();
+          f.push("user/message", { source });
+          const early = (i + round) % 2 === 0;
+          if (early) req.resolve({ ok: true });
+          else f.end();
+          await tick();
+          assert.equal(f.requests.length, i + 1);
+          if (early) f.end();
+          else req.resolve({ ok: true });
+        }
+        assert.equal((await done).completed, count);
+        assert.equal(new Set(f.requests.map((x) => x.id)).size, count);
+        f.verify();
+      }
+    },
+  );

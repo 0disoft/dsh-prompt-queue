@@ -6,6 +6,8 @@ Plugin client web pour DeepSeek Harness `>=0.3.0-rc.4`.
 
 Par défaut, **File native** ajoute la liste ou la combinaison entière à DSH, même en cours d’exécution. La limite de 100 tours en attente exclut le tour actif. Si le lot dépasse la limite, aucun message n’est ajouté. Gérez la file dans la conversation. Choisissez **Exécution avancée** pour l’envoi tour par tour, les validations, la répétition conditionnelle et la reprise.
 
+L’exécution avancée continue après la réussite de la requête, une fois la session inactive. Pour reprendre à la réouverture de la même session, activez cette option avant chaque exécution (désactivée par défaut). PQ fermé, aucun nouveau tour ne part. Les validations, pauses manuelles, autres saisies et résultats incertains exigent une intervention.
+
 **Vérifier l’envoi** · Si la réponse est perdue, PQ vérifie le lot sans le renvoyer. Relancer le démarrage réveille uniquement DSH. Vérifiez la conversation et la file avant de fermer le lot et le transfert avancé associé. Chaque nouvelle exécution crée un autre lot. Les reçus contiennent les identifiants, une empreinte et le statut sans texte. Après sept jours, la requête suivante supprime les reçus résolus. Les autres restent à vérifier.
 
 > TUI et les sous-agents ne sont pas pris en charge.
@@ -28,7 +30,7 @@ Prérequis : Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.30.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.31.0.tgz
 ```
 
 Redémarrez le profil web après l’installation. Pour désinstaller (les listes enregistrées sont conservées) :

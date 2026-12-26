@@ -240,6 +240,18 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
     }
   }, []);
   const [advanced, setAdvanced] = useState(false);
+  const [autoResume, setAutoResume] = useState(false);
+  useEffect(() => {
+    if (submissions.pending(sessionId)) return;
+    return queue.watchResume(sessionId);
+  }, [queue, sessionId]);
+  useEffect(() => {
+    if (active) {
+      setAdvanced(true);
+      if (run?.automatic) setRecord(null);
+      setAutoResume(false);
+    }
+  }, [active, run?.automatic]);
   const [feedback, setFeedback] = useState(null);
   const [receipt, setReceipt] = useState(null);
   useEffect(() => {
@@ -296,7 +308,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
         return false;
       setFeedback(null);
       if (advanced) {
-        queue.start(sessionId, plan, undefined, onAccepted);
+        queue.start(sessionId, plan, undefined, onAccepted, autoResume);
         return true;
       }
       const info = admission(plan, false, waiting);
@@ -343,7 +355,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
         setSaving(false);
       }
     },
-    [sessionId, queue, advanced, waiting],
+    [sessionId, queue, advanced, waiting, autoResume],
   );
   const opening = useRef(0);
   function close() {
@@ -357,6 +369,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
     dirty.current = false;
     setData(null);
     if (!queue.get(sessionId)?.active) setAdvanced(false);
+    setAutoResume(false);
     dialog.current.close();
   }
   async function open(language = readPreference()) {
@@ -480,6 +493,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
                   disabled={saving}
                   aria-pressed={advanced === mode}
                   onClick={() => {
+                    if (!mode) setAutoResume(false);
                     setAdvanced(mode);
                     setFeedback(null);
                   }}
@@ -493,6 +507,19 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
                   : t("DSH에 일괄 등록 · 최대 100턴 대기")}
               </small>
             </div>
+            {advanced && (
+              <label className="pq-auto">
+                <input
+                  type="checkbox"
+                  disabled={saving}
+                  checked={autoResume}
+                  onChange={(e) => setAutoResume(e.target.checked)}
+                />
+                {t(
+                  "이번 실행만 · 세션을 다시 열면 정상 완료가 확인된 턴 다음부터 자동으로 이어가기",
+                )}
+              </label>
+            )}
             {feedback?.error && (
               <Diagnostic
                 mode="native"
@@ -556,6 +583,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
   );
 }
 const styles = `
+.pq-window .pq-auto{display:flex;align-items:center;gap:8px;margin:6px 8px 0;font-size:var(--pq-fs-sm);line-height:1.5;overflow-wrap:anywhere}
 .pq-window .pq-mode{padding:8px 16px;line-height:1.5}
 .pq-mode>div{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .pq-window .pq-mode button{border:0;background:transparent;color:var(--pq-muted)}

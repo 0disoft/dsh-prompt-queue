@@ -124,11 +124,12 @@ export function outcome(source, after, id) {
       events.push(event);
   }
   let turn,
+    endSeq,
     final,
     matched = false,
     followed = false,
     completed = false;
-  for (const { type, data } of events.reverse()) {
+  for (const { type, data, seq } of events.reverse()) {
     // A manual turn may start before the previous receipt/idle update arrives.
     if (completed && type === "turn/start") {
       followed = true;
@@ -170,11 +171,13 @@ export function outcome(source, after, id) {
           t("턴과 요청을 확인할 수 없습니다."),
         );
       completed = true;
+      endSeq = seq;
     }
   }
   const verdict = completed ? finding(final, turn) || "invalid" : undefined;
   return {
     matched,
+    endSeq,
     completed,
     followed,
     // Keep the matched result for history, but never skip across manual input.
@@ -184,6 +187,100 @@ export function outcome(source, after, id) {
       final?.message?.role === "assistant" &&
       Array.isArray(final.message.content),
   };
+}
+
+// A new cursor alone does not imply that someone submitted a prompt.
+// Require a continuous suffix back to the known boundary, even after compaction.
+export function quietSince(source, after) {
+  const { entries } = source.getSnapshot();
+  let newer;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const { type, event } = entries[i];
+    if (type !== "event") continue;
+    if (
+      !Number.isSafeInteger(event?.seq) ||
+      (newer !== undefined && newer !== event.seq + 1)
+    )
+      return false;
+    if (event.seq <= after) return event.seq === after;
+    newer = event.seq;
+    if (
+      [
+        "session/title",
+        "session/title-llm-request",
+        "session-log-deepseek/delivery-accepted",
+      ].includes(event.type)
+    )
+      continue;
+    if (event.type === "user/message" && isTurnContext(event.data?.source))
+      continue;
+    if (
+      event.type === "agent/inbox/spliced" &&
+      event.data?.target === "next-step" &&
+      Array.isArray(event.data.inserted) &&
+      event.data.inserted.length &&
+      !event.data.removedCount &&
+      event.data.inserted.every((m) => isTurnContext(m?.source))
+    )
+      continue;
+    return false;
+  }
+  return after === -1 && (newer === undefined || newer === 0 || newer === 1);
+}
+
+export function cleanHistory(snapshot) {
+  return (
+    !snapshot.historyWasPartial &&
+    snapshot.historyLoadStatus !== "error" &&
+    snapshot.historyLoadStatus !== "loading" &&
+    !snapshot.promptError &&
+    !snapshot.lastAgentError
+  );
+}
+
+// Recheck after storage and ownership boundaries. A later turn, including a
+// completed manual one, invalidates the permission to advance automatically.
+export function verifiedTurn(binding, proof) {
+  if (
+    !proof ||
+    typeof proof.requestId !== "string" ||
+    !proof.requestId.trim() ||
+    !Number.isSafeInteger(proof.after) ||
+    !cleanHistory(binding.session.getSnapshot())
+  )
+    return null;
+  try {
+    const result = outcome(binding.eventSource, proof.after, proof.requestId);
+    if (
+      !result.matched ||
+      !result.completed ||
+      result.followed ||
+      (proof.conditional && !result.hasFinal) ||
+      !quietSince(binding.eventSource, result.endSeq)
+    )
+      return null;
+    return result;
+  } catch {
+    return null;
+  }
+}
+
+export function foreignPending(snapshot, q, id) {
+  return (
+    !Array.isArray(snapshot.pendingSubmissions) ||
+    !q ||
+    snapshot.pendingSubmissions.some((m) => m.requestId !== id || !id) ||
+    inboxQueues.some(
+      (k) =>
+        q[k] != null &&
+        (!Array.isArray(q[k]) ||
+          q[k].some(
+            (m) =>
+              !(k === "next-step" && isTurnContext(m?.source)) &&
+              (!id || m?.source?.rpcId !== id),
+          )),
+    )
+  );
 }
 
 const inboxQueues = ["next-turn", "next-step"];

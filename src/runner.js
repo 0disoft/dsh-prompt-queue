@@ -1,3 +1,4 @@
+import { watchContinuation } from "./continuation.js";
 import { t } from "./i18n.js";
 import { asError, cleanupReport, waitForCancellation } from "./failures.js";
 import { initialState, transition, checkpoint, freeTurns } from "./state.js";
@@ -6,6 +7,10 @@ import { compilePlan } from "./presets.js";
 
 import {
   check,
+  cleanHistory,
+  foreignPending,
+  verifiedTurn,
+  quietSince,
   isSessionBusy,
   lastSeq,
   outcome,
@@ -57,7 +62,9 @@ async function send(
         ? "pending"
         : session.getSnapshot().running
           ? "busy"
-          : lastSeq(eventSource) !== after
+          : lastSeq(eventSource) !== after &&
+              (!cleanHistory(session.getSnapshot()) ||
+                !quietSince(eventSource, after))
             ? "cursor"
             : null;
       if (blocked) {
@@ -218,6 +225,7 @@ export async function inspect(sessions, store, id) {
 }
 
 export function createQueue(sessions, store) {
+  const watchers = new Set();
   const runs = new Map(),
     listeners = new Map();
   let serial = 0;
@@ -267,7 +275,7 @@ export function createQueue(sessions, store) {
     id,
     preset,
     reviews,
-    { record, decision, admitted, onAccepted } = {},
+    { record, decision, admitted, onAccepted, autoResume, automatic } = {},
   ) {
     if (runs.get(id)?.controller) return;
     if (
@@ -311,7 +319,15 @@ export function createQueue(sessions, store) {
     }
     const controller = new AbortController();
     const { signal } = controller;
-    let state = initialState({ name, runId, pending, record, decision });
+    let state = initialState({
+      name,
+      runId,
+      pending,
+      record,
+      decision,
+      autoResume,
+    });
+    if (automatic) state.anchor = automatic.proof;
     const watch = { current: null },
       subscriptions = [];
     let handle,
@@ -374,6 +390,7 @@ export function createQueue(sessions, store) {
         notice,
         active: true,
         free: freeTurns(state),
+        automatic: !!automatic,
         canAppend:
           !signal.aborted &&
           !cancelling &&
@@ -389,7 +406,7 @@ export function createQueue(sessions, store) {
       persist();
       publish();
     }
-    function resume() {
+    function resume(verified = false) {
       if (admitted || signal.aborted) return;
       const next = transition(state, { type: "resume" });
       if (next === state) return;
@@ -402,12 +419,42 @@ export function createQueue(sessions, store) {
           return;
         }
       }
-      state = next;
+      state = verified ? next : { ...next, anchor: undefined };
       cancelNotice = "";
       notice = "";
       persist();
       publish();
       wake?.();
+    }
+    // Only transient busy snapshots may clear themselves. Preserve any
+    // intervening user input even if its inbox entry disappears immediately.
+    function recheckBusy() {
+      if (
+        signal.aborted ||
+        state.reason !== HOLD.external ||
+        state.cause !== "busy" ||
+        !state.anchor
+      )
+        return;
+      try {
+        const inbox = requireHost(binding);
+        const snap = binding.session.getSnapshot();
+        if (
+          foreignPending(snap, inbox.getSnapshot()) ||
+          !verifiedTurn(binding, state.anchor)
+        ) {
+          state = { ...state, cause: "pending" };
+          persist();
+          publish();
+          return;
+        }
+        if (wake && !isSessionBusy(binding.session, snap)) {
+          check(binding.session, inbox);
+          resume(true);
+        }
+      } catch {
+        /* retain the hold until the host can be inspected */
+      }
     }
     function append(preset) {
       if (
@@ -601,7 +648,20 @@ export function createQueue(sessions, store) {
       const inbox = requireHost(binding);
       if (binding.sessionId !== id) throw Error(t("세션 불일치"));
       signal.throwIfAborted();
+      function verifyRecovery() {
+        if (!automatic) return;
+        signal.throwIfAborted();
+        const proof = verifiedTurn(binding, automatic.proof);
+        if (
+          !proof ||
+          automatic.signal?.aborted ||
+          proof.verdict !== automatic.verdict ||
+          !check(binding.session, requireHost(binding))
+        )
+          throw Error(t("세션 또는 실행 상태를 다시 확인하세요."));
+      }
       if (record) check(binding.session, inbox);
+      verifyRecovery();
       if (store) {
         const initial = state;
         handle = await store.acquire(
@@ -615,6 +675,9 @@ export function createQueue(sessions, store) {
           typeof handle.release !== "function"
         )
           throw Error(t("Web Locks가 없어 실행 소유권을 확인할 수 없습니다."));
+        verifyRecovery();
+        if (automatic && state.reason === HOLD.recovery)
+          state = transition(state, { type: "resume" });
         // Start stores the supplied checkpoint. A recovery only changes ownership.
         if (record || state !== initial)
           await persist(
@@ -623,8 +686,12 @@ export function createQueue(sessions, store) {
         signal.throwIfAborted();
       }
       if (record) check(binding.session, requireHost(binding));
+      verifyRecovery();
       for (const source of [binding.session, binding.eventSource, inbox]) {
-        const unsubscribe = source.subscribe(() => watch.current?.());
+        const unsubscribe = source.subscribe(() => {
+          if (watch.current) watch.current();
+          else recheckBusy();
+        });
         if (typeof unsubscribe !== "function")
           throw Error(t("DSH 구독 해제 계약을 확인할 수 없습니다."));
         subscriptions.push(unsubscribe);
@@ -633,11 +700,25 @@ export function createQueue(sessions, store) {
         signal.throwIfAborted();
         if (!state.reason && state.completed) {
           try {
+            if (state.anchor && !verifiedTurn(binding, state.anchor))
+              throw new OutcomeError(
+                "cursor",
+                t("다른 입력 또는 불완전한 기록을 감지했습니다."),
+              );
             check(binding.session, requireHost(binding));
           } catch (e) {
             dispatch("hold", {
               reason: HOLD.external,
-              cause: e instanceof OutcomeError ? e.evidence : "host",
+              cause:
+                e instanceof OutcomeError
+                  ? e.evidence === "pending" &&
+                    !foreignPending(
+                      binding.session.getSnapshot(),
+                      inbox.getSnapshot(),
+                    )
+                    ? "busy"
+                    : e.evidence
+                  : "host",
             });
             await persist();
             // Stop, detach or a final skip can happen before wake is installed.
@@ -652,6 +733,7 @@ export function createQueue(sessions, store) {
             publish();
             admitted?.();
             admitted = undefined;
+            recheckBusy();
           });
           wake = undefined;
           continue;
@@ -669,7 +751,18 @@ export function createQueue(sessions, store) {
             ? async (rpc, cursor) => {
                 dispatch("prepare", { requestId: rpc, after: cursor });
                 await persist();
-                return () => !state.reason;
+                return () => {
+                  if (
+                    !state.reason &&
+                    state.anchor &&
+                    !verifiedTurn(binding, state.anchor)
+                  )
+                    dispatch("hold", {
+                      reason: HOLD.external,
+                      cause: "cursor",
+                    });
+                  return !state.reason;
+                };
               }
             : null,
           watch,
@@ -782,8 +875,8 @@ export function createQueue(sessions, store) {
     return run.snapshot;
   }
   return {
-    start: (id, preset, reviews, onAccepted) =>
-      start(id, preset, reviews, { onAccepted }),
+    start: (id, preset, reviews, onAccepted, autoResume = false) =>
+      start(id, preset, reviews, { onAccepted, autoResume }),
     append: (id, preset) => runs.get(id)?.append?.(preset) ?? false,
     stop,
     pause,
@@ -795,6 +888,25 @@ export function createQueue(sessions, store) {
       if (!run?.transfer)
         throw Error(t("세션 또는 실행 상태를 다시 확인하세요."));
       return run.transfer();
+    },
+    watchResume(id) {
+      if (runs.has(id)) return () => {};
+      const stopWatching = watchContinuation(
+        sessions,
+        store,
+        id,
+        (record, automatic) => {
+          if (runs.has(id)) return;
+          start(id, null, [], { record, decision: "done", automatic }).catch(
+            () => {},
+          );
+        },
+      );
+      watchers.add(stopWatching);
+      return () => {
+        watchers.delete(stopWatching);
+        stopWatching();
+      };
     },
     inspect: (id) => inspect(sessions, store, id),
     admitRecovery,
@@ -815,6 +927,8 @@ export function createQueue(sessions, store) {
       };
     },
     dispose() {
+      for (const stopWatching of watchers) stopWatching();
+      watchers.clear();
       for (const run of runs.values()) run.detach?.();
       listeners.clear();
     },

@@ -1,4 +1,12 @@
 export const messages = {
+  "이번 실행만 · 세션을 다시 열면 정상 완료가 확인된 턴 다음부터 자동으로 이어가기":
+    {
+      en: "This run only · Resume after a verified completed turn when this session reopens",
+      "zh-Hans": "仅本次运行 · 重新打开会话时，从已确认完成的轮次之后自动继续",
+      es: "Solo esta ejecución · Al reabrir la sesión, continuar tras un turno confirmado como completado",
+      fr: "Cette exécution uniquement · À la réouverture, reprendre après un tour confirmé terminé",
+      hi: "केवल इस रन के लिए · सत्र फिर खोलने पर पुष्टि किए गए पूर्ण चरण के बाद से आगे बढ़ें",
+    },
   "같은 등록 번호에 다른 요청이 있습니다. 대기열을 확인하세요.": {
     en: "This batch ID belongs to a different request. Check the queue.",
     "zh-Hans": "该批次编号已用于其他请求。请检查队列。",

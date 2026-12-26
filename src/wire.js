@@ -102,6 +102,8 @@ export function measureRun(
     version: 1,
     prior: MAX_TURNS,
     phase: "prepared",
+    autoResume: true,
+    cause: "followed",
     runId: uuid,
     name,
     total: MAX_TURNS,

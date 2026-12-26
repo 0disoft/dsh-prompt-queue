@@ -1087,6 +1087,34 @@ try {
   assert.equal(starts, 2);
   assert.deepEqual(lastStart.bodies, [expected]);
   mark("inputs");
+  // The first turn remains owned by DSH while the client is reloaded.
+  await field.fill("Test");
+  await settings
+    .getByRole("option", { name: /^Test\s/ })
+    .first()
+    .click();
+  const optIn = settings.locator(".pq-auto input");
+  assert.equal(await optIn.isChecked(), false);
+  await optIn.check();
+  await settings.getByText("고급 실행 시작 · 3턴", { exact: true }).click();
+  await settings
+    .getByText(/턴 종료 대기/)
+    .first()
+    .waitFor();
+  await settings.reload();
+  await settings
+    .locator('[title="Prompt Queue"]')
+    .filter({ hasText: "PQ 3/3" })
+    .first()
+    .waitFor({ timeout: 45000 });
+  await settings.locator('[title="Prompt Queue"]').first().click();
+  await settings.locator(".pq-mode button").last().click();
+  await settings
+    .locator(".pq-run")
+    .getByText(/3\/3 · 완료/)
+    .waitFor();
+  assert.equal(await optIn.isChecked(), false);
+  console.log("Verified opt-in automatic continuation across reload");
   // Hold a real run at review while adding the same saved sequence repeatedly.
   await field.fill("Test");
   await settings

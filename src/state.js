@@ -2,9 +2,19 @@ import { t } from "./i18n.js";
 import { HOLD, MAX_TURNS } from "./wire.js";
 // No host, timer, storage or random ID access. Events are replayable and
 // previous values remain safe to use as queued checkpoint writes.
-export function initialState({ name, runId, pending, record, decision }) {
+export function initialState({
+  name,
+  runId,
+  pending,
+  record,
+  decision,
+  autoResume,
+}) {
   const saved = record?.state;
   const state = {
+    ...((saved ? saved.autoResume === true : autoResume) && {
+      autoResume: true,
+    }),
     waitingReview: saved?.waitingReview,
     name,
     runId,
@@ -78,6 +88,14 @@ function finishTurn(state, skip, none) {
   const review = current.review && remaining.length;
   return {
     ...release(state),
+    anchor:
+      !skip && state.requestId && Number.isSafeInteger(state.after)
+        ? {
+            requestId: state.requestId,
+            after: state.after,
+            conditional: !!current.group,
+          }
+        : undefined,
     pending: remaining,
     completed: state.completed + Number(!skip),
     skipped: state.skipped + Number(skip) + omitted,
@@ -279,6 +297,11 @@ export function checkpoint(s) {
   } = s;
   return {
     version: 1,
+    ...(s.autoResume && { autoResume: true }),
+    ...(s.autoResume &&
+      !current &&
+      !reason &&
+      s.anchor && { anchor: s.anchor }),
     waitingReview: s.waitingReview,
     prior,
     phase: current ? s.phase : reason ? "paused" : "ready",
