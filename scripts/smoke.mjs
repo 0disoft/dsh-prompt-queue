@@ -1108,9 +1108,12 @@ try {
     .getByRole("option", { name: /^Test\s/ })
     .first()
     .click();
-  const optIn = settings.locator(".pq-auto input");
+  const optIn = settings.getByLabel(/세션을 다시 열면 정상 완료/);
+  const away = settings.getByLabel(/이번 실행만 · 창을 닫아도 계속/);
+  assert.equal(await away.isChecked(), false);
   assert.equal(await optIn.isChecked(), false);
   await optIn.check();
+  assert.equal(await away.isChecked(), false);
   await settings.getByText("고급 실행 시작 · 3턴", { exact: true }).click();
   await settings
     .getByText(/턴 종료 대기/)
@@ -1141,10 +1144,20 @@ try {
     .getByText("미리보기", { exact: true })
     .click();
   await settings.getByLabel("1턴 후 검토").check();
+  await away.check();
+  assert.equal(await optIn.isChecked(), false);
   await settings.getByText("고급 실행 시작 · 3턴", { exact: true }).click();
   await settings
     .getByText("검토 대기", { exact: true })
     .waitFor({ timeout: 45000 });
+  const runningAway = settings.getByLabel(/창을 닫아도 계속 · 해제하면/);
+  assert.equal(await runningAway.isChecked(), true);
+  await runningAway.click();
+  await runningAway.waitFor({ state: "detached" });
+  assert.equal(
+    await settings.getByText("검토 대기", { exact: true }).isVisible(),
+    true,
+  );
   await settings
     .getByRole("button", { name: "대기열에 추가", exact: true })
     .click();

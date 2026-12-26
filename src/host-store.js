@@ -165,7 +165,10 @@ export function openExecution(dir) {
 
 // Keep the state-machine checkpoint codec private. No client can choose
 // ownership, supply a checkpoint, or authorise a transfer by sending a body.
-export function hostStore(records, scope, transferIds) {
+export function hostStore(records, scope, transferIds, db) {
+  const ownership = db.prepare(
+    "SELECT 1 FROM runs WHERE session=? AND owner=? AND generation=? AND revision=? AND body IS NOT NULL",
+  );
   const held = new Set();
   function post(message) {
     if (message.state && checkpointBytes(message.state) > RUN_LIMIT)
@@ -199,6 +202,13 @@ export function hostStore(records, scope, transferIds) {
     held.add(session);
     return {
       write,
+      verify() {
+        if (
+          !held.has(session) ||
+          !ownership.get(session, owner, generation, revision)
+        )
+          throw conflict(423);
+      },
       release: () => held.delete(session),
       failed: expected.summaries
         ? () => write("failed", undefined, undefined)

@@ -55,7 +55,7 @@ function fixture(t) {
     engine = executionHost(dir, scope);
     return engine;
   }
-  return { dir, open, scope, sent, finish, agent };
+  return { dir, open, scope, sent, finish, agent, add };
 }
 const base = { session: "s", operation: "command", clientId: "first" };
 const start = () => ({
@@ -347,4 +347,157 @@ test("a concurrent status poll cannot hide the other window's ownership", async 
   pending.resolve({ revision: 2, record: { result: "owned" } });
   assert.deepEqual(await inspection, { result: "owned" });
   assert.equal(queue.get("s"), null);
+});
+
+async function awayFixture(t, item = {}) {
+  const f = fixture(t);
+  const host = f.open();
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  const req = start();
+  req.payload.background = true;
+  Object.assign(req.payload.plan.items[0], item);
+  const receipt = await host.execute(req);
+  assert.ok(receipt.runId);
+  const advance = async (ms = 200) => {
+    t.mock.timers.tick(ms);
+    await tick();
+  };
+  const detach = () => host.execute({ ...base, action: "detach" });
+  return { ...f, host, advance, detach };
+}
+
+test("away permission survives lease expiry, not a review or host restart", async (t) => {
+  const f = await awayFixture(t, { review: true });
+  await f.advance(15200);
+  f.finish();
+  await f.advance();
+  const view = await f.host.execute({ ...status, clientId: "new" });
+  assert.equal(view.run.reason, HOLD.review);
+  assert.equal(view.run.background, true);
+  assert.equal(f.sent.length, 1);
+  const restart = f.open();
+  await f.advance();
+  assert.equal(restart.read("s").state.reason, HOLD.review);
+  assert.equal((await restart.execute(status)).run, null);
+  assert.equal(f.sent.length, 1);
+});
+
+test("disabling away during a turn preserves it and pauses before the next send", async (t) => {
+  const f = await awayFixture(t);
+  const view = await f.host.execute(status);
+  await f.host.execute(command(view, "disableBackground"));
+  assert.equal(f.agent.status, "running");
+  f.finish();
+  await f.advance();
+  const paused = await f.host.execute(status);
+  assert.equal(paused.run.background, false);
+  assert.equal(paused.run.completed, 1);
+  assert.equal(paused.run.reason, HOLD.manual);
+  assert.equal(f.sent.length, 1);
+  await f.detach();
+  await tick();
+  assert.equal(f.host.read("s").state.reason, HOLD.manual);
+});
+
+test("withdrawn external input blocks unattended sends even after the inbox empties", async (t) => {
+  const f = await awayFixture(t);
+  await f.detach();
+  f.add("agent/inbox/spliced", {
+    target: "next-turn",
+    inserted: [{ source: { rpcId: "other" } }],
+  });
+  f.add("agent/inbox/spliced", { target: "next-turn", inserted: [] });
+  f.finish();
+  await f.advance();
+  assert.equal(f.sent.length, 1);
+  assert.equal(f.host.read("s").state.reason, HOLD.external);
+});
+
+test("only adjacent matching final answers qualify when turn/end arrives first", async (t) => {
+  const f = await awayFixture(t, { group: 1 });
+  await f.detach();
+  for (const source of [
+    { kind: "ptc-mode" },
+    { kind: "chatgpt-connect-advisor", form: "instructions" },
+  ])
+    f.add("user/message", { source });
+  f.add("turn/end", { turn: 1, reason: { kind: "completed" } });
+  f.agent.status = "idle";
+  await f.advance();
+  assert.equal(f.sent.length, 1);
+  f.add("assistant/message", {
+    turn: 1,
+    message: {
+      role: "assistant",
+      content: [{ type: "text", text: '{"pq_result":"found"}' }],
+    },
+  });
+  await f.advance();
+  assert.equal(f.sent.length, 2);
+  f.finish();
+  await f.advance();
+  assert.equal(f.host.read("s").state, null);
+});
+
+test("unrelated late final cannot authorize another turn", async (t) => {
+  const f = await awayFixture(t, { group: 1 });
+  await f.detach();
+  f.add("turn/end", { turn: 1, reason: { kind: "completed" } });
+  f.agent.status = "idle";
+  await f.advance();
+  f.add("assistant/message", {
+    turn: 2,
+    message: { role: "assistant", content: [] },
+  });
+  await f.advance(1400);
+  assert.equal(f.sent.length, 1);
+  assert.equal((await f.host.execute(status)).run.active, false);
+  assert.ok(f.host.read("s").state.current);
+});
+
+test("reopening the host during an approved execution never grants a new submission", async (t) => {
+  const f = await awayFixture(t);
+  await f.detach();
+  const restart = f.open();
+  f.finish();
+  await f.advance(16000);
+  assert.equal((await restart.execute({ ...status, auto: true })).run, null);
+  await f.advance();
+  assert.equal(f.sent.length, 1);
+  assert.equal(restart.read("s").state.current.text, "A");
+});
+
+test("reopen permission alone never keeps a detached execution alive", async (t) => {
+  const f = fixture(t);
+  const host = f.open();
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  const req = start();
+  req.payload.autoResume = true;
+  await host.execute(req);
+  await host.execute({ ...base, action: "detach" });
+  await tick();
+  f.finish();
+  t.mock.timers.tick(18000);
+  await tick();
+  assert.equal(f.sent.length, 1);
+  assert.equal(host.read("s").state.autoResume, true);
+  assert.equal(host.read("s").state.current.text, "A");
+});
+
+test("losing ownership after the next reservation prevents the next RPC", async (t) => {
+  const f = await awayFixture(t);
+  await f.detach();
+  const db = new DatabaseSync(join(f.dir, "runs-v2.sqlite"));
+  try {
+    db.exec(`CREATE TRIGGER lose_generation AFTER UPDATE OF body ON runs
+      WHEN json_extract(NEW.body,'$.phase')='prepared'
+      BEGIN UPDATE runs SET generation=generation+1,revision=revision+1 WHERE session=NEW.session; END;`);
+    f.finish();
+    await f.advance();
+    assert.equal(f.sent.length, 1);
+    assert.equal(f.host.read("s").state.phase, "prepared");
+    assert.equal((await f.host.execute(status)).run.active, false);
+  } finally {
+    db.close();
+  }
 });

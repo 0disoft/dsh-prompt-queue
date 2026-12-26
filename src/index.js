@@ -160,7 +160,7 @@ export function apply(ctx) {
                   JSON.stringify({
                     protocol: 2,
                     authority: "host",
-                    background: false,
+                    background: true,
                   }),
                 );
               if (req.method === "GET")

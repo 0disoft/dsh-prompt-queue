@@ -40,6 +40,7 @@ async function probe(profile) {
     HOME: home,
     DEEPSEEK_API_KEY: "test-only",
     PQ_REPORT: result,
+    PQ_TURNS: profile === "web" ? "14" : "23",
   };
   writeFileSync(
     join(profileDir, "cordis.patch.yml"),
@@ -89,7 +90,7 @@ async function probe(profile) {
   try {
     for (
       let i = 0;
-      i < 900 && !existsSync(result) && child.exitCode === null;
+      i < 1600 && !existsSync(result) && child.exitCode === null;
       i++
     )
       await sleep(100);
@@ -103,6 +104,7 @@ async function probe(profile) {
       !["completed", "hostRun", "external", "cancel", "disposed"].every(
         (k) => data[k] === true,
       ) ||
+      data.backgroundTurns !== Number(env.PQ_TURNS) ||
       data.error
     )
       process.exitCode = 1;
@@ -124,5 +126,10 @@ try {
     }
 } finally {
   await sleep(600);
-  rmSync(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 });
+  rmSync(root, {
+    recursive: true,
+    force: true,
+    maxRetries: 8,
+    retryDelay: 500,
+  });
 }

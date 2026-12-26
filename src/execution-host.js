@@ -60,7 +60,7 @@ export function executionHost(dir, scope) {
     waits = new Map(),
     watches = new Map(),
     busy = new Set();
-  const store = hostStore(records, scope, transfers);
+  const store = hostStore(records, scope, transfers, db);
   let closed = false;
   function beforeNext(session, signal) {
     return new Promise((resolve) => {
@@ -80,7 +80,8 @@ export function executionHost(dir, scope) {
     clearTimeout(watcher.timer);
     watcher.close?.();
     watches.delete(id);
-    queue.detach(id);
+    // A screen lease and a live host run have different lifetimes.
+    if (!queue.get(id)?.background) queue.detach(id);
   }
   function heartbeat(id, clientId, auto = false) {
     const watcher = watches.get(id) ?? { clientId };
@@ -120,8 +121,10 @@ export function executionHost(dir, scope) {
     const active = queue.get(id)?.active;
     if (action === "start") {
       if (
-        payload?.autoResume !== undefined &&
-        typeof payload.autoResume !== "boolean"
+        (payload?.autoResume !== undefined &&
+          typeof payload.autoResume !== "boolean") ||
+        (payload?.background !== undefined &&
+          typeof payload.background !== "boolean")
       )
         throw conflict(400);
       if (active || saved.state) throw conflict(409);
@@ -131,6 +134,7 @@ export function executionHost(dir, scope) {
         undefined,
         undefined,
         payload?.autoResume === true,
+        payload?.background === true,
       );
       await settle();
       if (!queue.get(id)?.active) {
@@ -157,6 +161,10 @@ export function executionHost(dir, scope) {
     } else {
       if (!active) throw conflict(409);
       switch (action) {
+        case "disableBackground":
+          if (!queue.get(id).background) throw conflict(409);
+          queue.disableBackground(id);
+          break;
         case "pause":
           queue.pause(id);
           break;

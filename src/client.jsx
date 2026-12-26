@@ -268,6 +268,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
   }, []);
   const [advanced, setAdvanced] = useState(false);
   const [autoResume, setAutoResume] = useState(false);
+  const [background, setBackground] = useState(false);
   useEffect(() => {
     return queue.watchResume(sessionId);
   }, [queue, sessionId]);
@@ -276,6 +277,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
       setAdvanced(true);
       if (run?.automatic) setRecord(null);
       setAutoResume(false);
+      setBackground(false);
     }
   }, [active, run?.automatic]);
   const [feedback, setFeedback] = useState(null);
@@ -343,7 +345,8 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
       if (advanced) {
         sending.current = true;
         try {
-          await queue.start(sessionId, plan, autoResume);
+          await queue.start(sessionId, plan, autoResume, background);
+          setBackground(false);
           onAccepted?.();
           return true;
         } catch (e) {
@@ -397,7 +400,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
         setSaving(false);
       }
     },
-    [sessionId, queue, advanced, waiting, autoResume],
+    [sessionId, queue, advanced, waiting, autoResume, background],
   );
   const opening = useRef(0);
   function close() {
@@ -412,6 +415,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
     setData(null);
     if (!queue.get(sessionId)?.active) setAdvanced(false);
     setAutoResume(false);
+    setBackground(false);
     dialog.current.close();
   }
   async function open(language = readPreference()) {
@@ -548,7 +552,10 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
                   disabled={saving}
                   aria-pressed={advanced === mode}
                   onClick={() => {
-                    if (!mode) setAutoResume(false);
+                    if (!mode) {
+                      setAutoResume(false);
+                      setBackground(false);
+                    }
                     setAdvanced(mode);
                     setFeedback(null);
                   }}
@@ -573,6 +580,17 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
                 {t(
                   "이번 실행만 · 세션을 다시 열면 정상 완료가 확인된 턴 다음부터 자동으로 이어가기",
                 )}
+              </label>
+            )}
+            {advanced && (
+              <label className="pq-auto">
+                <input
+                  type="checkbox"
+                  disabled={saving}
+                  checked={background}
+                  onChange={(e) => setBackground(e.target.checked)}
+                />
+                {t("이번 실행만 · 창을 닫아도 계속 (DSH 호스트 실행 중에만)")}
               </label>
             )}
             {feedback?.error && (

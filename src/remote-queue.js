@@ -182,7 +182,9 @@ export function remoteQueue(request, submissions) {
       const record = await refresh(id, "inspect");
       return state(id).run?.active ? null : record;
     },
-    start: (id, plan, autoResume) => command(id, "start", { plan, autoResume }),
+    start: (id, plan, autoResume, background = false) =>
+      command(id, "start", { plan, autoResume, background }),
+    disableBackground: (id) => control(id, "disableBackground"),
     async admitRecovery(id, record, decision) {
       await command(id, "recover", { decision, result: record.result }, record);
       return { done: Promise.resolve() };

@@ -35,6 +35,7 @@ async function send(
   prepare,
   watch,
   conditional,
+  waitForFinal,
 ) {
   const { session, eventSource } = binding;
   const inbox = requireHost(binding);
@@ -98,12 +99,16 @@ async function send(
     function fail(reason) {
       if (settle()) reject(asError(reason, t("메시지 전송 실패")));
     }
+    let finalTimer,
+      expired = false;
+    cleanups.push(() => clearTimeout(finalTimer));
     const readOutcome = trackOutcome(eventSource, after, id);
     function observe() {
       if (done || !id) return;
       try {
-        const { matched, completed, followed, none, verdict, hasFinal } =
-          readOutcome();
+        const result = readOutcome();
+        const { matched, completed, followed, none, verdict } = result;
+        const hasFinal = result.hasFinal && (!waitForFinal || result.sameTurn);
         let foreign = !!followed;
         const idle = check(
           session,
@@ -132,6 +137,19 @@ async function send(
             : null,
         );
         if (completed && accepted && (idle || foreign)) {
+          if (
+            conditional &&
+            !foreign &&
+            !hasFinal &&
+            waitForFinal &&
+            !expired
+          ) {
+            finalTimer ??= setTimeout(() => {
+              expired = true;
+              observe();
+            }, 1000);
+            return;
+          }
           if (conditional && !foreign && !hasFinal)
             fail(Error(t("DSH 최종 메시지 계약을 확인할 수 없습니다.")));
           else if (settle()) resolve({ none: !foreign && none, verdict });
@@ -266,6 +284,7 @@ export function createQueue(sessions, store) {
       admitted = null,
       onAccepted = null,
       autoResume = false,
+      background = false,
       automatic = null,
     },
   ) {
@@ -384,6 +403,7 @@ export function createQueue(sessions, store) {
         active: true,
         free: freeTurns(state),
         automatic: !!automatic,
+        background,
         canAppend:
           !signal.aborted &&
           !cancelling &&
@@ -621,6 +641,14 @@ export function createQueue(sessions, store) {
         return tail;
       },
       append,
+      disableBackground() {
+        background = false;
+        if (state.reason === HOLD.external && state.cause === "busy") {
+          state = { ...state, reason: HOLD.manual, cause: undefined };
+          persist();
+        } else if (!state.reason) hold(HOLD.manual);
+        publish();
+      },
       hold,
       resume,
       change,
@@ -734,7 +762,11 @@ export function createQueue(sessions, store) {
           wake = undefined;
           continue;
         }
-        if (sessions.beforeNext && (state.completed || state.skipped)) {
+        if (
+          !background &&
+          sessions.beforeNext &&
+          (state.completed || state.skipped)
+        ) {
           const key = state.pending[0].key;
           publish();
           await sessions.beforeNext(id, signal);
@@ -755,6 +787,7 @@ export function createQueue(sessions, store) {
                 dispatch("prepare", { requestId: rpc, after: cursor });
                 await persist();
                 return () => {
+                  handle.verify?.();
                   if (
                     !state.reason &&
                     state.anchor &&
@@ -770,6 +803,7 @@ export function createQueue(sessions, store) {
             : null,
           watch,
           !!state.current.group,
+          background,
         );
         publish();
         const submitted = await sent;
@@ -878,8 +912,15 @@ export function createQueue(sessions, store) {
     return finalSnapshot;
   }
   return {
-    start: (id, preset, reviews, onAccepted, autoResume = false) =>
-      start(id, preset, reviews, { onAccepted, autoResume }),
+    start: (
+      id,
+      preset,
+      reviews,
+      onAccepted,
+      autoResume = false,
+      background = false,
+    ) => start(id, preset, reviews, { onAccepted, autoResume, background }),
+    disableBackground: (id) => runs.get(id)?.disableBackground?.(),
     append: (id, preset) => runs.get(id)?.append?.(preset) ?? false,
     stop,
     pause,

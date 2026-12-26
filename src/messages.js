@@ -1,4 +1,18 @@
 export const messages = {
+  "이번 실행만 · 창을 닫아도 계속 (DSH 호스트 실행 중에만)": {
+    en: "Keep this run going after closing the window (requires a running DSH host)",
+    "zh-Hans": "仅本次运行 · 关闭窗口后继续（DSH 主机须保持运行）",
+    es: "Continuar esta ejecución al cerrar la ventana (requiere DSH en marcha)",
+    fr: "Continuer cette exécution après fermeture de la fenêtre (hôte DSH actif requis)",
+    hi: "इस बार विंडो बंद करने पर भी जारी रखें (DSH होस्ट चालू रहना चाहिए)",
+  },
+  "창을 닫아도 계속 · 해제하면 다음 전송 보류": {
+    en: "Continue with window closed · Uncheck to pause before the next send",
+    "zh-Hans": "关闭窗口后继续 · 取消勾选将暂停下一次发送",
+    es: "Continuar con la ventana cerrada · Desmarca para pausar el próximo envío",
+    fr: "Continuer fenêtre fermée · Décochez pour suspendre le prochain envoi",
+    hi: "विंडो बंद होने पर भी जारी रखें · चयन हटाने पर अगला संदेश रुकेगा",
+  },
   "실행 소유권을 확인할 수 없습니다.": {
     en: "Cannot verify run ownership.",
     "zh-Hans": "无法验证运行归属。",

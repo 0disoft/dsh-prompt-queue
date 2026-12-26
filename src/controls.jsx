@@ -108,6 +108,16 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
               )}
             </p>
           )}
+          {run.background && (
+            <label className="pq-auto">
+              <input
+                type="checkbox"
+                checked
+                onChange={() => queue.disableBackground(id)}
+              />
+              {t("창을 닫아도 계속 · 해제하면 다음 전송 보류")}
+            </label>
+          )}
           {adding && (
             <AppendDialog
               {...{ run, id, queue, loadLists }}

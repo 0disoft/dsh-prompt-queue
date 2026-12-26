@@ -201,7 +201,18 @@ function scan(entries, after, id, previous) {
       )
         foreign = true;
     } else if (type === "assistant/message") {
-      final = matched && !completed ? data : undefined;
+      // Accept a delayed final only immediately after its own end marker.
+      // Never bridge intervening events or replace an existing final.
+      if (
+        completed &&
+        !final &&
+        seq === endSeq + 1 &&
+        data?.turn === turn &&
+        !data.interrupted
+      ) {
+        final = data;
+        endSeq = seq;
+      } else final = matched && !completed ? data : undefined;
     } else if (
       type === "assistant/attempt" ||
       type === "step/start" ||
@@ -275,6 +286,7 @@ function describeOutcome({
     // Keep the matched result for history, but never skip across manual input.
     none: !followed && verdict === "none",
     verdict,
+    sameTurn: final?.turn === turn && !final?.interrupted,
     hasFinal:
       final?.message?.role === "assistant" &&
       Array.isArray(final.message.content),

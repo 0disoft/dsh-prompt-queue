@@ -96,6 +96,42 @@ export function apply(ctx) {
           await wait(() => engine.read(session).state === null);
           assert.equal((await poll()).run.completed, 2);
           result.hostRun = true;
+          const count = Number(process.env.PQ_TURNS);
+          const items = Array.from({ length: count }, (_, i) => ({
+            text: "Example " + (i + 1),
+          }));
+          const before = lastSeq(eventSource);
+          const next = await engine.execute({
+            ...cmd,
+            commandId: crypto.randomUUID(),
+            created: Date.now(),
+            expectedRevision: (await poll()).revision,
+            payload: { background: true, plan: { name: "Away", items } },
+          });
+          assert.ok(next.runId);
+          assert.ok(engine.read(session).state.current);
+          await engine.execute({
+            operation: "command",
+            session,
+            action: "detach",
+            clientId: "screen",
+          });
+          for (let i = 0; i < 1200 && engine.read(session).state; i++)
+            await sleep(50);
+          assert.equal(engine.read(session).state, null);
+          assert.equal((await poll()).run.completed, count);
+          const ids = a.session
+            .snapshotEvents(0)
+            .filter(
+              (e) =>
+                e.seq > before &&
+                e.type === "user/message" &&
+                e.data.source?.rpcId,
+            )
+            .map((e) => e.data.source.rpcId);
+          assert.equal(ids.length, count);
+          assert.equal(new Set(ids).size, count);
+          result.backgroundTurns = count;
         } finally {
           engine.close();
         }
