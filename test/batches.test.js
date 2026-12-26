@@ -311,6 +311,27 @@ test("a failed reservation commit cannot reach the DSH adapter", (t) => {
 
 const historyOf = (f, action = "list") =>
   f.handle({ operation: "history", action }).items;
+test("legacy summaries count verified results separately from confirmation and skips", (t) => {
+  const f = fixture(t);
+  historyOf(f, "enable");
+  const kinds = [
+    "done", "confirmed", "none", "invalid", "found", "skip", "auto", "pending",
+  ];
+  const legacy = {
+    total: kinds.length,
+    completed: 5,
+    manual: 1,
+    auto: 1,
+    unfinished: 1,
+    end: "finished",
+    steps: kinds.map((kind) => ({ kind, ms: 0 })),
+  };
+  f.sql.prepare("INSERT INTO summaries(body) VALUES(?)").run(JSON.stringify(legacy));
+  assert.deepEqual(historyOf(f), [
+    { ...legacy, completed: 4, unfinished: 2, end: "unknown" },
+  ]);
+});
+
 function finishNative(f, turn, kind = "completed") {
   const message = f.queue.shift();
   f.events.push(

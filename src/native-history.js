@@ -1,5 +1,12 @@
 import { isTurnContext } from "./host.js";
 
+export function recountSummary(item) {
+  item.completed = item.steps.filter((s) =>
+    ["done", "none", "found", "invalid"].includes(s.kind),
+  ).length;
+  item.unfinished = item.total - item.completed - item.manual - item.auto;
+}
+
 // Read only the host's retained events. A splice or a wake is not a turn.
 export function nativeResults(scope, session, ids) {
   const result = new Map();
@@ -91,10 +98,7 @@ export function refreshNative(db, scope) {
         step.kind = proof.get(row.ids[i]) ?? "unknown";
       }
       const kinds = positions.map((i) => item.steps[i].kind);
-      item.completed = item.steps.filter((s) =>
-        ["done", "none", "found", "invalid"].includes(s.kind),
-      ).length;
-      item.unfinished = item.total - item.completed - item.manual - item.auto;
+      recountSummary(item);
       item.end =
         ["interrupted", "unknown", "taken", "queued"].find((k) =>
           kinds.includes(k),

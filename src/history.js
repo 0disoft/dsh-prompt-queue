@@ -1,4 +1,4 @@
-import { refreshNative } from "./native-history.js";
+import { recountSummary, refreshNative } from "./native-history.js";
 // Only numeric queue keys and closed result codes enter the live trace.
 // Published summaries omit keys and all links back to sessions or runs.
 export function history(db) {
@@ -27,11 +27,7 @@ export function history(db) {
           const item = JSON.parse(x.body);
           // Older summaries included manual confirmation in completed.
           if (item.steps.some((s) => s.kind === "confirmed")) {
-            item.completed = item.steps.filter((s) =>
-              ["done", "found", "invalid", "none"].includes(s.kind),
-            ).length;
-            item.unfinished =
-              item.total - item.completed - item.manual - item.auto;
+            recountSummary(item);
             if (item.end === "finished") item.end = "unknown";
           }
           return item;
