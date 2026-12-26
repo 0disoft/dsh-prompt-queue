@@ -897,3 +897,69 @@ test("invalid legacy database preserves the SQLite error instead of reporting an
   assert.deepEqual(readFileSync(file), invalid);
   assert.deepEqual(f.sent, []);
 });
+
+test("an accepted append survives two failed reads and synchronizes without replaying the write", async (t) => {
+  const { remoteQueue } = await import("../src/remote-queue.js");
+  const { t: translate } = await import("../src/i18n.js");
+  const f = fixture(t);
+  const host = f.open();
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
+  globalThis.window = new EventTarget();
+  const actions = [];
+  let outages = 0;
+  const queue = remoteQueue(
+    async (doc) => {
+      actions.push(doc.action);
+      if (doc.action === "status" && outages > 0) {
+        outages--;
+        throw Error("status unavailable");
+      }
+      const result = await host.execute(JSON.parse(JSON.stringify(doc)));
+      if (result.error)
+        throw Object.assign(Error("rejected"), { rejected: true });
+      return JSON.parse(JSON.stringify(result));
+    },
+    { pending: () => false },
+  );
+  try {
+    queue.watchResume("s");
+    await tick();
+    await queue.start("s", start().payload.plan, false);
+    assert.equal(queue.get("s").total, 2);
+    actions.length = 0;
+    outages = 2;
+    const added = await queue.append("s", {
+      name: "More",
+      items: [{ text: "C" }, { text: "D" }],
+    });
+    assert.equal(added, true);
+    assert.deepEqual(actions, ["append", "status", "status"]);
+    assert.equal(
+      queue.get("s").notice,
+      translate(
+        "요청은 접수됐지만 최신 상태를 불러오지 못했습니다. 다시 등록하지 마세요.",
+      ),
+    );
+    const accepted = host.read("s");
+    assert.deepEqual(
+      accepted.state.pending.map((item) => item.text),
+      ["B", "C", "D"],
+    );
+    t.mock.timers.tick(400);
+    await tick();
+    assert.deepEqual(actions, ["append", "status", "status", "status"]);
+    assert.equal(queue.get("s").total, 4);
+    assert.ok(!queue.get("s").notice);
+    assert.deepEqual(
+      queue.get("s").pending.map((item) => item.text),
+      ["B", "C", "D"],
+    );
+    assert.deepEqual(host.read("s"), accepted);
+    assert.equal(f.sent.length, 1);
+  } finally {
+    queue.dispose();
+    if (previous) Object.defineProperty(globalThis, "window", previous);
+    else delete globalThis.window;
+  }
+});
