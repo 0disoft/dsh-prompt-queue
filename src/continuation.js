@@ -13,7 +13,17 @@ export function watchContinuation(sessions, store, id, launch) {
   const { signal } = controller;
   const cleanup = [];
   function close() {
-    while (cleanup.length) cleanup.pop()();
+    // A host disposer must not prevent release of the retained session or
+    // interrupt queue disposal for other sessions.
+    let failed = false;
+    while (cleanup.length) {
+      try {
+        cleanup.pop()();
+      } catch {
+        failed = true;
+      }
+    }
+    if (failed) console.warn("Prompt Queue: resume watcher cleanup failed");
   }
   async function attach() {
     if (!store?.held || !store?.read) return;

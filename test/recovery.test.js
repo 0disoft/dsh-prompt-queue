@@ -2441,6 +2441,51 @@ async function interruptedAuto(t, options = {}) {
   await done;
   return { db, h };
 }
+test("a broken resume watcher cannot strand another session on dispose", async (t) => {
+  const { db, h } = await interruptedAuto(t);
+  const other = host("other");
+  let released = 0,
+    unsubscribed = 0;
+  const subscribe = h.inbox.subscribe;
+  h.inbox.subscribe = (fn) => {
+    const off = subscribe(fn);
+    return () => {
+      off();
+      unsubscribed++;
+      throw Error("inbox cleanup fault");
+    };
+  };
+  const queue = createQueue(
+    {
+      retain(id) {
+        if (id === "other") return other.sessions.retain();
+        return {
+          ...h.sessions.retain(),
+          release() {
+            released++;
+          },
+        };
+      },
+    },
+    db.store(),
+  );
+  queue.watchResume("s");
+  const done = queue.start("other", {
+    name: "other",
+    rows: [{ text: "step", repeat: 2 }],
+  });
+  await tick();
+  assert.equal(other.requests.length, 1);
+  queue.dispose();
+  assert.equal(unsubscribed, 1);
+  assert.equal(released, 1);
+  other.begin();
+  other.end();
+  await done;
+  assert.equal(other.requests.length, 1);
+  assert.equal((await db.store().read("other")).state.pending.length, 1);
+});
+
 for (const mode of [
   "verified",
   "withdrawn",
