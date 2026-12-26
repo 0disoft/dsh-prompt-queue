@@ -1540,6 +1540,21 @@ async function checkNavigation(context, url) {
     for (const width of [360, 560, 870]) {
       await panel.evaluate((node, w) => (node.style.width = w + "px"), width);
       await checkFit();
+      const sequence = summary.locator(".pq-order");
+      assert.equal(await sequence.locator("li:visible").count(), 3);
+      assert.ok(
+        await sequence.locator("li").nth(1).locator("strong").isVisible(),
+      );
+      assert.ok(
+        await sequence.evaluate(
+          (node) =>
+            node.clientHeight > 0 && node.scrollWidth <= node.clientWidth + 1,
+        ),
+      );
+      await panel.locator(".pq-mode-choice button").last().click();
+      assert.equal(await panel.locator(".pq-options input:visible").count(), 3);
+      await checkFit();
+      await panel.locator(".pq-mode-choice button").first().click();
     }
     await panel.locator(".pq-actions .pq-link").click();
     await steps.first().waitFor();

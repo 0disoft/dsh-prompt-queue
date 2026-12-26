@@ -1,12 +1,22 @@
 import { t } from "./i18n.js";
-export function taskLabel(item) {
+export function taskLabel(item, inline = false) {
   const { task, origin } = item;
   if (!origin) return "";
-  return [
-    task?.list ?? t("목록 ") + origin.part,
-    origin.row + t("행"),
-    (task?.title ?? "") + " " + origin.iteration + t("회차"),
-  ].join(" / ");
+  const row = origin.row + t("행");
+  const iteration = origin.iteration + t("회차");
+  const list = task?.list ?? t("목록 ") + origin.part;
+  const title = task?.title?.trim();
+  if (inline) {
+    const duplicate =
+      !title ||
+      title === list ||
+      title === item.text?.trim() ||
+      title === list + " · " + origin.row;
+    return [list, row, duplicate ? null : title, iteration]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  return [list, row, (task?.title ?? "") + " " + iteration].join(" / ");
 }
 export function nextReview(current, pending) {
   if (!pending.length) return t("다음 검토 없음");

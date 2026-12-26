@@ -266,7 +266,7 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
           {current && (
             <article className="pq-current">
               <strong>
-                {t("현재 턴 ·")} {taskLabel(current) || t("추가 지시")}
+                {t("현재 턴 ·")} {taskLabel(current, true) || t("추가 지시")}
               </strong>
               <p>{current.text}</p>
             </article>
@@ -327,7 +327,10 @@ function PendingRow({ item, first, i, lastIndex, id, queue, edit }) {
       {first && <b>{item.batchName}</b>}
       <strong>
         {i + 1}. {item.detached ? t("[조건부 반복 제외] ") : ""}
-        {taskLabel(item) || t("추가 지시")} {item.review && item.reviewName}
+        {taskLabel(item, true) || t("추가 지시")}{" "}
+        {item.review && item.reviewName && (
+          <span className="pq-review-name"> · {item.reviewName}</span>
+        )}
       </strong>
       <p>{item.text}</p>
 

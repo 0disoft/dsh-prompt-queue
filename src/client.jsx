@@ -259,6 +259,21 @@ function Settings({ hostLanguage, draft }) {
   );
 }
 
+function RunOption({ label, disabled, checked, change }) {
+  return (
+    <label className="pq-auto">
+      <input
+        type="checkbox"
+        disabled={disabled}
+        aria-label={t("이번 실행만") + " · " + label}
+        checked={checked}
+        onChange={(e) => change(e.target.checked)}
+      />
+      <span>{label}</span>
+    </label>
+  );
+}
+
 const preferenceKey = "prompt-queue.language";
 function readPreference() {
   try {
@@ -578,7 +593,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
         )}
         {data && !receipt && !active && !record && !problem && (
           <div className="pq-mode">
-            <div>
+            <div className="pq-mode-choice">
               {[false, true].map((mode) => (
                 <button
                   key={String(mode)}
@@ -605,41 +620,29 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
               </small>
             </div>
             {advanced && (
-              <label className="pq-auto">
-                <input
-                  type="checkbox"
+              <fieldset className="pq-options">
+                <legend>{t("이번 실행만")}</legend>
+                <RunOption
+                  label={t(
+                    "세션을 다시 열면 정상 완료가 확인된 턴 다음부터 자동으로 이어가기",
+                  )}
                   disabled={saving}
                   checked={autoResume}
-                  onChange={(e) => setAutoResume(e.target.checked)}
+                  change={setAutoResume}
                 />
-                {t(
-                  "이번 실행만 · 세션을 다시 열면 정상 완료가 확인된 턴 다음부터 자동으로 이어가기",
-                )}
-              </label>
-            )}
-            {advanced && (
-              <label className="pq-auto">
-                <input
-                  type="checkbox"
+                <RunOption
+                  label={t("창을 닫아도 계속 (DSH 호스트 실행 중에만)")}
                   disabled={saving}
                   checked={background}
-                  onChange={(e) => setBackground(e.target.checked)}
+                  change={setBackground}
                 />
-                {t("이번 실행만 · 창을 닫아도 계속 (DSH 호스트 실행 중에만)")}
-              </label>
-            )}
-            {advanced && (
-              <label className="pq-auto">
-                <input
-                  type="checkbox"
+                <RunOption
+                  label={t("같은 프로필의 다른 화면에서도 검토 및 조작 허용")}
                   disabled={saving}
                   checked={sharedReview}
-                  onChange={(e) => setSharedReview(e.target.checked)}
+                  change={setSharedReview}
                 />
-                {t(
-                  "이번 실행만 · 같은 프로필의 다른 화면에서도 검토 및 조작 허용",
-                )}
-              </label>
+              </fieldset>
             )}
             {feedback?.error && (
               <Diagnostic
@@ -710,13 +713,16 @@ const styles = `
 .pq-changes small{color:var(--pq-quiet)}
 .pq-window .pq-auto{display:flex;align-items:center;gap:8px;margin:6px 8px 0;font-size:var(--pq-fs-sm);line-height:1.5;overflow-wrap:anywhere}
 .pq-window .pq-mode{padding:0 18px 14px;line-height:1.55}
-.pq-window .pq-mode>div:first-child{gap:6px 14px}
-.pq-window .pq-mode>div:first-child button{padding-inline:0;min-height:30px;font-weight:600;border-radius:0}
-.pq-window .pq-mode>div:first-child button[aria-pressed=true]{color:var(--pq-blue);background:none;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:8px}
-.pq-window .pq-mode>div:first-child button:hover{color:var(--pq-fg)}
-.pq-window .pq-mode small{margin-inline-start:4px}
-.pq-window .pq-mode .pq-auto{margin:10px 0 0}
-@container(max-width:520px){.pq-window .pq-mode>div:first-child small{width:100%;margin:4px 0 0}}
+.pq-window .pq-mode .pq-mode-choice{gap:4px}
+.pq-window .pq-mode-choice button{min-height:34px;border-radius:7px;padding:6px 14px;font-weight:600}
+.pq-window .pq-mode-choice small{margin-inline-start:12px;font-size:13px}
+.pq-window .pq-mode .pq-options{display:grid;grid-template-columns:minmax(0,1fr);border:0;margin:12px 0 0;padding:0;gap:6px}
+.pq-window .pq-options legend{float:left;grid-row:1/4;align-self:start;padding:2px 16px 0 0;color:var(--pq-quiet);font-size:var(--pq-fs-xs);font-weight:600}
+.pq-window .pq-mode .pq-options .pq-auto{margin:0;align-items:baseline;cursor:pointer;color:var(--pq-mid);gap:9px}
+.pq-window .pq-options .pq-auto input{width:15px;height:15px;flex:none;align-self:start;margin-top:2px}
+.pq-window .pq-options label:has(:checked) span{color:var(--pq-fg);font-weight:600}
+@container(min-width:620px){.pq-window .pq-mode .pq-options{grid-template-columns:auto minmax(0,1fr)}}
+@container(max-width:619px){.pq-window .pq-mode-choice small{width:100%;margin:4px 0 0}.pq-window .pq-options legend{float:none;grid-row:auto;margin-bottom:5px}}
 .pq-mode>div{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .pq-window .pq-mode button{border:0;background:transparent;color:var(--pq-quiet)}
 .pq-window .pq-mode button[aria-pressed=true]{background:var(--pq-tint);color:var(--pq-blue);font-weight:600}

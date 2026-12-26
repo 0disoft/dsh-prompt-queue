@@ -6,7 +6,6 @@ import { groupMatches } from "./catalog.js";
 const icons = {
   undo: "M9 4 3 10l6 6M3 10h12a6 6 0 0 1 0 12h-3",
   redo: "m15 4 6 6-6 6M21 10H9a6 6 0 0 0 0 12h3",
-  combo: "M2 8l10-5 10 5-10 5zM2 13l10 5 10-5M3 18l9 4 9-4",
   search: "M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0",
   back: "M10 5l-7 7 7 7M3 12h18",
   play: "M6 4l13 8-13 8z",
@@ -46,7 +45,6 @@ function QuickOptionRow({ entry, selected, uid, pick, input, unit }) {
       }}
     >
       <span>{preset.name}</span>
-      {preset.parts && <Icon name="combo" />}
       <small>
         {count}
         {unit}
@@ -56,7 +54,7 @@ function QuickOptionRow({ entry, selected, uid, pick, input, unit }) {
 }
 const QuickOption = memo(QuickOptionRow);
 
-function Sequence({ items }) {
+function Sequence({ items, combo }) {
   const rows = [];
   for (const [index, item] of items.entries()) {
     const last = rows.at(-1);
@@ -72,13 +70,20 @@ function Sequence({ items }) {
     } else rows.push({ start: index + 1, end: index + 1, item });
   }
   return (
-    <ol className="pq-order">
-      {rows.map(({ start, end, item }) => {
+    <ol className="pq-order" tabIndex={0} aria-label={t("단계")}>
+      {rows.map(({ start, end, item }, i) => {
+        const part =
+          combo && rows[i - 1]?.item.origin.part !== item.origin.part;
         const title = item.task?.title;
         const body = item.text.trim();
         return (
           <li key={start}>
-            <span className="pq-ordinal">
+            {part && (
+              <div className="pq-part">{item.task?.list || t("이름 없음")}</div>
+            )}
+            <span
+              className={start === end ? "pq-ordinal" : "pq-ordinal pq-range"}
+            >
               {start === end
                 ? String(start).padStart(2, "0")
                 : start + "–" + end}
@@ -86,6 +91,7 @@ function Sequence({ items }) {
             <div>
               {title &&
                 title !== body &&
+                !(part && title === item.task?.list) &&
                 title !== item.task?.list + " · " + item.origin.row && (
                   <span className="pq-order-title">{title}</span>
                 )}
@@ -93,6 +99,7 @@ function Sequence({ items }) {
                 {body.slice(0, 160).toWellFormed()}
                 {body.length > 160 ? "…" : ""}
               </span>
+              {item.group && <strong>{t("조건부 종료")}</strong>}
               {item.review && (
                 <strong>
                   {t("{}턴 후 검토", end)} · {item.reviewName}
@@ -126,6 +133,19 @@ export function Quick({
     () => groupMatches(entries, query, prefs),
     [entries, query, prefs],
   );
+  // The catalog stores lists before combinations. Keep its order so arrow
+  // navigation and pagination follow the visible groups, including search.
+  const split = useMemo(
+    () => rest.findIndex((key) => entries.get(key).preset.parts),
+    [rest, entries],
+  );
+  /** @type {[string,string[]][]} */
+  const groups = [
+    [t("고정"), pinned],
+    [t("최근 실행"), recent],
+    [t("내 목록"), split < 0 ? rest : rest.slice(0, split)],
+    [t("조합"), split < 0 ? [] : rest.slice(split)],
+  ];
   const selected = ids.includes(picked) ? picked : ids[0];
   const index = ids.indexOf(selected);
   const visibleLimit = Math.max(limit, index + 1);
@@ -142,9 +162,16 @@ export function Quick({
     if (!active) input.current?.focus();
   }, [active]);
   useEffect(() => {
-    box.current
-      ?.querySelector("[aria-selected=true]")
-      ?.scrollIntoView({ block: "nearest" });
+    const list = box.current;
+    if (!list) return;
+    const reveal = () =>
+      list
+        .querySelector("[aria-selected=true]")
+        ?.scrollIntoView({ block: "nearest" });
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
   }, [selected, limit]);
   function onKeyDown(event) {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -193,11 +220,7 @@ export function Quick({
             aria-label={t("내 목록")}
             className="pq-results"
           >
-            {[
-              [t("고정"), pinned],
-              [t("최근 실행"), recent],
-              [t("내 목록"), rest],
-            ].map(([label, group]) => {
+            {groups.map(([label, group]) => {
               if (!group.length) return null;
               const visible = group.slice(
                 0,
@@ -239,7 +262,9 @@ export function Quick({
                 {entry.hasReview ? t("검토 있음") : t("검토 없음")}
               </small>
             </div>
-            {plan && <Sequence items={plan.items} />}
+            {plan && (
+              <Sequence items={plan.items} combo={!!entry.preset.parts} />
+            )}
             {(problem || info.detail) && (
               <small
                 className="pq-admission"
@@ -259,7 +284,7 @@ export function Quick({
           {t("목록 관리")}
         </button>
         <small className="pq-keys">
-          ↑ ↓ {t("이동")}　Enter{" "}
+          <kbd>↑ ↓</kbd> {t("이동")}　<kbd>Enter</kbd>{" "}
           {entry?.needsInputs ? t("실행 입력") : t("실행")}
         </small>
         <button disabled={!entry} onClick={() => activate(selected, "preview")}>
@@ -307,6 +332,8 @@ export function StepList({ preset, library, choose, selected = null }) {
             }}
             onBlur={() => setFocused(null)}
             data-expanded={open}
+            data-repeat={row.enabled !== false && row.repeat > 1}
+            data-off={row.enabled === false}
             className="pq-step"
             aria-pressed={selected === row.rowId}
             onClick={() => choose(row.rowId)}
@@ -314,6 +341,16 @@ export function StepList({ preset, library, choose, selected = null }) {
             <span className="pq-index">{i + 1}</span>
             <span className="pq-caption">
               {title}
+              {selected === null &&
+                !open &&
+                source?.title &&
+                body &&
+                body !== source.title.trim() && (
+                  <span className="pq-excerpt">
+                    {body.slice(0, 100).toWellFormed()}
+                    {body.length > 100 ? "…" : ""}
+                  </span>
+                )}
               {open && body && body !== title.trim() && (
                 <em>
                   {body.length > 64 ? (

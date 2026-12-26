@@ -239,3 +239,21 @@ test("a final review has no approval until another turn follows it", () => {
     true,
   );
 });
+
+test("inline queue labels keep distinct titles and repeat context without duplicating the visible prompt", () => {
+  const item = {
+    origin: { row: 2, iteration: 4, part: 1 },
+    task: { list: "Walk", title: "Invitation" },
+    text: "Invitation",
+  };
+  assert.equal(taskLabel(item, true), "Walk · 2행 · 4회차");
+  assert.equal(
+    taskLabel({ ...item, text: "Longer text" }, true),
+    "Walk · 2행 · Invitation · 4회차",
+  );
+  assert.equal(
+    taskLabel({ ...item, task: { list: "Walk", title: "Walk · 2" } }, true),
+    "Walk · 2행 · 4회차",
+  );
+  assert.equal(taskLabel(item), "Walk / 2행 / Invitation 4회차");
+});

@@ -1,4 +1,33 @@
 export const messages = {
+  "이번 실행만": {
+    en: "This run only",
+    "zh-Hans": "仅本次运行",
+    es: "Solo esta ejecución",
+    fr: "Cette exécution uniquement",
+    hi: "केवल इस रन के लिए",
+  },
+  "세션을 다시 열면 정상 완료가 확인된 턴 다음부터 자동으로 이어가기": {
+    en: "Resume on reopening after a verified turn",
+    "zh-Hans": "重新打开会话时，从确认完成的轮次之后继续",
+    es: "Reanudar al abrir la sesión tras confirmar el turno anterior",
+    fr: "Reprendre à la réouverture après confirmation du dernier tour",
+    hi: "सत्र दोबारा खोलने पर पुष्ट टर्न के बाद से जारी रखें",
+  },
+  "창을 닫아도 계속 (DSH 호스트 실행 중에만)": {
+    en: "Continue with the window closed while DSH is running",
+    "zh-Hans": "关闭窗口后继续（DSH 主机须保持运行）",
+    es: "Continuar al cerrar la ventana mientras DSH esté activo",
+    fr: "Continuer fenêtre fermée si l’hôte DSH reste actif",
+    hi: "DSH होस्ट चालू रहने पर विंडो बंद होने के बाद भी जारी रखें",
+  },
+  "같은 프로필의 다른 화면에서도 검토 및 조작 허용": {
+    en: "Allow review and control on other screens in this profile",
+    "zh-Hans": "允许同一配置下的其他窗口审核与操作",
+    es: "Permitir revisar y controlar desde otras pantallas del mismo perfil",
+    fr: "Autoriser les autres écrans du même profil à valider et piloter",
+    hi: "इसी प्रोफ़ाइल की अन्य स्क्रीन पर समीक्षा और नियंत्रण की अनुमति दें",
+  },
+
   "0.x 기록 · 읽기 전용": {
     en: "0.x history · Read only",
     "zh-Hans": "0.x 记录 · 只读",
@@ -178,26 +207,12 @@ export const messages = {
     fr: "Autoriser les autres écrans · Décochez pour limiter le contrôle à cet écran",
     hi: "अन्य स्क्रीन से नियंत्रण की अनुमति दें · केवल इस स्क्रीन के लिए चयन हटाएँ",
   },
-  "이번 실행만 · 같은 프로필의 다른 화면에서도 검토 및 조작 허용": {
-    en: "Allow review and control from other screens on this profile for this run",
-    "zh-Hans": "仅本次运行 · 允许同一配置下的其他窗口审核与操作",
-    es: "Permitir revisar y controlar esta ejecución desde otras pantallas del mismo perfil",
-    fr: "Autoriser la validation et le contrôle de cette exécution sur les autres écrans du même profil",
-    hi: "इस बार इसी प्रोफ़ाइल की अन्य स्क्रीन पर समीक्षा और नियंत्रण की अनुमति दें",
-  },
   "검토 대상이 달라졌거나 이미 처리됐습니다. 최신 상태를 확인하세요.": {
     en: "This review changed or was already handled. Check the latest state.",
     "zh-Hans": "审核内容已更改或已处理。请查看最新状态。",
     es: "La revisión cambió o ya se procesó. Consulta el estado actual.",
     fr: "Cette validation a changé ou a déjà été traitée. Vérifiez l’état actuel.",
     hi: "समीक्षा बदल चुकी है या पूरी हो गई है। नवीनतम स्थिति देखें।",
-  },
-  "이번 실행만 · 창을 닫아도 계속 (DSH 호스트 실행 중에만)": {
-    en: "Keep this run going after closing the window (requires a running DSH host)",
-    "zh-Hans": "仅本次运行 · 关闭窗口后继续（DSH 主机须保持运行）",
-    es: "Continuar esta ejecución al cerrar la ventana (requiere DSH en marcha)",
-    fr: "Continuer cette exécution après fermeture de la fenêtre (hôte DSH actif requis)",
-    hi: "इस बार विंडो बंद करने पर भी जारी रखें (DSH होस्ट चालू रहना चाहिए)",
   },
   "창을 닫아도 계속 · 해제하면 다음 전송 보류": {
     en: "Continue with window closed · Uncheck to pause before the next send",
@@ -299,14 +314,6 @@ export const messages = {
     fr: "En attente",
     hi: "कतार में",
   },
-  "이번 실행만 · 세션을 다시 열면 정상 완료가 확인된 턴 다음부터 자동으로 이어가기":
-    {
-      en: "This run only · Resume after a verified completed turn when this session reopens",
-      "zh-Hans": "仅本次运行 · 重新打开会话时，从已确认完成的轮次之后自动继续",
-      es: "Solo esta ejecución · Al reabrir la sesión, continuar tras un turno confirmado como completado",
-      fr: "Cette exécution uniquement · À la réouverture, reprendre après un tour confirmé terminé",
-      hi: "केवल इस रन के लिए · सत्र फिर खोलने पर पुष्टि किए गए पूर्ण चरण के बाद से आगे बढ़ें",
-    },
   "같은 등록 번호에 다른 요청이 있습니다. 대기열을 확인하세요.": {
     en: "This batch ID belongs to a different request. Check the queue.",
     "zh-Hans": "该批次编号已用于其他请求。请检查队列。",
