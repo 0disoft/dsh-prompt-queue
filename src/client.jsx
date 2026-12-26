@@ -19,7 +19,12 @@ import { initial } from "./library.js";
 import { Editor } from "./editor.jsx";
 import { layout } from "./layout.js";
 const StableEditor = memo(Editor);
-async function storage(doc) {
+import { createSubmissions } from "./submission.js";
+const submissions = createSubmissions(request, () => sessionStorage);
+function storage(doc) {
+  return doc?.operation === "native" ? submissions.send(doc) : request(doc);
+}
+async function request(doc) {
   const response = await fetch("./prompt-queue/presets", {
     method: doc ? "POST" : "GET",
     headers: { "X-Prompt-Queue": "1", "Content-Type": "application/json" },
@@ -28,6 +33,18 @@ async function storage(doc) {
     body: doc ? JSON.stringify(doc) : undefined,
   });
   if (doc?.operation === "native") {
+    const rejected = (message) =>
+      Object.assign(Error(message), { rejected: true });
+    if (response.status === 422)
+      throw rejected(
+        t("같은 등록 번호에 다른 요청이 있습니다. 대기열을 확인하세요."),
+      );
+    if (response.status === 413)
+      throw rejected(
+        t(
+          "저장 용량을 초과했습니다. 목록은 2 MiB, 실행은 8 MiB까지 저장됩니다.",
+        ),
+      );
     if (response.status === 409)
       throw Object.assign(
         Error(
@@ -37,12 +54,14 @@ async function storage(doc) {
             doc.count ?? doc.texts.length,
           ),
         ),
-        { code: "capacity" },
+        { code: "capacity", rejected: true },
       );
     if (response.status === 503)
-      throw Error(t("기본 큐를 사용할 수 없습니다. 고급 실행을 선택하세요."));
+      throw rejected(
+        t("기본 큐를 사용할 수 없습니다. 고급 실행을 선택하세요."),
+      );
     if (response.status === 423)
-      throw Error(t("고급 실행 기록을 먼저 확인하세요."));
+      throw rejected(t("고급 실행 기록을 먼저 확인하세요."));
     if (response.ok) return response.json();
     if (response.status !== 413)
       throw Error(
@@ -222,6 +241,41 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
   }, []);
   const [advanced, setAdvanced] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [receipt, setReceipt] = useState(null);
+  useEffect(() => {
+    if (!active) setReceipt(submissions.pending(sessionId));
+  }, [active, sessionId]);
+  async function resolveBatch(action) {
+    if (
+      action === "acknowledge" &&
+      !confirm(
+        t(
+          "대화와 대기열을 확인했나요? 이 묶음은 다시 보내지 않으며 전환 중이던 고급 실행 기록도 닫습니다.",
+        ),
+      )
+    )
+      return;
+    setSaving(true);
+    try {
+      const result = await submissions.check(sessionId, action);
+      const remaining = submissions.pending(sessionId);
+      setReceipt(remaining);
+      if (!remaining) {
+        setRecord(null);
+        fail("");
+        if (!data) await open();
+        setFeedback(
+          result?.added
+            ? { text: t("기본 큐에 {}턴을 등록했습니다.", result.added) }
+            : null,
+        );
+      }
+    } catch {
+      setReceipt(submissions.pending(sessionId));
+    } finally {
+      setSaving(false);
+    }
+  }
   useEffect(() => {
     if (run?.transferred) setAdvanced(false);
   }, [run]);
@@ -234,7 +288,12 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
   const sending = useRef(false);
   const start = useCallback(
     async (plan, onAccepted) => {
-      if (sending.current || queue.get(sessionId)?.active) return false;
+      if (
+        sending.current ||
+        submissions.pending(sessionId) ||
+        queue.get(sessionId)?.active
+      )
+        return false;
       setFeedback(null);
       if (advanced) {
         queue.start(sessionId, plan, undefined, onAccepted);
@@ -279,6 +338,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
         });
         return false;
       } finally {
+        setReceipt(submissions.pending(sessionId));
         sending.current = false;
         setSaving(false);
       }
@@ -310,7 +370,16 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
     setData(null);
     if (!queue.get(sessionId)?.active) {
       try {
-        const stored = await queue.inspect(sessionId);
+        const prior = submissions.pending(sessionId);
+        const result = await submissions.check(sessionId).catch(() => null);
+        if (ticket !== opening.current) return;
+        const unresolved = submissions.pending(sessionId);
+        setReceipt(unresolved);
+        if (prior && result?.added && !unresolved)
+          setFeedback({
+            text: t("기본 큐에 {}턴을 등록했습니다.", result.added),
+          });
+        const stored = unresolved ? null : await queue.inspect(sessionId);
         if (ticket !== opening.current) return;
         if (stored) {
           setAdvanced(true);
@@ -372,7 +441,36 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
           </button>
         </Header>
 
-        {data && !active && !record && !problem && (
+        {receipt && !active && (
+          <div className="pq-mode">
+            <small role="alert">
+              {receipt.status === "wake"
+                ? t(
+                    "등록은 확인됐지만 실행 시작은 불확실합니다. 메시지를 다시 넣지 않고 시작만 요청할 수 있습니다.",
+                  )
+                : t(
+                    "등록 결과를 확인할 수 없습니다. 다시 시도하기 전에 대화와 기본 큐를 확인하세요.",
+                  )}
+            </small>
+            <div>
+              <button disabled={saving} onClick={() => resolveBatch("status")}>
+                {t("등록 결과 조회")}
+              </button>
+              {receipt.status === "wake" && (
+                <button disabled={saving} onClick={() => resolveBatch("wake")}>
+                  {t("실행 시작만 재시도")}
+                </button>
+              )}
+              <button
+                disabled={saving}
+                onClick={() => resolveBatch("acknowledge")}
+              >
+                {t("직접 확인 후 닫기")}
+              </button>
+            </div>
+          </div>
+        )}
+        {data && !receipt && !active && !record && !problem && (
           <div className="pq-mode">
             <div>
               {[false, true].map((mode) => (
@@ -445,7 +543,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
             save={save}
             preferences={preferences}
             busy={saving}
-            active={active}
+            active={active || !!receipt}
             advanced={advanced}
             waiting={waiting}
             start={start}

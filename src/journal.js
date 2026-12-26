@@ -1,3 +1,4 @@
+import { batchStore } from "./batches.js";
 import { history } from "./history.js";
 import { dictionary, restoreDictionary, applyDelta } from "./checkpoint.js";
 import { MAX_TURNS, RUN_LIMIT, checkpointBytes } from "./wire.js";
@@ -216,9 +217,11 @@ function initialize(db) {
       revision: action === "failed" ? revision : revision + 1,
     };
   }
+  const batches = batchStore(db, mutate);
   return {
+    native: batches.submit,
     close: () => db.close(),
-    handle(message, enqueue) {
+    handle(message) {
       const { action, operation } = message;
       if (action === "read" && operation !== "history") {
         const record = mutate(message);
@@ -226,12 +229,12 @@ function initialize(db) {
       }
       db.exec("BEGIN IMMEDIATE");
       try {
-        let response =
+        const response =
           operation === "history"
             ? summaries.settings(action)
-            : mutate(message);
-        // Clear only the matching paused revision. A rejected batch rolls back the clear.
-        if (!response.error && enqueue) response = enqueue();
+            : batches.blocked(message.session)
+              ? { error: 409 }
+              : mutate(message);
         db.exec(response.error ? "ROLLBACK" : "COMMIT");
         return response;
       } catch (error) {

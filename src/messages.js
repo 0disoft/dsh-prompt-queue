@@ -1,4 +1,49 @@
 export const messages = {
+  "같은 등록 번호에 다른 요청이 있습니다. 대기열을 확인하세요.": {
+    en: "This batch ID belongs to a different request. Check the queue.",
+    "zh-Hans": "该批次编号已用于其他请求。请检查队列。",
+    es: "Este ID de lote corresponde a otra solicitud. Revisa la cola.",
+    fr: "Cet identifiant de lot correspond à une autre demande. Vérifiez la file.",
+    hi: "इस बैच आईडी पर दूसरा अनुरोध है। कतार जाँचें।",
+  },
+  "대화와 대기열을 확인했나요? 이 묶음은 다시 보내지 않으며 전환 중이던 고급 실행 기록도 닫습니다.":
+    {
+      en: "Checked the chat and queue? This batch will not be resent. Any advanced run being transferred will also be closed.",
+      "zh-Hans":
+        "已检查对话和队列吗？不会重发此批次，正在转移的高级运行记录也将关闭。",
+      es: "¿Revisaste el chat y la cola? No se reenviará el lote y se cerrará la ejecución avanzada en transferencia.",
+      fr: "Conversation et file vérifiées ? Le lot ne sera pas renvoyé et l’exécution avancée en cours de transfert sera fermée.",
+      hi: "चैट और कतार जाँच ली? बैच फिर नहीं भेजा जाएगा। स्थानांतरित हो रहा उन्नत रन भी बंद होगा।",
+    },
+  "등록은 확인됐지만 실행 시작은 불확실합니다. 메시지를 다시 넣지 않고 시작만 요청할 수 있습니다.":
+    {
+      en: "Batch accepted. Start unconfirmed. Retry starting without adding messages again.",
+      "zh-Hans": "批次已加入，启动尚未确认。可仅重试启动，不重复添加消息。",
+      es: "Lote aceptado. Inicio sin confirmar. Reintenta el inicio sin añadir los mensajes otra vez.",
+      fr: "Lot accepté, démarrage non confirmé. Relancez sans ajouter à nouveau les messages.",
+      hi: "बैच जुड़ गया। शुरुआत की पुष्टि नहीं हुई। संदेश दोबारा जोड़े बिना शुरू कर सकते हैं।",
+    },
+  "등록 결과 조회": {
+    en: "Check submission",
+    "zh-Hans": "查询提交结果",
+    es: "Consultar envío",
+    fr: "Vérifier l’envoi",
+    hi: "स्थिति जाँचें",
+  },
+  "실행 시작만 재시도": {
+    en: "Retry start only",
+    "zh-Hans": "仅重试启动",
+    es: "Reintentar solo el inicio",
+    fr: "Relancer uniquement le démarrage",
+    hi: "केवल शुरुआत फिर आज़माएँ",
+  },
+  "직접 확인 후 닫기": {
+    en: "Close after manual check",
+    "zh-Hans": "手动确认后关闭",
+    es: "Cerrar tras comprobar",
+    fr: "Fermer après vérification",
+    hi: "जाँच के बाद बंद करें",
+  },
   "고급 실행 시작 · {}턴": {
     en: "Start advanced run · {} turns",
     "zh-Hans": "开始高级运行 · {} 轮",

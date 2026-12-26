@@ -1,0 +1,80 @@
+import { t } from "./i18n.js";
+
+// Store just the opaque receipt key across reloads. A read never posts prompts.
+export function createSubmissions(post, storage) {
+  const unresolved = new Map();
+  const key = (session) => "pq.batch." + session;
+  function pending(session) {
+    if (unresolved.has(session)) return unresolved.get(session);
+    try {
+      const batchId = storage()?.getItem(key(session));
+      if (batchId) return { batchId, status: "unknown" };
+    } catch {}
+    return null;
+  }
+  function remember(session, receipt) {
+    if (receipt) unresolved.set(session, receipt);
+    else unresolved.delete(session);
+    try {
+      if (receipt) storage()?.setItem(key(session), receipt.batchId);
+      else storage()?.removeItem(key(session));
+    } catch {}
+  }
+  async function check(session, action = "status") {
+    const saved = pending(session);
+    if (!saved && action !== "status") return null;
+    const result = await post({
+      operation: "native",
+      session,
+      action,
+      batchId: saved?.batchId,
+    });
+    if (result.status === "missing") return saved;
+    if (result.status === "wake" || result.status === "unknown") {
+      remember(session, result);
+      return result;
+    }
+    if (result.added || result.status === "dismissed") remember(session, null);
+    return result;
+  }
+  function uncertain() {
+    return Error(
+      t(
+        "등록 결과를 확인할 수 없습니다. 다시 시도하기 전에 대화와 기본 큐를 확인하세요.",
+      ),
+    );
+  }
+  async function send(doc) {
+    const { session } = doc;
+    if (pending(session)) throw uncertain();
+    const batchId = crypto.randomUUID();
+    remember(session, { batchId, status: "unknown" });
+    let result;
+    try {
+      result = await post({ ...doc, batchId });
+    } catch (error) {
+      if (error.rejected) {
+        remember(session, null);
+        throw error;
+      }
+      // Response loss: ask about this ID, never repeat the write.
+      try {
+        result = await check(session);
+      } catch {
+        throw uncertain();
+      }
+    }
+    if (result?.status === "blocked") {
+      remember(session, { batchId: result.batchId, status: "unknown" });
+      throw uncertain();
+    }
+    if (result?.status === "wake" || result?.status === "unknown") {
+      remember(session, result);
+      throw uncertain();
+    }
+    if (result?.added !== (doc.count ?? doc.texts?.length)) throw uncertain();
+    remember(session, null);
+    return result;
+  }
+  return { send, check, pending };
+}

@@ -135,6 +135,20 @@ try {
   const response = await nativeResponse;
   const batch = response.request().postDataJSON();
   assert.equal(batch.texts.length, 6);
+  assert.match(batch.batchId, /^[0-9a-f-]{36}$/);
+  const replay = await page.evaluate(async (data) => {
+    const post = async (body) =>
+      fetch("./prompt-queue/presets", {
+        method: "POST",
+        headers: { "X-Prompt-Queue": "1", "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    return [
+      (await (await post(data)).json()).added,
+      (await post({ ...data, texts: ["changed"] })).status,
+    ];
+  }, batch);
+  assert.deepEqual(replay, [6, 422]);
   assert.equal(response.status(), 200);
   assert.equal((await response.json()).added, batch.texts.length);
   await page.locator(".pq-mode [role=status]").waitFor();
@@ -1144,6 +1158,21 @@ try {
     .locator('[title="Prompt Queue"]')
     .first()
     .click({ timeout: 20000 });
+  let handoffs = 0,
+    receiptChecks = 0;
+  await page.route("**/prompt-queue/presets", async (route) => {
+    const req = route.request();
+    const data = req.method() === "POST" ? req.postDataJSON() : {};
+    if (data.operation === "native" && data.action === "transfer") {
+      handoffs++;
+      const actual = await route.fetch();
+      assert.equal(actual.status(), 200);
+      return route.abort("failed");
+    }
+    if (data.operation === "native" && data.action === "status" && data.batchId)
+      receiptChecks++;
+    return route.continue();
+  });
   await page
     .locator(".pq-restore")
     .getByText(/남은 2턴을 기본 큐로 전환|Move 2 remaining turns/)
@@ -1156,7 +1185,11 @@ try {
     .locator('.pq-mode button[aria-pressed="true"]')
     .filter({ hasText: /기본 큐|Native queue/ })
     .waitFor();
-  console.log("Transferred remaining turns to native queue");
+  assert.equal(handoffs, 1);
+  assert.equal(receiptChecks, 1);
+  console.log(
+    "Transferred remaining turns to native queue and recovered lost receipt",
+  );
   await settings.close();
   const plugins = await context.newPage();
   await plugins.goto(url);

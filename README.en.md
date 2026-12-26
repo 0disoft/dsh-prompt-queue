@@ -6,6 +6,8 @@ A web client plugin for DeepSeek Harness `>=0.3.0-rc.4`.
 
 **Native queue** is the default. It appends a whole list or combination to DSH, even during a run. Up to 100 turns may wait, excluding the current turn. If the batch does not fit, nothing is added. Manage queued messages in the chat. Select **Advanced run** for per-turn dispatch, review points, conditional repeats and PQ recovery.
 
+**Check submission** · If a reply is lost, PQ looks up the batch ID without resending. Retry start only wakes DSH. Check chat and queue before closing an uncertain batch. Closing also retires a transferring advanced run. A new run creates a new batch. Acceptance does not mean completion. Receipts store IDs, a digest and status without prompt bodies. Resolved entries expire on the next native queue request after seven days. Unresolved entries stay until checked.
+
 > TUI and subagents are not supported.
 
 ## Features
@@ -26,7 +28,7 @@ Requirements: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.29.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.30.0.tgz
 ```
 
 Restart the web profile after installation. To remove the plugin (saved lists are kept):

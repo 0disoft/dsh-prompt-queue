@@ -426,3 +426,22 @@ test("handoff is fenced by owner and revision, leaves no partial batch and canno
   assert.equal((await call(request)).status, 423);
   assert.deepEqual(calls, [["next-turn", 2], "wake"]);
 });
+
+test("two tabs with the same batch ID both see one native receipt and one insertion", async (t) => {
+  const { services, agent, calls } = nativeHost(0);
+  const { call } = await profileServer(t, services);
+  const batch = { ...nativeBatch(3), batchId: crypto.randomUUID() };
+  const responses = await Promise.all([call(batch), call(batch)]);
+  for (const response of responses)
+    assert.deepEqual(await response.json(), { added: 3 });
+  assert.equal(agent.inbox.nextTurn.length, 3);
+  assert.deepEqual(calls, [
+    ["next-turn", 3],
+    ["wake", false],
+  ]);
+  assert.equal((await call({ ...batch, texts: ["other"] })).status, 422);
+  assert.equal(
+    (await call({ ...batch, action: "status" }, "guest")).status,
+    403,
+  );
+});
