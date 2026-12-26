@@ -3,6 +3,7 @@ import { t } from "./i18n.js";
 // Store just the opaque receipt key across reloads. A read never posts prompts.
 export function createSubmissions(post, storage) {
   const unresolved = new Map();
+  const lookups = new Map();
   const key = (session) => "pq.batch." + session;
   function pending(session) {
     if (unresolved.has(session)) return unresolved.get(session);
@@ -13,6 +14,7 @@ export function createSubmissions(post, storage) {
     return null;
   }
   function remember(session, receipt) {
+    lookups.delete(session);
     if (receipt) unresolved.set(session, receipt);
     else unresolved.delete(session);
     try {
@@ -23,12 +25,22 @@ export function createSubmissions(post, storage) {
   async function check(session, action = "status") {
     const saved = pending(session);
     if (!saved && action !== "status") return null;
-    const result = await post({
-      operation: "native",
-      session,
-      action,
-      batchId: saved?.batchId,
-    });
+    // A session can be reopened while an earlier lookup is in flight.
+    // Even a lookup without a batch ID must not resurrect a retired receipt.
+    const ticket = Symbol();
+    lookups.set(session, ticket);
+    let result;
+    try {
+      result = await post({
+        operation: "native",
+        session,
+        action,
+        batchId: saved?.batchId,
+      });
+      if (lookups.get(session) !== ticket) return null;
+    } finally {
+      if (lookups.get(session) === ticket) lookups.delete(session);
+    }
     if (result.status === "missing") return saved;
     if (result.status === "wake" || result.status === "unknown") {
       remember(session, result);
@@ -53,6 +65,7 @@ export function createSubmissions(post, storage) {
     try {
       result = await post({ ...doc, batchId });
     } catch (error) {
+      if (pending(session)?.batchId !== batchId) throw uncertain();
       if (error.rejected) {
         remember(session, null);
         throw error;
@@ -63,6 +76,12 @@ export function createSubmissions(post, storage) {
       } catch {
         throw uncertain();
       }
+    }
+    if (pending(session)?.batchId !== batchId) {
+      // Reconciliation can already have cleared this ID and allowed another send.
+      if (result?.added === (doc.count ?? doc.texts?.length) && !result?.status)
+        return result;
+      throw uncertain();
     }
     if (result?.status === "blocked") {
       remember(session, { batchId: result.batchId, status: "unknown" });

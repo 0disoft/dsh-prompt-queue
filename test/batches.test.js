@@ -406,3 +406,93 @@ test("unrelated, partial and ambiguous event histories cannot prove native compl
   event(11, "turn/end", { turn: 3, reason: { kind: "completed" } });
   assert.equal(historyOf(f)[0].completed, 0);
 });
+
+test("a late lookup cannot erase a newer uncertain submission or unlock a repeat", async (t) => {
+  const f = fixture(t);
+  const cache = new Map([["pq.batch.s", request.batchId]]);
+  const storage = () => ({
+    getItem: (key) => cache.get(key),
+    setItem: (key, value) => cache.set(key, value),
+    removeItem: (key) => cache.delete(key),
+  });
+  f.post(request);
+  let release;
+  let attempts = 0;
+  const api = createSubmissions(async (msg) => {
+    if (!msg.action) {
+      attempts++;
+      throw Error("lost before receipt");
+    }
+    const result = f.post(msg);
+    if (!release)
+      await new Promise((resolve) => {
+        release = resolve;
+      });
+    return result;
+  }, storage);
+  const old = api.check("s");
+  assert.deepEqual(await api.check("s"), { added: 3 });
+  await assert.rejects(api.send(request));
+  const current = api.pending("s");
+  assert.ok(current?.batchId && current.batchId !== request.batchId);
+  release();
+  await old;
+  assert.deepEqual(api.pending("s"), current);
+  assert.deepEqual(createSubmissions(f.post, storage).pending("s"), current);
+  await assert.rejects(api.send(request));
+  assert.equal(attempts, 1);
+});
+
+test("a stale discovery cannot restore a dismissed batch after the session is clear", async () => {
+  let release;
+  const api = createSubmissions(
+    async (msg) => {
+      if (msg.action === "acknowledge") return { status: "dismissed" };
+      if (!release)
+        await new Promise((resolve) => {
+          release = resolve;
+        });
+      return { batchId: "first", status: "unknown" };
+    },
+    () => null,
+  );
+  const old = api.check("s");
+  await api.check("s");
+  await api.check("s", "acknowledge");
+  release();
+  await old;
+  assert.equal(api.pending("s"), null);
+});
+
+test("a lost older send never looks up a newer request as its own", async () => {
+  let rejectFirst, second;
+  const lookups = [];
+  const api = createSubmissions(
+    async (msg) => {
+      if (msg.action === "status") {
+        lookups.push(msg.batchId);
+        return { added: 3 };
+      }
+      if (!rejectFirst)
+        return new Promise((_, reject) => {
+          rejectFirst = reject;
+        });
+      return new Promise((resolve) => {
+        second = resolve;
+      });
+    },
+    () => null,
+  );
+  const first = api.send(request);
+  const id = api.pending("s").batchId;
+  await api.check("s");
+  const next = api.send(request);
+  const pending = api.pending("s");
+  rejectFirst(Error("late failure"));
+  await assert.rejects(first);
+  assert.deepEqual(lookups, [id]);
+  assert.deepEqual(api.pending("s"), pending);
+  second({ added: 3 });
+  assert.deepEqual(await next, { added: 3 });
+  assert.equal(api.pending("s"), null);
+});
