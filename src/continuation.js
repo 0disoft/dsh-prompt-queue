@@ -1,3 +1,4 @@
+import { waitForSession } from "./failures.js";
 import {
   check,
   foreignPending,
@@ -49,7 +50,7 @@ export function watchContinuation(sessions, store, id, launch) {
       : saved.anchor;
     const ref = sessions.retain(id, { source: "prompt-queue" });
     cleanup.push(() => ref.release());
-    const binding = await ref.ready;
+    const binding = await waitForSession(ref, signal);
     if (signal.aborted || binding.sessionId !== id) return close();
     const inbox = requireHost(binding);
     let settled = false;

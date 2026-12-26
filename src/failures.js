@@ -30,6 +30,30 @@ export function cleanupReport() {
   };
 }
 
+export async function waitForSession(ref, signal) {
+  let timer, abort;
+  try {
+    return await Promise.race([
+      ref.ready,
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              Error(t("세션 연결 시간이 초과되었습니다. 다시 확인하세요.")),
+            ),
+          15000,
+        );
+        abort = () => reject(signal.reason);
+        if (signal?.aborted) abort();
+        else signal?.addEventListener("abort", abort, { once: true });
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
+}
+
 // Bound only the cancellation acknowledgement. Never retry the RPC or
 // infer that a missing reply means that the host stopped the turn.
 /**

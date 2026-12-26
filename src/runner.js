@@ -1,6 +1,11 @@
 import { watchContinuation } from "./continuation.js";
 import { t } from "./i18n.js";
-import { asError, cleanupReport, waitForCancellation } from "./failures.js";
+import {
+  asError,
+  cleanupReport,
+  waitForCancellation,
+  waitForSession,
+} from "./failures.js";
 import { initialState, transition, checkpoint, freeTurns } from "./state.js";
 import { canTransfer, HOLD, measureRun } from "./wire.js";
 import { compilePlan } from "./presets.js";
@@ -161,29 +166,6 @@ async function send(
   });
 }
 
-async function waitForSession(ref, signal) {
-  let timer, abort;
-  try {
-    return await Promise.race([
-      ref.ready,
-      new Promise((_, reject) => {
-        timer = setTimeout(
-          () =>
-            reject(
-              Error(t("세션 연결 시간이 초과되었습니다. 다시 확인하세요.")),
-            ),
-          15000,
-        );
-        abort = () => reject(signal.reason);
-        if (signal?.aborted) abort();
-        else signal?.addEventListener("abort", abort, { once: true });
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", abort);
-  }
-}
 export async function inspect(sessions, store, id) {
   const record = { ...(await store.read(id)), session: id };
   const state = record.state;

@@ -2441,6 +2441,45 @@ async function interruptedAuto(t, options = {}) {
   await done;
   return { db, h };
 }
+test("automatic recovery releases a stalled session and ignores late readiness", async (t) => {
+  const { db, h } = await interruptedAuto(t);
+  h.end();
+  const store = db.store();
+  const before = await store.read("s");
+  const ready = Promise.withResolvers();
+  let releases = 0;
+  const queue = createQueue(
+    {
+      retain() {
+        return {
+          ready: ready.promise,
+          release() {
+            releases++;
+          },
+        };
+      },
+    },
+    store,
+  );
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const close = queue.watchResume("s");
+  await tick();
+  t.mock.timers.tick(14999);
+  await tick();
+  assert.equal(releases, 0);
+  t.mock.timers.tick(1);
+  await tick();
+  assert.equal(releases, 1);
+  ready.resolve(await h.sessions.retain().ready);
+  await tick();
+  await tick();
+  assert.equal(h.requests.length, 1);
+  assert.equal(queue.get("s"), undefined);
+  assert.deepEqual(await store.read("s"), before);
+  close();
+  assert.equal(releases, 1);
+});
+
 test("a broken resume watcher cannot strand another session on dispose", async (t) => {
   const { db, h } = await interruptedAuto(t);
   const other = host("other");
