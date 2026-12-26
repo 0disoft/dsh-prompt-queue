@@ -729,3 +729,45 @@ test("a second client reconciles lost approval by receipt and never resubmits", 
   await f.pump();
   assert.equal(f.sent.length, 2);
 });
+
+test("restart leaves an earlier uncertain command fenced even with newer settled receipts", async (t) => {
+  const f = fixture(t);
+  const first = f.open();
+  const req = start();
+  const ack = await first.execute(req);
+  const db = new DatabaseSync(join(f.dir, "runs-v2.sqlite"));
+  let digest;
+  try {
+    digest = db
+      .prepare("SELECT digest FROM commands WHERE id=?")
+      .get(req.commandId).digest;
+    db.prepare("UPDATE commands SET result=NULL WHERE id=?").run(req.commandId);
+    db.prepare("INSERT INTO commands VALUES(?,?,?,?)").run(
+      "later",
+      "other",
+      Date.now(),
+      JSON.stringify(ack),
+    );
+  } finally {
+    db.close();
+  }
+  const reopened = f.open();
+  const response = await reopened.execute({
+    ...base,
+    action: "receipt",
+    commandId: req.commandId,
+    digest,
+  });
+  assert.deepEqual(response, { error: 423 });
+  assert.deepEqual(
+    await reopened.execute({
+      ...base,
+      action: "receipt",
+      commandId: "later",
+      digest: "other",
+    }),
+    ack,
+  );
+  await assert.rejects(reopened.execute(req), { status: 423 });
+  assert.equal(f.sent.length, 1);
+});

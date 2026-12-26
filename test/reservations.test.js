@@ -322,3 +322,73 @@ test("a busy session after commit and before foreground confirmation holds witho
     "running",
   ]);
 });
+
+test("ready sessions rotate first place, review and uncertain sessions never take a slot", async (t) => {
+  const f = await fixture(t, [1, 1, 1]);
+  const req = f.request(5);
+  for (const item of req.plan.items) item.review = false;
+  await f.bundle(req);
+  const finish = async (...sessions) => {
+    for (const session of sessions) f.scope.agents.get(session).finish();
+    await f.advance();
+  };
+  await finish("a", "b", "c");
+  assert.deepEqual(f.sent.slice(3), ["a", "b", "c"]);
+  const b = f.host.read("b");
+  await f.host.execute({
+    ...f.base,
+    session: "b",
+    action: "change",
+    commandId: crypto.randomUUID(),
+    created: Date.now(),
+    expectedRevision: b.revision,
+    runId: b.state.runId,
+    payload: { key: b.state.pending[0].key, action: "review", value: true },
+  });
+  await finish("a", "b", "c");
+  assert.deepEqual(f.sent.slice(6), ["b", "c", "a"]);
+  await finish("a", "b", "c");
+  assert.equal(f.host.read("b").state.reason, HOLD.review);
+  assert.deepEqual(f.sent.slice(9), ["c", "a"]);
+  f.scope.agents
+    .get("a")
+    .inbox.nextTurn.push({ source: { rpcId: "third-party" } });
+  await finish("a", "c");
+  assert.equal(f.host.read("a").state.reason, HOLD.external);
+  assert.deepEqual(f.sent.slice(11), ["c"]);
+});
+
+test("a storage failure on one ready session cannot release its RPC or halt healthy siblings", async (t) => {
+  const f = await fixture(t, [1, 1, 1]);
+  await f.bundle(f.request(2));
+  f.db.exec(`CREATE TRIGGER block_b BEFORE UPDATE ON runs WHEN NEW.session='b'
+ AND json_extract(NEW.body,'$.phase')='prepared' BEGIN SELECT RAISE(ABORT,'blocked'); END`);
+  for (const agent of f.scope.agents.values()) agent.finish();
+  await f.advance();
+  assert.deepEqual(f.sent, ["a", "b", "c", "a", "c"]);
+  assert.equal(f.host.read("b").state.pending.length, 2);
+  assert.equal(f.host.read("a").state.current.text, "Prompt 0");
+  assert.equal(f.host.read("c").state.current.text, "Prompt 0");
+});
+
+test("the profile dispatch switch restores the legacy 200 ms checks without changing reservations", async (t) => {
+  const previous = process.env.PQ_PROFILE_DISPATCH;
+  process.env.PQ_PROFILE_DISPATCH = "0";
+  t.after(() => {
+    if (previous === undefined) delete process.env.PQ_PROFILE_DISPATCH;
+    else process.env.PQ_PROFILE_DISPATCH = previous;
+  });
+  const f = await fixture(t, [1, 1, 1]);
+  assert.ok((await f.bundle(f.request(2))).accepted);
+  for (const agent of f.scope.agents.values()) agent.finish();
+  t.mock.timers.tick(50);
+  await tick();
+  assert.equal(f.sent.length, 3);
+  t.mock.timers.tick(150);
+  await tick();
+  assert.deepEqual(f.sent, ["a", "b", "c", "a", "b", "c"]);
+  assert.deepEqual(
+    f.snapshots().map((row) => row.state.current.text),
+    ["Prompt 0", "Prompt 0", "Prompt 0"],
+  );
+});

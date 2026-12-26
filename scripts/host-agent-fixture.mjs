@@ -132,6 +132,81 @@ export function apply(ctx) {
           assert.equal(ids.length, count);
           assert.equal(new Set(ids).size, count);
           result.backgroundTurns = count;
+          // Exercise actual grouped dispatch, including the review barrier.
+          const second = await scope.agents.create({
+            agentOptions: scope.agentDefaultModel.currentSelection(),
+            meta: { cwd: process.cwd() },
+          });
+          try {
+            const pair = [a, second.agent];
+            const offsets = pair.map(
+              (agent) => agent.session.snapshotEvents(0).length,
+            );
+            const issue = (session, action, payload = null) => {
+              const current = engine.read(session);
+              return engine.execute({
+                ...cmd,
+                session,
+                action,
+                payload,
+                commandId: crypto.randomUUID(),
+                created: Date.now(),
+                expectedRevision: current.revision,
+                runId: current.state?.runId ?? null,
+              });
+            };
+            for (const agent of pair) {
+              const ack = await issue(agent.id, "start", {
+                background: true,
+                plan: {
+                  name: "Hold",
+                  items: [{ text: "Review", review: true }, { text: "After" }],
+                },
+              });
+              assert.ok(ack.runId);
+            }
+            await wait(() =>
+              pair.every(
+                (agent) => engine.read(agent.id).state?.phase === "paused",
+              ),
+            );
+            const targets = pair.map((agent) => {
+              const { revision, state } = engine.read(agent.id);
+              return { session: agent.id, runId: state.runId, revision };
+            });
+            const bundle = await issue(session, "bundle", {
+              mode: "reserve",
+              id: crypto.randomUUID(),
+              created: Date.now(),
+              targets,
+              plan: { name: "Group", items: items.slice(0, 3) },
+            });
+            assert.ok(bundle.accepted, JSON.stringify(bundle));
+            assert.deepEqual(bundle.results, ["review", "review"]);
+            for (const agent of pair)
+              assert.ok((await issue(agent.id, "resume")).revision);
+            for (
+              let i = 0;
+              i < 600 && pair.some((agent) => engine.read(agent.id).state);
+              i++
+            )
+              await sleep(50);
+            for (const [i, agent] of pair.entries()) {
+              assert.equal(engine.read(agent.id).state, null);
+              const submitted = agent.session
+                .snapshotEvents(0)
+                .slice(offsets[i])
+                .filter(
+                  (e) => e.type === "user/message" && e.data.source?.rpcId,
+                )
+                .map((e) => e.data.source.rpcId);
+              assert.equal(submitted.length, 5);
+              assert.equal(new Set(submitted).size, 5);
+            }
+            result.group = true;
+          } finally {
+            await second.dispose();
+          }
         } finally {
           engine.close();
         }

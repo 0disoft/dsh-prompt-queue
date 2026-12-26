@@ -101,9 +101,14 @@ async function probe(profile) {
     const data = JSON.parse(readFileSync(result, "utf8"));
     console.log(profile, data);
     if (
-      !["completed", "hostRun", "external", "cancel", "disposed"].every(
-        (k) => data[k] === true,
-      ) ||
+      ![
+        "completed",
+        "hostRun",
+        "external",
+        "cancel",
+        "disposed",
+        "group",
+      ].every((k) => data[k] === true) ||
       data.backgroundTurns !== Number(env.PQ_TURNS) ||
       data.error
     )

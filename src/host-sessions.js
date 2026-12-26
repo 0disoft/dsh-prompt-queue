@@ -3,7 +3,7 @@ import { lastSeq, outcome, foreignPending } from "./host.js";
 
 // Only the host holds a live DSH agent. The runner sees the same contract
 // for event proof, inbox checks and cancellation as the interactive driver.
-export function hostSessions(scope, beforeNext) {
+export function hostSessions(scope, beforeNext, join = undefined) {
   return {
     beforeNext,
     retain(id) {
@@ -27,6 +27,7 @@ export function hostSessions(scope, beforeNext) {
         throw Error("DSH session unavailable");
       const listeners = new Set();
       let timer,
+        member,
         released = false;
       const subscribe = (fn) => {
         listeners.add(fn);
@@ -48,14 +49,13 @@ export function hostSessions(scope, beforeNext) {
         getSnapshot() {
           const next = source.snapshotEvents(0);
           if (!Array.isArray(next)) throw Error("DSH history unavailable");
+          // DSH may replace the interior of a history without changing its
+          // endpoints. Invalidate the runner's cursor, including on compaction.
           if (
             next.length < entries.length ||
-            (entries.length &&
-              (next[0] !== entries[0].event ||
-                next[entries.length - 1] !== entries.at(-1).event))
-          ) {
+            entries.some((entry, i) => entry.event !== next[i])
+          )
             entries = [];
-          }
           for (let i = entries.length; i < next.length; i++)
             entries.push({ type: "event", event: next[i] });
           return { entries };
@@ -123,9 +123,18 @@ export function hostSessions(scope, beforeNext) {
         },
       };
       return {
+        enroll(observe) {
+          if (!join || released) return;
+          if (!member) {
+            clearInterval(timer);
+            member = join(() => agent.status === "idle", observe);
+          }
+          return member.turn;
+        },
         ready: Promise.resolve({ sessionId: id, session, eventSource }),
         release() {
           released = true;
+          member?.release();
           clearInterval(timer);
           listeners.clear();
         },

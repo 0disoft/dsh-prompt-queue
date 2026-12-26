@@ -151,6 +151,13 @@ function scan(entries, after, id, previous) {
       }
       start--;
     }
+    // A contiguous-looking suffix cannot replace the boundary captured
+    // before submission. Compaction may have removed that evidence.
+    if (after >= 0 && entries[start - 1]?.event?.seq !== after)
+      throw new OutcomeError(
+        "sequence",
+        t("DSH 이벤트 순서를 확인할 수 없습니다."),
+      );
   }
   let { turn, final, matched = false, seq: lastSeq } = previous ?? {};
   let turnStart = previous?.start,

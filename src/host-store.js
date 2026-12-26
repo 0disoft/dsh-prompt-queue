@@ -1,3 +1,4 @@
+import { checkpointWriter } from "./dispatch.js";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { mkdirSync } from "node:fs";
@@ -93,9 +94,33 @@ function migrate(old, db, records) {
   }
 }
 
+// This index is a projection of durable receipts. Its first row identifies
+// the end of the contiguous acknowledged prefix, even with out-of-order replies.
+// Never infer an outcome for a hole or reissue it after restart.
+export function pendingReceipts(db) {
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS pending_commands ON commands(result) WHERE result IS NULL",
+  );
+  const first = db
+    .prepare(
+      "SELECT rowid AS seq FROM commands WHERE result IS NULL ORDER BY rowid LIMIT 1",
+    )
+    .get();
+  if (!first) return new Map();
+  const cursor = first.seq - 1;
+  const rows = db
+    .prepare(
+      "SELECT id,digest,created,result FROM commands WHERE result IS NULL AND rowid>? ORDER BY rowid",
+    )
+    .iterate(cursor);
+  const pending = new Map();
+  for (const row of rows) pending.set(row.id, row);
+  return pending;
+}
+
 // The legacy writer lock also fences sibling hosts. An expired browser
 // heartbeat alone is never sufficient proof that another process is dead.
-export function openExecution(dir) {
+export function openExecution(dir, optimize = false) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const legacy = new DatabaseSync(join(dir, "runs.sqlite"));
   let db;
@@ -124,9 +149,17 @@ export function openExecution(dir) {
       DELETE FROM run_events WHERE slot=NEW.rowid;
     END;`);
     migrate(legacy, db, records);
+    const command = db.prepare("SELECT * FROM commands WHERE id=?");
+    const unresolved = optimize ? pendingReceipts(db) : new Map();
     return {
       db,
       records,
+      receipt(id, oldest) {
+        const prior = unresolved.get(id);
+        if (prior && prior.created >= oldest) return prior;
+        unresolved.delete(id);
+        return command.get(id);
+      },
       close() {
         try {
           records.close();
@@ -165,7 +198,8 @@ export function openExecution(dir) {
 
 // Keep the state-machine checkpoint codec private. No client can choose
 // ownership, supply a checkpoint, or authorise a transfer by sending a body.
-export function hostStore(records, scope, transferIds, db) {
+export function hostStore(records, scope, transferIds, db, optimize = false) {
+  const enqueue = checkpointWriter(db, records);
   const ownership = db.prepare(
     "SELECT 1 FROM runs WHERE session=? AND owner=? AND generation=? AND revision=? AND body IS NOT NULL",
   );
@@ -184,8 +218,13 @@ export function hostStore(records, scope, transferIds, db) {
     if (!record && expected.state) throw conflict(409);
     const owner = randomUUID();
     let { generation, revision } = expected;
+    let grouped = false;
+    function update(response) {
+      generation = response.generation;
+      revision = response.revision;
+    }
     function write(action, state, result) {
-      const response = post({
+      const message = {
         session,
         owner,
         action,
@@ -194,9 +233,12 @@ export function hostStore(records, scope, transferIds, db) {
         expectedRun: record?.state?.runId,
         state,
         result,
-      });
-      generation = response.generation;
-      revision = response.revision;
+      };
+      if (grouped && action === "save") {
+        if (checkpointBytes(state) > RUN_LIMIT) throw conflict(413);
+        return enqueue(message).then(update);
+      }
+      update(post(message));
     }
     write(action, state, undefined);
     held.add(session);
@@ -220,6 +262,7 @@ export function hostStore(records, scope, transferIds, db) {
             state,
           },
           accept() {
+            grouped = optimize;
             revision++;
           },
         };

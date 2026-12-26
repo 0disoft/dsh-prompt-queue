@@ -342,6 +342,8 @@ export function createQueue(sessions, store) {
     if (automatic) state.anchor = automatic.proof;
     const watch = { current: null },
       subscriptions = [];
+    /** @type {{turn?: () => Promise<void>}} */
+    const scheduling = {};
     let handle,
       ref,
       binding,
@@ -369,8 +371,12 @@ export function createQueue(sessions, store) {
       const value = checkpoint(state);
       pendingSaves++;
       tail = tail.then(() => {
+        const saved = handle.write("save", value, verdict);
+        if (saved?.then)
+          return Promise.resolve(saved).finally(() => {
+            pendingSaves--;
+          });
         pendingSaves--;
-        return handle.write("save", value, verdict);
       });
       tail.catch((e) => {
         failure = asError(e, t("실행 기록 저장 요청 실패"));
@@ -565,6 +571,10 @@ export function createQueue(sessions, store) {
         message: write.message,
         install() {
           write.accept();
+          scheduling.turn ??= ref.enroll?.(() => {
+            if (watch.current) watch.current();
+            else recheckBusy();
+          });
           serial = Math.max(serial, end);
           state = next;
           notice = "";
@@ -830,18 +840,24 @@ export function createQueue(sessions, store) {
           wake = undefined;
           continue;
         }
-        if (
+        const needsScreen =
           !background &&
           sessions.beforeNext &&
-          (state.completed || state.skipped)
-        ) {
+          (state.completed || state.skipped);
+        if (needsScreen || scheduling.turn) {
           const key = state.pending[0].key;
-          publish();
-          await sessions.beforeNext(id, signal);
-          signal.throwIfAborted();
-          if (state.reason || state.pending[0]?.key !== key) continue;
-          // The foreground screen may have waited while another actor started
-          // work. Re-enter the hold path before reserving this pending item.
+          if (needsScreen) {
+            publish();
+            await sessions.beforeNext(id, signal);
+            signal.throwIfAborted();
+            if (state.reason || state.pending[0]?.key !== key) continue;
+          }
+          if (scheduling.turn) {
+            await scheduling.turn();
+            signal.throwIfAborted();
+            if (state.reason || state.pending[0]?.key !== key) continue;
+          }
+          // Validate again after both the screen lease and the dispatch turn.
           if (
             state.completed &&
             isSessionBusy(

@@ -1,4 +1,5 @@
 import { setImmediate as settle } from "node:timers/promises";
+import { profileDispatch } from "./dispatch.js";
 import { reservations } from "./reservations.js";
 import { createQueue } from "./runner.js";
 import { hostSessions } from "./host-sessions.js";
@@ -55,13 +56,14 @@ function confirmed(plan) {
 }
 
 export function executionHost(dir, scope) {
-  const storage = openExecution(dir);
+  const optimize = process.env.PQ_PROFILE_DISPATCH !== "0";
+  const storage = openExecution(dir, optimize);
   const { db, records } = storage;
   const transfers = new Map(),
     waits = new Map(),
     watches = new Map(),
     busy = new Set();
-  const store = hostStore(records, scope, transfers, db);
+  const store = hostStore(records, scope, transfers, db, optimize);
   let closed = false;
   function beforeNext(session, signal) {
     return new Promise((resolve) => {
@@ -74,7 +76,10 @@ export function executionHost(dir, scope) {
       signal.addEventListener("abort", release, { once: true });
     });
   }
-  const queue = createQueue(hostSessions(scope, beforeNext), store);
+  const queue = createQueue(
+    hostSessions(scope, beforeNext, optimize ? profileDispatch() : undefined),
+    store,
+  );
   const bundle = reservations({
     db,
     records,
@@ -368,9 +373,7 @@ export function executionHost(dir, scope) {
       return { record, ...state };
     }
     if (!validKey(commandId)) throw conflict(400);
-    const prior = db
-      .prepare("SELECT * FROM commands WHERE id=?")
-      .get(commandId);
+    const prior = storage.receipt(commandId, Date.now() - ttl);
     if (action === "receipt") {
       if (!prior || prior.digest !== data.digest) throw conflict(409);
       return prior.result ? JSON.parse(String(prior.result)) : { error: 423 };
