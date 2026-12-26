@@ -227,11 +227,11 @@ export async function inspect(sessions, store, id) {
   }
 }
 
-export function createQueue(sessions, store) {
+export function createQueue(sessions, store, initialSerial = 0) {
   const watchers = new Set();
   const runs = new Map(),
     listeners = new Map();
-  let serial = 0;
+  let serial = initialSerial;
   function notify(id) {
     for (const fn of listeners.get(id) ?? []) fn();
   }

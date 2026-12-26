@@ -110,6 +110,7 @@ async function fixture(
     restart() {
       host.close();
       host = executionHost(dir, scope);
+      return host;
     },
     scope,
     targets,
@@ -405,4 +406,37 @@ test("expired bundles are rejected before cleanup, even on exact replay", async 
     status: 410,
   });
   assert.deepEqual(f.snapshots(), saved);
+});
+
+test("removed reservation stays inactive after recovery and a new append in the same run", async (t) => {
+  const f = await fixture(t, [1, 1, 2]);
+  const req = f.request(1);
+  req.targets = [f.targets[2], f.targets[0]];
+  assert.ok((await f.bundle(req)).accepted);
+  const lookup = () =>
+    f.bundle({ mode: "receipt", id: req.id, targets: req.targets });
+  const command = async (host, action, payload) => {
+    const { state, revision } = host.read("c");
+    const result = await host.execute({
+      ...f.base,
+      session: "c",
+      action,
+      payload,
+      commandId: crypto.randomUUID(),
+      created: Date.now(),
+      expectedRevision: revision,
+      runId: state.runId,
+    });
+    assert.equal(result.error, undefined);
+  };
+  const batch = f.host.read("c").state.pending.at(-1);
+  await command(f.host, "change", { action: "removeBatch", key: batch.key });
+  assert.equal((await lookup()).results[0], "inactive");
+  const host = f.restart();
+  f.scope.agents.get("c").finish();
+  await command(host, "recover", { decision: "done", result: "completed" });
+  await command(host, "append", { plan: plan(1) });
+  assert.equal(host.read("c").state.pending.length, 2);
+  assert.equal((await lookup()).results[0], "inactive");
+  assert.notEqual(host.read("c").state.pending.at(-1).batch, batch.batch);
 });

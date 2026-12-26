@@ -1,6 +1,6 @@
 import { setImmediate as settle } from "node:timers/promises";
 import { profileDispatch } from "./dispatch.js";
-import { reservations } from "./reservations.js";
+import { initializeReservations, reservations } from "./reservations.js";
 import { createQueue } from "./runner.js";
 import { hostSessions } from "./host-sessions.js";
 import {
@@ -79,6 +79,7 @@ export function executionHost(dir, scope) {
   const queue = createQueue(
     hostSessions(scope, beforeNext, optimize ? profileDispatch() : undefined),
     store,
+    initializeReservations(db),
   );
   const bundle = reservations({
     db,

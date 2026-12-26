@@ -3,6 +3,22 @@ import { HOLD } from "./wire.js";
 
 const retention = 7 * 86400000;
 
+export function initializeReservations(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS reservations(
+    id TEXT PRIMARY KEY, digest TEXT NOT NULL, targets TEXT NOT NULL,
+    created INTEGER NOT NULL, result TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS reservation_time ON reservations(created);
+    CREATE TABLE IF NOT EXISTS reservation_settings(
+      id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL);`);
+  // Removed batches disappear from checkpoints but their receipts remain queryable.
+  // Keep new batch IDs above every ID still referenced by those receipts.
+  return db
+    .prepare(
+      "SELECT coalesce(max(b.value), 0) AS serial FROM reservations r, json_each(r.result, '$.batches') b WHERE r.created >= ?",
+    )
+    .get(Date.now() - retention).serial;
+}
+
 export function reservations({
   db,
   records,
@@ -12,12 +28,6 @@ export function reservations({
   confirmed,
   validKey,
 }) {
-  db.exec(`CREATE TABLE IF NOT EXISTS reservations(
-    id TEXT PRIMARY KEY, digest TEXT NOT NULL, targets TEXT NOT NULL,
-    created INTEGER NOT NULL, result TEXT NOT NULL);
-    CREATE INDEX IF NOT EXISTS reservation_time ON reservations(created);
-    CREATE TABLE IF NOT EXISTS reservation_settings(
-      id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL);`);
   const read = db.prepare(
     "SELECT revision,json_extract(body,'$.runId') AS runId FROM runs WHERE session=?",
   );
