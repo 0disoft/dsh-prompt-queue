@@ -1,0 +1,206 @@
+import { t } from "./i18n.js";
+
+export function remoteQueue(request, submissions) {
+  const sessions = new Map();
+  const clientId = crypto.randomUUID();
+  function disconnect(id) {
+    request({
+      operation: "command",
+      action: "detach",
+      session: id,
+      clientId,
+    }).catch(() => {});
+  }
+  function leave() {
+    for (const [id, local] of sessions) if (local.watchers) disconnect(id);
+  }
+  window.addEventListener("pagehide", leave);
+  function state(id) {
+    if (!sessions.has(id))
+      sessions.set(id, {
+        listeners: new Set(),
+        sequence: 0,
+        watchers: 0,
+        busy: false,
+      });
+    return sessions.get(id);
+  }
+  function notify(local, run) {
+    local.run = run;
+    for (const fn of local.listeners) fn();
+  }
+  function warn(local, error) {
+    if (local.run) notify(local, { ...local.run, notice: error.message });
+  }
+  async function refresh(id, action = "status", auto = false) {
+    const local = state(id);
+    const ticket = ++local.sequence;
+    const result = await request({
+      operation: "command",
+      action,
+      session: id,
+      clientId,
+      connected: local.watchers > 0,
+      auto: auto && !submissions.pending(id),
+      snapshot: local.snapshot,
+      expectedRevision: local.revision,
+      runId: local.runId,
+    });
+    if (local.sequence !== ticket) return result.record;
+    local.snapshot = result.snapshot;
+    local.revision = result.revision;
+    local.runId = result.runId;
+    if (result.run !== undefined) notify(local, result.run);
+    return result.record;
+  }
+  async function command(id, action, payload = null, record = null) {
+    const local = state(id);
+    if (local.busy)
+      throw Error(
+        t("다른 창에서 실행 기록을 변경했습니다. PQ를 다시 열어 주세요."),
+      );
+    local.busy = true;
+    local.sequence++;
+    try {
+      if (local.revision === undefined) await refresh(id);
+      const doc = {
+        operation: "command",
+        action,
+        session: id,
+        clientId,
+        commandId: crypto.randomUUID(),
+        created: Date.now(),
+        expectedRevision: record?.revision ?? local.revision,
+        runId: record?.state?.runId ?? local.runId,
+        payload,
+      };
+      if (action === "transfer")
+        await submissions.send({ ...doc, count: local.run.pending.length });
+      else {
+        try {
+          await request(doc);
+        } catch (error) {
+          if (error.rejected) throw error;
+          // Reconcile a lost reply by its digest; never issue a second write.
+          const bytes = await crypto.subtle.digest(
+            "SHA-256",
+            new TextEncoder().encode(JSON.stringify(doc)),
+          );
+          const digest = Array.from(new Uint8Array(bytes), (x) =>
+            x.toString(16).padStart(2, "0"),
+          ).join("");
+          await request({
+            operation: "command",
+            action: "receipt",
+            clientId,
+            session: id,
+            commandId: doc.commandId,
+            digest,
+          });
+        }
+      }
+      await refresh(id);
+      local.schedule?.();
+      return true;
+    } catch (error) {
+      try {
+        await refresh(id);
+      } catch {}
+      warn(local, error);
+      throw error;
+    } finally {
+      local.busy = false;
+    }
+  }
+  function control(id, action, payload = null) {
+    const local = state(id);
+    const runId = local.runId;
+    const send = () => command(id, action, payload).catch(() => false);
+    // A quick Stop after Resume must not disappear while its reply is in flight.
+    // Never defer a turn cancellation or an approval to another step.
+    if (local.control && action !== "stop" && action !== "change")
+      return Promise.resolve(false);
+    const result = local.control
+      ? local.control.then(() =>
+          local.runId === runId && local.run?.active ? send() : false,
+        )
+      : send();
+    local.control = result;
+    result.finally(() => {
+      if (local.control === result) local.control = null;
+    });
+    return result;
+  }
+  return {
+    get: (id) => state(id).run,
+    subscribe(id, fn) {
+      const local = state(id);
+      local.listeners.add(fn);
+      return () => local.listeners.delete(fn);
+    },
+    watchResume(id) {
+      const local = state(id);
+      local.watchers++;
+      let stopped = false,
+        timer;
+      async function poll(first = false) {
+        try {
+          if (!local.busy && !local.reading) {
+            local.reading = true;
+            try {
+              await refresh(id, "status", first);
+            } finally {
+              local.reading = false;
+            }
+          }
+        } catch (e) {
+          warn(local, e);
+        }
+        schedule();
+      }
+      function schedule() {
+        clearTimeout(timer);
+        if (!stopped)
+          timer = setTimeout(
+            poll,
+            local.run?.active || local.runId ? 400 : 5000,
+          );
+      }
+      local.schedule = schedule;
+      poll(true);
+      const stop = () => {
+        if (!stopped) {
+          stopped = true;
+          clearTimeout(timer);
+          if (--local.watchers === 0) disconnect(id);
+        }
+      };
+      local.stop = stop;
+      return stop;
+    },
+    async inspect(id) {
+      const record = await refresh(id, "inspect");
+      return state(id).run?.active ? null : record;
+    },
+    start: (id, plan, autoResume) => command(id, "start", { plan, autoResume }),
+    async admitRecovery(id, record, decision) {
+      await command(id, "recover", { decision, result: record.result }, record);
+      return { done: Promise.resolve() };
+    },
+    discard: (id, record) =>
+      command(id, "discard", { result: record.result }, record),
+    transfer: (id) => command(id, "transfer"),
+    append: (id, plan) => control(id, "append", { plan }),
+    pause: (id) => control(id, "pause"),
+    resume: (id) => control(id, "resume"),
+    stop: (id) => control(id, "stop"),
+    cancel: (id) => control(id, "cancel"),
+    change: (id, key, action, value) =>
+      control(id, "change", { key, action, value }),
+    dispose() {
+      window.removeEventListener("pagehide", leave);
+      for (const local of sessions.values()) local.stop?.();
+      sessions.clear();
+    },
+  };
+}

@@ -1,5 +1,7 @@
 # DSH Prompt Queue
 
+> **1.0.0** · Before upgrading, reconcile pending requests in 0.x, close all 0.x clients and hosts and back up the profile. Unsent work migrates on hold. The old runs.sqlite retains plaintext. Never replay an old queue after cutover.
+
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
 A web client plugin for DeepSeek Harness `>=0.3.0-rc.4`.
@@ -20,7 +22,7 @@ Use **Compare changes** before saving or importing to check changed turns and re
 - **Quick run**: Search, pin, access recent items, and launch runs from the **PQ** panel beside the composer
 - **Dynamic values and conditional repeats**: `{{step}}`, `{{repeat_index}}`, runtime inputs (`{{input.<name>}}`), and early stopping after two consecutive clean reports
 - **Review gates and run control**: Saved approval pauses, editing/inserting remaining prompts mid-run, stopping remaining prompts, and cancelling the active turn
-- **Recovery and conflict merging**: SQLite-backed run recovery, Web Locks multi-window execution guard, and row-level merge proposals for save conflicts
+- **Recovery and conflict merging**: SQLite-backed run recovery, host-side multi-window execution guard, and row-level merge proposals for save conflicts
 - **Sharing and summaries**: JSON v1/v2 and structure-only JSON import/export, plus optional run summary retention with A/B comparison
 - **Localized UI**: English, Korean, Simplified Chinese, Hindi, Spanish, and French
 
@@ -32,7 +34,7 @@ Requirements: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.33.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.0.0.tgz
 ```
 
 Restart the web profile after installation. To remove the plugin (saved lists are kept):
@@ -90,7 +92,7 @@ Enable **Run inputs** on a row and place tokens such as `{{input.place}}` in the
 - Names must start with a letter or `_`, followed by letters, combining marks, digits, `_`, or `-` (max 64 characters, case-sensitive).
 - Each name is requested once across an entire sequence, in the order: input → preview → run.
 - Tokens inside supplied values are not substituted again.
-- Supplied values are excluded from lists, exports, and summaries, but the rendered prompt is sent to the model and stored in plain text in `runs.sqlite` for recovery. Do not enter secrets.
+- Supplied values are excluded from lists, exports, and summaries, but the rendered prompt is sent to the model and stored in plain text in `runs-v2.sqlite` for recovery. Do not enter secrets.
 - Only exports containing rows with run inputs enabled are written as JSON v2.
 
 ### Conditional Early Stopping
@@ -123,7 +125,7 @@ On rows with 3–5 repeats, enable **Stop after two consecutive clean results** 
 3. If the request is still running, wait for it to finish and click **Recheck history**. If completion is uncertain, check the conversation and actual results before choosing **Mark previous request complete** or **Skip previous request** (neither resends the previous request).
 4. Click **Recover run**, then **Resume** or **Approve and continue** to send remaining messages. **Discard record** deletes only the saved run record.
 
-Windows in the same browser and origin block concurrent runs using Web Locks. Explicitly recovering from another browser or port causes the previous window's next save or submission to fail ownership checks (without automatically cancelling an active DSH request).
+One screen controls each advanced run on the host. The next turn requires a fresh check from that screen. After 15 seconds without contact the host detaches and keeps the checkpoint. Submitted turns continue.
 
 ### Save Conflicts
 
@@ -163,7 +165,7 @@ When multiple windows edit the same profile, the first save becomes the latest v
 | `presets.json` | Lists, shared sources, sequences, and review points | Plain text |
 | `presets.v1.backup.json` | Automatic backup created before the first save of a legacy v1 file | Plain text; save is rejected if an existing backup differs from the source |
 | `presets.lock.sqlite` | Serializes conflict checks and file replacement per profile | Not used by external editors or older hosts |
-| `runs.sqlite` | Recovery checkpoints and optional run summary tables | Recovery prompts stored in plain text (cleared on completion, stop, or discard) |
+| `runs-v2.sqlite` | Recovery checkpoints and optional run summary tables | Recovery prompts stored in plain text (cleared on completion, stop, or discard) |
 | `preferences.sqlite` | Pinned and recent run IDs | Excluded from JSON backups |
 
 ### Limits
@@ -179,7 +181,7 @@ When multiple windows edit the same profile, the first save becomes the latest v
 | Retained run summaries | 20 most recent |
 | Recent runs shown | 8 most recent |
 
-When starting a run, duplicate prompt bodies are sent once; subsequent updates send deltas against the host-acknowledged state (older hosts use full saves). Exceeding the run limit reports the first offending position and the minimum byte overflow.
+The host checks command IDs and revisions. A lost reply triggers a receipt lookup without resending the command.
 
 ## Limitations
 
@@ -188,8 +190,8 @@ When starting a run, duplicate prompt bodies are sent once; subsequent updates s
 - Automatic retry and exactly-once execution are not guaranteed. Network interruptions may leave DSH acceptance and local persistence out of sync.
 - No new requests are sent while the client is closed. Requests already sent may continue running in DSH.
 - Runs stop if required session, event, cancel, or request ID contracts are missing, or if the final message structure for a conditional turn cannot be verified.
-- New sends are blocked when storage or Web Locks are unavailable.
-- `presets.json`, `presets.v1.backup.json`, active records in `runs.sqlite`, and JSON v1/v2 exports store prompts in plain text. Avoid storing or entering secrets.
+- New submissions require an exclusive host lock and a compatible client.
+- `presets.json`, `presets.v1.backup.json`, active records in `runs-v2.sqlite`, and JSON v1/v2 exports store prompts in plain text. Avoid storing or entering secrets.
 - Composer slots and event contracts can change across DSH versions. Web checks do not certify the desktop UI.
 
 ## Development and Verification

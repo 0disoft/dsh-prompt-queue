@@ -601,6 +601,7 @@ export function createQueue(sessions, store) {
     }
     Object.assign(run, {
       controller,
+      flush: () => tail,
       transfer() {
         if (!wake || signal.aborted || !handle?.transfer || !canTransfer(state))
           throw Error(t("세션 또는 실행 상태를 다시 확인하세요."));
@@ -613,6 +614,7 @@ export function createQueue(sessions, store) {
           const result = await handle.transfer(count);
           if (result.added !== count) throw Error(t("저장 응답 불일치"));
           transferred = count;
+          return result;
         });
         controller.abort();
         tail.catch(() => {});
@@ -668,7 +670,7 @@ export function createQueue(sessions, store) {
           typeof handle?.write !== "function" ||
           typeof handle.release !== "function"
         )
-          throw Error(t("Web Locks가 없어 실행 소유권을 확인할 수 없습니다."));
+          throw Error(t("실행 소유권을 확인할 수 없습니다."));
         verifyRecovery();
         if (automatic && state.reason === HOLD.recovery)
           state = transition(state, { type: "resume" });
@@ -731,6 +733,13 @@ export function createQueue(sessions, store) {
           });
           wake = undefined;
           continue;
+        }
+        if (sessions.beforeNext && (state.completed || state.skipped)) {
+          const key = state.pending[0].key;
+          publish();
+          await sessions.beforeNext(id, signal);
+          signal.throwIfAborted();
+          if (state.reason || state.pending[0]?.key !== key) continue;
         }
         // Reserve the step before crossing the storage boundary.
         dispatch("reserve");
@@ -911,6 +920,11 @@ export function createQueue(sessions, store) {
       return store.discard(id, record);
     },
     get: (id) => runs.get(id)?.snapshot,
+    forget(id) {
+      if (!runs.get(id)?.controller) runs.delete(id);
+    },
+    flush: (id) => runs.get(id)?.flush?.(),
+    detach: (id) => runs.get(id)?.detach?.(),
     subscribe(id, fn) {
       if (!listeners.has(id)) listeners.set(id, new Set());
       const set = listeners.get(id);

@@ -1,5 +1,7 @@
 # DSH Prompt Queue
 
+> **1.0.0** · Avant la mise à jour, vérifiez les envois en attente dans 0.x, fermez toutes les fenêtres et les hôtes et sauvegardez le profil. Les tâches à envoyer restent en pause. runs.sqlite conserve le texte en clair. Ne relancez pas l’ancienne file.
+
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
 Plugin client web pour DeepSeek Harness `>=0.3.0-rc.4`.
@@ -20,7 +22,7 @@ Avant l’enregistrement ou l’importation, **Comparer les modifications** indi
 - **Exécution rapide** : Recherche, épinglage, accès aux exécutions récentes et lancement depuis le panneau **PQ** près de la zone de saisie
 - **Valeurs dynamiques et arrêt conditionnel** : `{{step}}`, `{{repeat_index}}`, saisies au lancement (`{{input.<name>}}`) et arrêt anticipé après deux réponses consécutives sans anomalie
 - **Points de contrôle et pilotage** : Pauses de validation enregistrées, édition/insertion des messages restants, arrêt des envois suivants et annulation du tour en cours
-- **Reprise et fusion des conflits** : Reprise basée sur SQLite, blocage multi-fenêtre via Web Locks et proposition de fusion ligne par ligne en cas de conflit d’enregistrement
+- **Reprise et fusion des conflits** : Reprise basée sur SQLite, blocage multi-fenêtre via le serveur et proposition de fusion ligne par ligne en cas de conflit d’enregistrement
 - **Partage et résumés** : Import/export JSON v1/v2 et JSON structure seule, résumés d’exécution optionnels avec comparaison A/B
 - **Interface multilingue** : Français, anglais, coréen, chinois simplifié, hindi et espagnol
 
@@ -32,7 +34,7 @@ Prérequis : Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.33.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.0.0.tgz
 ```
 
 Redémarrez le profil web après l’installation. Pour désinstaller (les listes enregistrées sont conservées) :
@@ -90,7 +92,7 @@ Activez **Saisie au lancement** sur une ligne et placez des jetons comme `{{inpu
 - Le nom commence par une lettre ou `_`, puis lettres, diacritiques combinatoires, chiffres, `_` ou `-` (64 caractères max., sensible à la casse).
 - Un même nom n’est demandé qu’une fois pour toute la séquence : saisie → aperçu → exécution.
 - Les jetons présents dans les valeurs saisies ne sont pas réévalués.
-- Les valeurs ne sont pas conservées dans les listes, exports ou résumés, mais le texte final est envoyé au modèle et stocké en clair dans `runs.sqlite` pour la reprise. N’y saisissez aucun secret.
+- Les valeurs ne sont pas conservées dans les listes, exports ou résumés, mais le texte final est envoyé au modèle et stocké en clair dans `runs-v2.sqlite` pour la reprise. N’y saisissez aucun secret.
 - Seuls les exports contenant des lignes avec saisie au lancement utilisent JSON v2.
 
 ### Arrêt conditionnel
@@ -123,7 +125,7 @@ Sur les lignes de 3 à 5 répétitions, activez **Arrêter après deux réponses
 3. Si la requête est encore active, attendez la fin puis cliquez sur **Revérifier l’historique**. En cas de doute, vérifiez la conversation et le résultat réel avant de choisir **Marquer la demande précédente comme terminée** ou **Ignorer la demande précédente** (aucune des deux ne renvoie la requête).
 4. Cliquez sur **Récupérer l’exécution**, puis **Reprendre** ou **Valider et continuer** pour envoyer la suite. **Supprimer la sauvegarde** efface uniquement l’enregistrement sauvegardé.
 
-Les fenêtres d’un même navigateur et d’une même origine empêchent les exécutions concurrentes via Web Locks. Une reprise explicite depuis un autre navigateur ou port bloque la sauvegarde ou l’envoi suivant de l’ancienne fenêtre lors du contrôle de propriété (sans annuler automatiquement la requête DSH active).
+Un seul écran pilote chaque exécution avancée sur l’hôte. Le tour suivant exige une confirmation de connexion. Après 15 secondes sans contact, la progression est conservée et le tour envoyé continue.
 
 ### Conflits d’enregistrement
 
@@ -163,7 +165,7 @@ Quand plusieurs fenêtres modifient le même profil, la première sauvegarde dev
 | `presets.json` | Listes, sources partagées, séquences et points de contrôle | Texte en clair |
 | `presets.v1.backup.json` | Sauvegarde automatique avant le premier enregistrement d’un fichier v1 | Texte en clair ; refuse la sauvegarde si une copie existante diffère |
 | `presets.lock.sqlite` | Sérialise la détection de conflit et le remplacement du fichier | Non utilisé par les éditeurs externes ou anciens hôtes |
-| `runs.sqlite` | Sauvegardes de reprise et tables optionnelles de résumés | Prompts en clair (effacés à la fin, à l’arrêt ou à la suppression) |
+| `runs-v2.sqlite` | Sauvegardes de reprise et tables optionnelles de résumés | Prompts en clair (effacés à la fin, à l’arrêt ou à la suppression) |
 | `preferences.sqlite` | ID épinglés et récents | Exclu des sauvegardes JSON |
 
 ### Limites
@@ -179,7 +181,7 @@ Quand plusieurs fenêtres modifient le même profil, la première sauvegarde dev
 | Résumés conservés | 20 derniers |
 | Exécutions récentes affichées | 8 dernières |
 
-Au démarrage, les textes dupliqués ne sont envoyés qu’une fois ; les sauvegardes suivantes ne transmettent que les différences par rapport à l’état confirmé par l’hôte (les anciens hôtes envoient l’état complet). En cas de dépassement, la première position en cause et le surplus minimal en octets sont indiqués.
+L’hôte vérifie les identifiants et les révisions. Si une réponse manque, le reçu est consulté sans répéter la commande.
 
 ## Limitations
 
@@ -188,8 +190,8 @@ Au démarrage, les textes dupliqués ne sont envoyés qu’une fois ; les sauveg
 - Ni la réexécution automatique ni l’exécution exactement une fois (*exactly-once*) ne sont garanties. Une coupure réseau peut désynchroniser l’acceptation DSH et la sauvegarde locale.
 - Aucun nouvel envoi n’a lieu lorsque le client est fermé ; une requête déjà transmise peut se poursuivre dans DSH.
 - L’exécution s’arrête si les contrats de session, d’événement, d’annulation ou d’ID de requête manquent, ou si la structure finale d’un tour conditionnel est invérifiable.
-- Tout nouvel envoi est bloqué si le stockage ou Web Locks sont indisponibles.
-- `presets.json`, `presets.v1.backup.json`, les exécutions actives dans `runs.sqlite` et les exports JSON v1/v2 stockent les prompts en clair. Évitez tout secret.
+- L’envoi nécessite un verrou exclusif et un client compatible.
+- `presets.json`, `presets.v1.backup.json`, les exécutions actives dans `runs-v2.sqlite` et les exports JSON v1/v2 stockent les prompts en clair. Évitez tout secret.
 - Les emplacements de saisie et contrats d’événements peuvent changer selon la version de DSH. Les vérifications web ne valident pas l’interface de bureau.
 
 ## Développement et vérification

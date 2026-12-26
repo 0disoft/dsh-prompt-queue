@@ -4,7 +4,7 @@ import { Diagnostic } from "./diagnostic.jsx";
 import { starterLists } from "./starter.js";
 import { History } from "./history.jsx";
 import { Restore } from "./restore.jsx";
-import { recoveryStore } from "./recovery.js";
+import { remoteQueue } from "./remote-queue.js";
 import { Controls } from "./controls.jsx";
 import {
   memo,
@@ -14,7 +14,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
-import { createQueue } from "./runner.js";
+
 import { initial } from "./library.js";
 import { Editor } from "./editor.jsx";
 import { layout } from "./layout.js";
@@ -25,13 +25,41 @@ function storage(doc) {
   return doc?.operation === "native" ? submissions.send(doc) : request(doc);
 }
 async function request(doc) {
-  const response = await fetch("./prompt-queue/presets", {
-    method: doc ? "POST" : "GET",
-    headers: { "X-Prompt-Queue": "1", "Content-Type": "application/json" },
-    redirect: "error",
-    signal: AbortSignal.timeout(8000),
-    body: doc ? JSON.stringify(doc) : undefined,
-  });
+  const command = doc?.operation === "command" || doc?.operation === "native";
+  const response = await fetch(
+    command ? "./prompt-queue/v2/commands" : "./prompt-queue/presets",
+    {
+      method: doc ? "POST" : "GET",
+      headers: {
+        "X-Prompt-Queue": command ? "2" : "1",
+        "Content-Type": "application/json",
+      },
+      redirect: "error",
+      keepalive: doc?.action === "detach",
+      signal: AbortSignal.timeout(8000),
+      body: doc ? JSON.stringify(doc) : undefined,
+    },
+  );
+  if (command && [404, 405, 426].includes(response.status))
+    throw Object.assign(
+      Error(t("호스트와 화면의 Prompt Queue 버전을 맞추고 새로고침하세요.")),
+      { rejected: true },
+    );
+  if (doc?.operation === "command") {
+    if (response.ok) return response.json();
+    throw Object.assign(
+      Error(
+        response.status === 423
+          ? t("다른 호스트 또는 이전 버전의 실행 기록을 확인하세요.")
+          : response.status === 413
+            ? t(
+                "저장 용량을 초과했습니다. 목록은 2 MiB, 실행은 8 MiB까지 저장됩니다.",
+              )
+            : t("세션 또는 실행 상태를 다시 확인하세요."),
+      ),
+      { rejected: response.status < 500 },
+    );
+  }
   if (doc?.operation === "native") {
     const rejected = (message) =>
       Object.assign(Error(message), { rejected: true });
@@ -216,7 +244,7 @@ function readPreference() {
   return "";
 }
 
-/** @param {{ sessionId: string, queue: ReturnType<typeof createQueue>, sessions: Parameters<typeof watchCapacity>[0], hostLanguage: () => string }} props */
+/** @param {{ sessionId: string, queue: ReturnType<typeof remoteQueue>, sessions: Parameters<typeof watchCapacity>[0], hostLanguage: () => string }} props */
 function Composer({ sessionId, queue, hostLanguage, sessions }) {
   const [preference, setPreference] = useState(readPreference);
   const dialog = useRef(null);
@@ -241,7 +269,6 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
   const [advanced, setAdvanced] = useState(false);
   const [autoResume, setAutoResume] = useState(false);
   useEffect(() => {
-    if (submissions.pending(sessionId)) return;
     return queue.watchResume(sessionId);
   }, [queue, sessionId]);
   useEffect(() => {
@@ -314,8 +341,17 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
         return false;
       setFeedback(null);
       if (advanced) {
-        queue.start(sessionId, plan, undefined, onAccepted, autoResume);
-        return true;
+        sending.current = true;
+        try {
+          await queue.start(sessionId, plan, autoResume);
+          onAccepted?.();
+          return true;
+        } catch (e) {
+          setFeedback({ error: true, text: e.message });
+          return false;
+        } finally {
+          sending.current = false;
+        }
       }
       const info = admission(plan, false, waiting);
       if (info.blocked) {
@@ -541,7 +577,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
             )}
             {feedback?.error && (
               <Diagnostic
-                mode="native"
+                mode={advanced ? "advanced" : "native"}
                 step={1}
                 code={feedback.code ?? "host"}
               />
@@ -678,7 +714,7 @@ export function apply(ctx) {
       Settings,
     ),
   );
-  const queue = createQueue(ctx.sessions, recoveryStore(storage));
+  const queue = remoteQueue(request, submissions);
   ctx.effect(() => () => queue.dispose());
   ctx.slots.inject("conversation.input.right", () =>
     ctx.slots.register(

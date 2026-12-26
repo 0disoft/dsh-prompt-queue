@@ -1,0 +1,350 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
+import { executionHost } from "../src/execution-host.js";
+import { journal } from "../src/journal.js";
+import { HOLD } from "../src/wire.js";
+import { setImmediate as tick } from "node:timers/promises";
+
+function fixture(t) {
+  const dir = mkdtempSync(join(tmpdir(), "pq-engine-"));
+  const events = [],
+    sent = [];
+  const session = { snapshotEvents: () => events.slice() };
+  const agent = {
+    id: "s",
+    session,
+    status: "idle",
+    inbox: { nextTurn: [], nextStep: [] },
+    followup(m) {
+      sent.push(m);
+      this.status = "running";
+      add("turn/start", { turn: sent.length });
+      add("user/message", { source: m.source });
+    },
+    cancel(cause, options) {
+      assert.equal(options.keepInbox, true);
+      finish("aborted");
+    },
+  };
+  function add(type, data) {
+    events.push({ seq: events.length, type, data });
+  }
+  function finish(kind = "completed") {
+    add("assistant/message", {
+      turn: sent.length,
+      message: { role: "assistant", content: [{ type: "text", text: "OK" }] },
+    });
+    add("turn/end", { turn: sent.length, reason: { kind } });
+    agent.status = "idle";
+  }
+  const scope = {
+    agents: new Map([["s", agent]]),
+    sessions: new Map([["s", session]]),
+  };
+  let engine;
+  t.after(() => {
+    engine?.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  function open() {
+    engine?.close();
+    engine = executionHost(dir, scope);
+    return engine;
+  }
+  return { dir, open, scope, sent, finish, agent };
+}
+const base = { session: "s", operation: "command", clientId: "first" };
+const start = () => ({
+  ...base,
+  action: "start",
+  commandId: crypto.randomUUID(),
+  created: Date.now(),
+  expectedRevision: 0,
+  runId: null,
+  payload: { plan: { name: "Run", items: [{ text: "A" }, { text: "B" }] } },
+});
+const status = { ...base, action: "status", connected: true };
+const command = (state, action, payload = {}) => ({
+  ...base,
+  action,
+  commandId: crypto.randomUUID(),
+  created: Date.now(),
+  expectedRevision: state.revision,
+  runId: state.runId,
+  payload,
+});
+test("one host writer and one submission even after simultaneous starts, lost receipt and reload", async (t) => {
+  const f = fixture(t),
+    host = f.open(),
+    request = start();
+  assert.throws(() => executionHost(f.dir, f.scope), { status: 423 });
+  const [one, two] = await Promise.allSettled([
+    host.execute(request),
+    host.execute({ ...start(), clientId: "other" }),
+  ]);
+  assert.equal(one.status, "fulfilled");
+  assert.equal(two.status, "rejected");
+  assert.equal(f.sent.length, 1);
+  assert.deepEqual(await host.execute(request), one.value);
+  await assert.rejects(host.execute({ ...request, action: "stop" }), {
+    status: 422,
+  });
+  const current = await host.execute(status);
+  assert.equal(current.run.current.text, "A");
+  assert.deepEqual(
+    await host.execute({ ...command(current, "stop"), clientId: "other" }),
+    { error: 423 },
+  );
+  assert.equal(
+    (await host.execute({ ...base, action: "inspect", clientId: "other" }))
+      .record.result,
+    "owned",
+  );
+  await host.execute({ ...base, action: "detach" });
+  await tick();
+  const restarted = f.open();
+  assert.deepEqual(await restarted.execute(request), one.value);
+  assert.equal(f.sent.length, 1);
+  assert.equal(restarted.read("s").state.current.text, "A");
+});
+test("a finished turn needs a fresh screen poll; stale polls, controls and another tab cannot advance it", async (t) => {
+  const f = fixture(t),
+    host = f.open();
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const receipt = await host.execute(start());
+  f.finish();
+  t.mock.timers.tick(200);
+  await tick();
+  const ready = await host.execute(status);
+  assert.equal(ready.run.completed, 1);
+  await host.execute({
+    ...status,
+    expectedRevision: receipt.revision,
+    runId: receipt.runId,
+  });
+  await host.execute({
+    ...status,
+    expectedRevision: ready.revision,
+    runId: ready.runId,
+    clientId: "other",
+  });
+  assert.equal((await host.execute(command(receipt, "stop"))).error, 409);
+  await tick();
+  assert.equal(f.sent.length, 1);
+  await host.execute({
+    ...status,
+    expectedRevision: ready.revision,
+    runId: ready.runId,
+  });
+  await tick();
+  assert.deepEqual(
+    f.sent.map((m) => m.content[0].text),
+    ["A", "B"],
+  );
+  f.finish();
+  t.mock.timers.tick(200);
+  await tick();
+  assert.equal(host.read("s").state, null);
+  assert.equal((await host.execute(status)).run.completed, 2);
+});
+function seed(dir, current = false) {
+  const old = journal(dir);
+  const item = {
+    key: 1,
+    text: "preserved",
+    review: true,
+    reviewName: "Review",
+  };
+  const state = {
+    version: 1,
+    name: "Saved",
+    runId: "old",
+    total: 1,
+    completed: 0,
+    skipped: 0,
+    reason: "",
+    autoResume: true,
+    pending: [item],
+  };
+  if (current)
+    Object.assign(state, {
+      pending: [],
+      current: item,
+      requestId: "uncertain",
+      after: -1,
+      phase: "running",
+    });
+  const result = old.handle({
+    session: "s",
+    action: "start",
+    state,
+    owner: "legacy",
+    generation: 0,
+    revision: 0,
+  });
+  assert.equal(result.revision, 1);
+  old.close();
+}
+test("migration is repeatable, leaves original files intact and never enables automatic submission", async (t) => {
+  const f = fixture(t);
+  seed(f.dir);
+  const path = join(f.dir, "runs.sqlite"),
+    profile = join(f.dir, "presets.json");
+  writeFileSync(profile, "unchanged");
+  const bytes = readFileSync(path);
+  const h = f.open(),
+    saved = h.read("s");
+  assert.equal(saved.state.reason, HOLD.recovery);
+  assert.equal(saved.state.autoResume, false);
+  assert.deepEqual(saved.state.pending, [
+    { key: 1, text: "preserved", review: true, reviewName: "Review" },
+  ]);
+  assert.deepEqual(f.open().read("s"), saved);
+  assert.deepEqual(readFileSync(path), bytes);
+  assert.equal(readFileSync(profile, "utf8"), "unchanged");
+  assert.equal(f.sent.length, 0);
+});
+test("uncertain legacy submission blocks cutover without modifying the legacy queue", (t) => {
+  const f = fixture(t);
+  seed(f.dir, true);
+  assert.throws(() => f.open(), { status: 423 });
+  const db = journal(f.dir);
+  try {
+    assert.equal(
+      db.handle({ session: "s", action: "read" }).state.current.text,
+      "preserved",
+    );
+  } finally {
+    db.close();
+  }
+});
+test("durable command intent survives a failed acknowledgement without storing plaintext in receipts", async (t) => {
+  const f = fixture(t),
+    host = f.open(),
+    doc = start();
+  const db = new DatabaseSync(join(f.dir, "runs-v2.sqlite"));
+  try {
+    db.exec(
+      "CREATE TRIGGER fault BEFORE UPDATE ON commands BEGIN SELECT RAISE(ABORT,'lost'); END",
+    );
+    await assert.rejects(host.execute(doc), /lost/);
+    const record = db.prepare("SELECT * FROM commands").get();
+    assert.equal(record.result, null);
+    assert.ok(!JSON.stringify(record).includes("Run"));
+    await assert.rejects(host.execute(doc), { status: 423 });
+    assert.equal(f.sent.length, 1);
+  } finally {
+    db.close();
+  }
+});
+test("screen lease expires with no next submission and an intact recovery record", async (t) => {
+  const f = fixture(t),
+    host = f.open();
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  await host.execute(start());
+  f.finish();
+  t.mock.timers.tick(200);
+  await tick();
+  const ready = await host.execute({ ...status, connected: false });
+  assert.equal(ready.run.completed, 1);
+  t.mock.timers.tick(14800);
+  await tick();
+  assert.equal(
+    (await host.execute({ ...base, action: "inspect" })).record.result,
+    "ready",
+  );
+  assert.deepEqual(
+    host.read("s").state.pending.map((x) => x.text),
+    ["B"],
+  );
+  assert.equal(f.sent.length, 1);
+});
+test("receipt lookup is read only and unchanged screen checks omit prompt bodies", async (t) => {
+  const f = fixture(t),
+    host = f.open(),
+    request = start();
+  const result = await host.execute(request);
+  const { fingerprint } = await import("../src/host-store.js");
+  const lookup = {
+    ...base,
+    commandId: request.commandId,
+    action: "receipt",
+    digest: fingerprint(request),
+  };
+  assert.deepEqual(await host.execute(lookup), result);
+  await assert.rejects(host.execute({ ...lookup, digest: "different" }), {
+    status: 409,
+  });
+  const view = await host.execute(status);
+  assert.ok(view.snapshot);
+  const next = await host.execute({ ...status, snapshot: view.snapshot });
+  assert.equal(Object.hasOwn(next, "run"), false);
+  assert.equal(f.sent.length, 1);
+  const db = new DatabaseSync(join(f.dir, "runs-v2.sqlite"), {
+    readOnly: true,
+  });
+  try {
+    const row = db
+      .prepare("SELECT * FROM run_events WHERE phase='prepared'")
+      .get();
+    assert.equal(row.rpc, f.sent[0].source.rpcId);
+    assert.equal(row.step, view.run.current.key);
+    await host.execute(command(view, "stop"));
+    assert.deepEqual(db.prepare("SELECT * FROM run_events").all(), []);
+  } finally {
+    db.close();
+  }
+});
+test("unknown legacy native batches block takeover; profile state is retained", (t) => {
+  const f = fixture(t);
+  const old = journal(f.dir);
+  try {
+    f.agent.inbox.splice = () => {
+      throw Error("unknown");
+    };
+    f.agent.wake = () => {};
+    assert.throws(
+      () =>
+        old.native(f.scope, {
+          session: "s",
+          texts: ["example"],
+          batchId: "before",
+        }),
+      /unknown/,
+    );
+  } finally {
+    old.close();
+  }
+  assert.throws(() => f.open(), { status: 423 });
+  assert.equal(f.sent.length, 0);
+});
+
+test("a concurrent status poll cannot hide the other window's ownership", async (t) => {
+  const { remoteQueue } = await import("../src/remote-queue.js");
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
+  globalThis.window = new EventTarget();
+  t.after(() => {
+    queue.dispose();
+    if (previous) Object.defineProperty(globalThis, "window", previous);
+    else delete globalThis.window;
+  });
+  const pending = Promise.withResolvers();
+  const queue = remoteQueue(
+    async ({ action }) =>
+      action === "inspect"
+        ? pending.promise
+        : { revision: 3, runId: "new", run: null },
+    { pending: () => false },
+  );
+
+  const inspection = queue.inspect("s");
+  queue.watchResume("s");
+  await tick();
+  pending.resolve({ revision: 2, record: { result: "owned" } });
+  assert.deepEqual(await inspection, { result: "owned" });
+  assert.equal(queue.get("s"), null);
+});

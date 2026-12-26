@@ -69,7 +69,7 @@ export function journal(dir) {
 }
 
 /** @param {DatabaseSync} db */
-function initialize(db) {
+export function initialize(db) {
   db.exec(
     "PRAGMA busy_timeout=1500; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS runs(session TEXT PRIMARY KEY, generation INTEGER NOT NULL, revision INTEGER NOT NULL, owner TEXT, body TEXT)",
   );

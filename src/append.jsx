@@ -14,6 +14,7 @@ export function AppendDialog({ run, loadLists, id, queue, close }) {
   const [error, fail] = useState("");
   const [input, ask] = useState(false);
   const [preview, show] = useState(null);
+  const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(0);
   const [firstName] = useState(run.name);
   useEffect(() => {
@@ -59,9 +60,12 @@ export function AppendDialog({ run, loadLists, id, queue, close }) {
     shortage,
     detail,
   } = admission(plan, true, run.pending.length, run.free);
-  function add() {
+  async function add() {
     if (plan.inputKeys) return ask(true);
-    if (!queue.append(id, plan))
+    setAdding(true);
+    const accepted = await queue.append(id, plan);
+    setAdding(false);
+    if (!accepted)
       return fail(queue.get(id)?.notice || t("전송할 수 없는 상태입니다."));
     fail("");
     setAdded((n) => n + 1);
@@ -97,6 +101,7 @@ export function AppendDialog({ run, loadLists, id, queue, close }) {
           <label>
             {t("저장된 목록 또는 조합")}
             <select
+              disabled={adding}
               value={selected}
               onChange={(e) => {
                 select(e.target.value);
@@ -141,7 +146,7 @@ export function AppendDialog({ run, loadLists, id, queue, close }) {
             {preview && <button onClick={() => show(null)}>{t("취소")}</button>}
             <button
               className="start"
-              disabled={!plan || shortage || !run.canAppend}
+              disabled={adding || !plan || shortage || !run.canAppend}
               onClick={add}
             >
               {plan?.inputKeys ? t("실행 입력") : t("{}턴 추가", needed ?? 0)}

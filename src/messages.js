@@ -1,4 +1,25 @@
 export const messages = {
+  "실행 소유권을 확인할 수 없습니다.": {
+    en: "Cannot verify run ownership.",
+    "zh-Hans": "无法验证运行归属。",
+    es: "No se puede verificar la titularidad de la ejecución.",
+    fr: "Impossible de vérifier le propriétaire de l’exécution.",
+    hi: "रन का स्वामित्व सत्यापित नहीं हो सका।",
+  },
+  "호스트와 화면의 Prompt Queue 버전을 맞추고 새로고침하세요.": {
+    en: "Use the same Prompt Queue version on the host and client, then reload.",
+    "zh-Hans": "请统一主机和客户端的 Prompt Queue 版本，然后刷新。",
+    es: "Usa la misma versión de Prompt Queue en el host y el cliente y vuelve a cargar.",
+    fr: "Utilisez la même version de Prompt Queue sur l’hôte et le client, puis rechargez.",
+    hi: "होस्ट और क्लाइंट पर Prompt Queue का एक ही संस्करण रखें और फिर लोड करें।",
+  },
+  "다른 호스트 또는 이전 버전의 실행 기록을 확인하세요.": {
+    en: "Check the other host or the previous version’s run records.",
+    "zh-Hans": "请检查其他主机或旧版本的运行记录。",
+    es: "Comprueba el otro host o los registros de la versión anterior.",
+    fr: "Vérifiez l’autre hôte ou les exécutions de la version précédente.",
+    hi: "दूसरे होस्ट या पिछले संस्करण के रन रिकॉर्ड जाँचें।",
+  },
   "등록 결과 조회에 실패했습니다. 연결을 확인하고 다시 조회하세요. 메시지는 재전송하지 않았습니다.":
     {
       en: "Could not check the batch. Check your connection and try the lookup again. No messages were resent.",

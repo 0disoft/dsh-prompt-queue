@@ -1,5 +1,7 @@
 # DSH Prompt Queue
 
+> **1.0.0** · Antes de actualizar, comprueba los envíos pendientes en 0.x, cierra todas las ventanas y los servidores y copia el perfil. El trabajo sin enviar se migra en pausa. runs.sqlite conserva texto sin cifrar. No vuelvas a ejecutar la cola antigua.
+
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
 Plugin de cliente web para DeepSeek Harness `>=0.3.0-rc.4`.
@@ -20,7 +22,7 @@ Antes de guardar o importar, **Comparar cambios** muestra los turnos modificados
 - **Ejecución rápida**: Busca, fija, accede a ejecuciones recientes y lanza colas desde el panel **PQ** junto al editor de mensajes
 - **Valores dinámicos y parada condicional**: `{{step}}`, `{{repeat_index}}`, entradas en ejecución (`{{input.<name>}}`) y parada anticipada tras dos informes sin hallazgos consecutivos
 - **Puntos de revisión y control**: Pausas de aprobación guardadas, edición o inserción de mensajes pendientes, detención de envíos restantes y cancelación del turno actual
-- **Recuperación y fusión de conflictos**: Recuperación respaldada por SQLite, bloqueo multi-ventana mediante Web Locks y propuestas de fusión por fila ante conflictos al guardar
+- **Recuperación y fusión de conflictos**: Recuperación respaldada por SQLite, bloqueo multi-ventana mediante el servidor y propuestas de fusión por fila ante conflictos al guardar
 - **Compartir y resúmenes**: Importación/exportación en JSON v1/v2 y JSON solo de estructura, además de resúmenes opcionales con comparación A/B
 - **Interfaz multilingüe**: Español, inglés, coreano, chino simplificado, hindi y francés
 
@@ -32,7 +34,7 @@ Requisitos: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-0.33.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.0.0.tgz
 ```
 
 Reinicia el perfil web después de instalar. Para desinstalar (las listas guardadas se conservan):
@@ -90,7 +92,7 @@ Activa **Datos de ejecución** en una fila y añade marcadores como `{{input.pla
 - El nombre debe empezar por letra o `_` y seguir con letras, marcas combinatorias, dígitos, `_` o `-` (máx. 64 caracteres, sensible a mayúsculas).
 - Cada nombre se solicita una sola vez en toda la secuencia, siguiendo el orden: entrada → vista previa → ejecución.
 - Los marcadores dentro de los valores introducidos no se vuelven a sustituir.
-- Los valores no se guardan en listas, exportaciones ni resúmenes, pero el texto final se envía al modelo y se guarda en texto plano en `runs.sqlite` para recuperación. No introduzcas secretos.
+- Los valores no se guardan en listas, exportaciones ni resúmenes, pero el texto final se envía al modelo y se guarda en texto plano en `runs-v2.sqlite` para recuperación. No introduzcas secretos.
 - Solo las exportaciones que incluyen filas con datos de ejecución usan JSON v2.
 
 ### Parada condicional por repetición
@@ -123,7 +125,7 @@ En filas de 3 a 5 repeticiones puedes activar **Parar tras dos resultados sin ha
 3. Si la solicitud sigue en curso, espera a que termine y pulsa **Revisar historial**. Si el resultado es incierto, comprueba la conversación y los efectos reales antes de elegir **Marcar la solicitud anterior como completada** u **Omitir solicitud anterior** (ninguna reenvía la solicitud anterior).
 4. Pulsa **Recuperar ejecución** y después **Reanudar** o **Aprobar y continuar** para enviar lo pendiente. **Descartar registro** borra únicamente el registro guardado.
 
-Varias ventanas del mismo navegador y origen bloquean ejecuciones simultáneas con Web Locks. Recuperar explícitamente desde otro navegador o puerto hace que el siguiente guardado o envío de la ventana anterior falle la comprobación de propiedad (sin cancelar automáticamente la solicitud activa en DSH).
+Una sola pantalla controla cada ejecución avanzada en el servidor. Cada turno nuevo requiere confirmar la conexión. Tras 15 segundos sin contacto se conserva el progreso sin cancelar el turno enviado.
 
 ### Conflictos de guardado
 
@@ -163,7 +165,7 @@ Si varias ventanas editan el mismo perfil, el primero que guarda define la últi
 | `presets.json` | Listas, fuentes compartidas, secuencias y puntos de revisión | Texto plano |
 | `presets.v1.backup.json` | Copia automática previa al primer guardado de un archivo v1 antiguo | Texto plano; rechaza guardar si difiere del origen |
 | `presets.lock.sqlite` | Serializa la comprobación de conflictos y sustitución del archivo | Editores externos u hosts antiguos no usan este bloqueo |
-| `runs.sqlite` | Puntos de control de recuperación y tablas opcionales de resúmenes | Prompts en texto plano (se vacían al finalizar, detener o descartar) |
+| `runs-v2.sqlite` | Puntos de control de recuperación y tablas opcionales de resúmenes | Prompts en texto plano (se vacían al finalizar, detener o descartar) |
 | `preferences.sqlite` | ID fijados y recientes | Excluido de respaldos JSON |
 
 ### Límites
@@ -179,7 +181,7 @@ Si varias ventanas editan el mismo perfil, el primero que guarda define la últi
 | Resúmenes guardados | Últimos 20 |
 | Ejecuciones recientes mostradas | Últimas 8 |
 
-Al iniciar una ejecución, los cuerpos duplicados se envían una sola vez; las actualizaciones siguientes envían solo diferencias respecto al estado confirmado por el host (los hosts antiguos guardan el estado completo). Si se excede el límite se indica la primera posición afectada y el exceso mínimo en bytes.
+El servidor comprueba los identificadores y las revisiones. Si se pierde la respuesta, se consulta el recibo sin repetir la orden.
 
 ## Limitaciones
 
@@ -188,8 +190,8 @@ Al iniciar una ejecución, los cuerpos duplicados se envían una sola vez; las a
 - No se garantizan reintentos automáticos ni ejecución exactamente una vez (exactly-once). Un corte de red puede desincronizar la aceptación en DSH y el guardado local.
 - Mientras el cliente está cerrado no se envían nuevas solicitudes; las ya enviadas pueden seguir ejecutándose en DSH.
 - La ejecución se detiene si faltan los contratos requeridos de sesión, eventos, cancelación o ID de solicitud, o si no puede verificarse la estructura del mensaje final en un turno condicional.
-- Los nuevos envíos se bloquean si el almacenamiento o Web Locks no están disponibles.
-- `presets.json`, `presets.v1.backup.json`, los registros activos en `runs.sqlite` y las exportaciones JSON v1/v2 guardan prompts en texto plano. No guardes ni introduzcas secretos.
+- Los envíos requieren un bloqueo exclusivo y un cliente compatible.
+- `presets.json`, `presets.v1.backup.json`, los registros activos en `runs-v2.sqlite` y las exportaciones JSON v1/v2 guardan prompts en texto plano. No guardes ni introduzcas secretos.
 - Los espacios del editor y contratos de eventos pueden cambiar según la versión de DSH. Las comprobaciones web no certifican la interfaz de escritorio.
 
 ## Desarrollo y verificación

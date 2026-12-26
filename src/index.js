@@ -1,8 +1,16 @@
+import { executionHost } from "./execution-host.js";
 import { profileLimit, serializeProfile } from "./profile.js";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { RUN_LIMIT } from "./wire.js";
-import { createReadStream, closeSync, constants, fchmodSync, fstatSync, openSync } from "node:fs";
+import {
+  createReadStream,
+  closeSync,
+  constants,
+  fchmodSync,
+  fstatSync,
+  openSync,
+} from "node:fs";
 import { buffer } from "node:stream/consumers";
 import { mkdir, writeFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
@@ -90,7 +98,10 @@ function protectExistingDirectory(dir) {
   if (process.platform === "win32") return;
   let fd;
   try {
-    fd = openSync(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+    fd = openSync(
+      dir,
+      constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
+    );
   } catch (error) {
     if (error.code === "ENOENT") return;
     throw error;
@@ -108,8 +119,11 @@ export function apply(ctx) {
     const dir = join(scope.profileContext.dir, "prompt-queue");
     protectExistingDirectory(dir);
     const file = join(dir, "presets.json");
-    let records;
-    scope.effect(() => () => records?.close());
+    let engine;
+    function execution() {
+      return (engine ??= executionHost(dir, scope));
+    }
+    scope.effect(() => () => engine?.close());
     async function read() {
       try {
         const raw = await readProfileFile(file);
@@ -121,105 +135,136 @@ export function apply(ctx) {
         throw e;
       }
     }
-    scope.effect(() =>
-      scope.webServer.register({
-        path: "/prompt-queue/presets",
-        kind: "exact",
-        auth: "required",
-        async handler(req, res, peer) {
-          res.setHeader("Cache-Control", "no-store");
-          res.setHeader("Content-Type", "application/json");
-          const fail = (status) => res.writeHead(status).end();
-          const site = req.headers["sec-fetch-site"];
-          if (
-            peer?.principal.kind !== "owner" ||
-            (site && site !== "same-origin") ||
-            req.headers["x-prompt-queue"] !== "1"
-          )
-            return fail(403);
-          try {
-            if (req.method === "GET")
-              return res.end(JSON.stringify((await read()).doc));
+    for (const commands of [true, false])
+      scope.effect(() =>
+        scope.webServer.register({
+          path: commands
+            ? "/prompt-queue/v2/commands"
+            : "/prompt-queue/presets",
+          kind: "exact",
+          auth: "required",
+          async handler(req, res, peer) {
+            res.setHeader("Cache-Control", "no-store");
+            res.setHeader("Content-Type", "application/json");
+            const fail = (status) => res.writeHead(status).end();
+            const site = req.headers["sec-fetch-site"];
             if (
-              req.method !== "POST" ||
-              req.headers["content-type"] !== "application/json"
+              peer?.principal.kind !== "owner" ||
+              (site && site !== "same-origin") ||
+              req.headers["x-prompt-queue"] !== (commands ? "2" : "1")
             )
-              return fail(405);
-            let size = 0;
-            const chunks = [];
-            for await (const chunk of req) {
-              size += chunk.length;
-              if (size > RUN_LIMIT) return fail(413);
-              chunks.push(chunk);
-            }
-            let data;
+              return fail(403);
             try {
-              data = JSON.parse(Buffer.concat(chunks).toString());
-              if (!["history", "run", "native"].includes(data?.operation)) {
-                if (size > profileLimit) return fail(413);
-                if (data?.operation !== "preferences") validate(data);
+              if (commands && req.method === "GET")
+                return res.end(
+                  JSON.stringify({
+                    protocol: 2,
+                    authority: "host",
+                    background: false,
+                  }),
+                );
+              if (req.method === "GET")
+                return res.end(JSON.stringify((await read()).doc));
+              if (
+                req.method !== "POST" ||
+                req.headers["content-type"] !== "application/json"
+              )
+                return fail(405);
+              let size = 0;
+              const chunks = [];
+              for await (const chunk of req) {
+                size += chunk.length;
+                if (size > RUN_LIMIT) return fail(413);
+                chunks.push(chunk);
               }
-            } catch {
-              return fail(400);
-            }
-            if (data.operation === "native") {
-              const { journal } = await import("./journal.js");
-              records ??= journal(dir);
-              const result = records.native(scope, data);
-              res.statusCode = result.error ?? 200;
-              return res.end(JSON.stringify(result));
-            }
-            if (data.operation === "preferences") {
-              const prefs = await preferences(dir, data, read);
-              return prefs ? res.end(JSON.stringify(prefs)) : fail(400);
-            }
-            if (["history", "run"].includes(data.operation)) {
-              const { journal } = await import("./journal.js");
-              records ??= journal(dir);
-              const result = records.handle(data,scope);
-              if (result.error) return fail(result.error);
-              return res.end(JSON.stringify(result));
-            }
-            const unlock = await lockProfile(dir);
-            try {
-              const current = await read();
-              if (current.doc.revision !== data.revision)
-                return res.writeHead(409).end(JSON.stringify(current.doc));
-              const revision = randomUUID();
-              const body = serializeProfile(identify(data), revision);
-              if (body === null) return fail(413);
-              if (current.legacy) {
-                const backup = join(dir, "presets.v1.backup.json");
-                try {
-                  await writeFile(backup, current.legacy, {
-                    flag: "wx",
-                    mode: 0o600,
-                  });
-                } catch (e) {
-                  if (
-                    e.code !== "EEXIST" ||
-                    !(await readProfileFile(backup)).equals(current.legacy)
-                  )
-                    throw e;
-                }
-              }
-              await mkdir(dir, { recursive: true, mode: 0o700 });
-              const temp = join(dir, revision + ".tmp");
+              let data;
               try {
-                await writeFile(temp, body, { flag: "wx", mode: 0o600 });
-                await rename(temp, file);
-              } finally {
-                await unlink(temp).catch(() => {});
+                data = JSON.parse(Buffer.concat(chunks).toString());
+                if (
+                  !commands &&
+                  !["history", "run", "native", "command"].includes(
+                    data?.operation,
+                  )
+                ) {
+                  if (size > profileLimit) return fail(413);
+                  if (data?.operation !== "preferences") validate(data);
+                }
+              } catch {
+                return fail(400);
               }
-              res.end(body);
-            } finally {
-              unlock();
+              if (!data || typeof data !== "object") return fail(400);
+              if (commands) {
+                const result = await execution().execute(data);
+                res.statusCode = result.error ?? 200;
+                return res.end(JSON.stringify(result));
+              }
+              if (
+                data.operation === "native" ||
+                data.operation === "command" ||
+                (data.operation === "run" && data.action !== "read")
+              )
+                return fail(426);
+              if (data.operation === "preferences") {
+                const prefs = await preferences(dir, data, read);
+                return prefs ? res.end(JSON.stringify(prefs)) : fail(400);
+              }
+              if (["history", "run"].includes(data.operation)) {
+                const result =
+                  data.operation === "run"
+                    ? execution().read(data.session)
+                    : execution().history(data, scope);
+                if (result.error) return fail(result.error);
+                return res.end(JSON.stringify(result));
+              }
+              const unlock = await lockProfile(dir);
+              try {
+                const current = await read();
+                if (current.doc.revision !== data.revision)
+                  return res.writeHead(409).end(JSON.stringify(current.doc));
+                const revision = randomUUID();
+                const body = serializeProfile(identify(data), revision);
+                if (body === null) return fail(413);
+                if (current.legacy) {
+                  const backup = join(dir, "presets.v1.backup.json");
+                  try {
+                    await writeFile(backup, current.legacy, {
+                      flag: "wx",
+                      mode: 0o600,
+                    });
+                  } catch (e) {
+                    if (
+                      e.code !== "EEXIST" ||
+                      !(await readProfileFile(backup)).equals(current.legacy)
+                    )
+                      throw e;
+                  }
+                }
+                await mkdir(dir, { recursive: true, mode: 0o700 });
+                const temp = join(dir, revision + ".tmp");
+                try {
+                  await writeFile(temp, body, { flag: "wx", mode: 0o600 });
+                  await rename(temp, file);
+                } finally {
+                  await unlink(temp).catch(() => {});
+                }
+                res.end(body);
+              } finally {
+                unlock();
+              }
+            } catch (error) {
+              if (
+                error?.status === 423 ||
+                error?.status === 409 ||
+                error?.status === 413 ||
+                error?.status === 400 ||
+                error?.status === 422 ||
+                error?.status === 503
+              )
+                return fail(error.status);
+              return fail(error instanceof ProfileTooLarge ? 413 : 500);
             }
-          } catch (error) {
-            return fail(error instanceof ProfileTooLarge ? 413 : 500);
-          }
-        },
-      }),
-    );
+          },
+        }),
+      );
   });
 }

@@ -83,7 +83,7 @@ for (const action of ["clear", "discard"]) {
         owner: "owner",
         expectedRun: "s",
       };
-      const db = new DatabaseSync(join(dir, "runs.sqlite"));
+      const db = new DatabaseSync(join(dir, "runs-v2.sqlite"));
       try {
         const active = db.prepare("SELECT slot,trace FROM active_steps");
         const original = active.all();
@@ -187,7 +187,7 @@ test("retention cap deletes older rows and disabling history preserves the live 
   const { dir, request } = await profile(t);
   const history = { operation: "history", action: "list" };
   await request({ ...history, action: "enable" });
-  const db = new DatabaseSync(join(dir, "runs.sqlite"), { readOnly: true });
+  const db = new DatabaseSync(join(dir, "runs-v2.sqlite"), { readOnly: true });
   try {
     // Different queue lengths identify each summary without IDs or clock assumptions.
     const rows = db.prepare(

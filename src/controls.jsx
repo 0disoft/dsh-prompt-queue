@@ -31,8 +31,15 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
     },
     [queue, id],
   );
-  function apply() {
-    if (!queue.change(id, draft.key, draft.key ? "edit" : "insert", draft.text))
+  async function apply() {
+    if (
+      !(await queue.change(
+        id,
+        draft.key,
+        draft.key ? "edit" : "insert",
+        draft.text,
+      ))
+    )
       return say(
         queue.get(id)?.notice ||
           t(
@@ -59,7 +66,7 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
             {completed}/{total} ·{" "}
           </>
         )}
-        {status === "완료" ? t(status) : status}
+        {t(status)}
       </div>
       {!run.transferred && (
         <>

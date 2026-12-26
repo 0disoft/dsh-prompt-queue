@@ -14,6 +14,7 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { journal } from "../src/journal.js";
 import { apply } from "../src/index.js";
 
 async function profileServer(t, services = {}, prepare) {
@@ -24,7 +25,7 @@ async function profileServer(t, services = {}, prepare) {
     await rm(dir, { recursive: true, force: true });
   });
   await prepare?.(dir);
-  let route;
+  const routes = new Map();
   apply({
     inject(_, fn) {
       fn({
@@ -37,26 +38,39 @@ async function profileServer(t, services = {}, prepare) {
         webServer: {
           register: (r) => {
             assert.equal(r.auth, "required");
-            return (route = r);
+            routes.set(r.path, r);
           },
         },
       });
     },
   });
   const server = createServer((req, res) =>
-    route.handler(req, res, { principal: { kind: req.headers.role } }),
+    routes
+      .get(req.url)
+      .handler(req, res, { principal: { kind: req.headers.role } }),
   );
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => server.close());
-  const call = (body, role = "owner", { site = "", marker = "1" } = {}) => {
+  const call = (
+    body,
+    role = "owner",
+    { site = "", legacy = false, marker = undefined } = {},
+  ) => {
+    const commands = !legacy && ["native", "command"].includes(body?.operation);
+    marker ??= commands ? "2" : "1";
     const headers = new Headers({ role, "Content-Type": "application/json" });
     if (site) headers.set("Sec-Fetch-Site", site);
     if (marker) headers.set("X-Prompt-Queue", marker);
-    return fetch("http://127.0.0.1:" + server.address().port + route.path, {
-      headers,
-      method: body ? "POST" : "GET",
-      body: JSON.stringify(body),
-    });
+    return fetch(
+      "http://127.0.0.1:" +
+        server.address().port +
+        (commands ? "/prompt-queue/v2/commands" : "/prompt-queue/presets"),
+      {
+        headers,
+        method: body ? "POST" : "GET",
+        body: JSON.stringify(body),
+      },
+    );
   };
   return { call, dir };
 }
@@ -347,6 +361,7 @@ function nativeHost(pending) {
   };
 }
 const nativeBatch = (n) => ({
+  batchId: crypto.randomUUID(),
   operation: "native",
   session: "chat",
   texts: Array.from({ length: n }, (_, i) => "prompt " + i),
@@ -418,9 +433,47 @@ test("native admission rejects invalid, unauthorized and unsupported requests be
   assert.deepEqual(calls, []);
 });
 
+test("only the host can mutate checkpoints and legacy clients cannot send", async (t) => {
+  const { services, calls } = nativeHost(0);
+  const { call } = await profileServer(t, services);
+  for (const body of [
+    nativeBatch(1),
+    { operation: "run", action: "save", session: "chat" },
+  ]) {
+    assert.equal((await call(body, "owner", { legacy: true })).status, 426);
+  }
+  assert.equal(
+    (await call({ ...nativeBatch(1), action: "transfer" })).status,
+    400,
+  );
+  assert.equal(
+    (
+      await call(
+        { operation: "command", action: "start", session: "chat" },
+        "guest",
+      )
+    ).status,
+    403,
+  );
+  assert.deepEqual(calls, []);
+});
+
 test("handoff is fenced by owner and revision, leaves no partial batch and cannot repeat", async (t) => {
   const { agent, services, calls } = nativeHost(99);
-  const { call } = await profileServer(t, services);
+  // The old owner/revision protocol is now private to the host.
+  const dir = await mkdtemp(join(tmpdir(), "pq-handoff-"));
+  const records = journal(dir);
+  t.after(async () => {
+    records.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const call = async (msg) => {
+    const result =
+      msg.operation === "native"
+        ? records.native(services, msg)
+        : records.handle(msg, services);
+    return Response.json(result, { status: result.error ?? 200 });
+  };
   const session = "chat",
     owner = "holder";
   const first = await call({

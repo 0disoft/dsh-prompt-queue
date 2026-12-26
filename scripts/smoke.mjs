@@ -127,7 +127,7 @@ try {
   );
   const nativeResponse = page.waitForResponse(
     (r) =>
-      r.url().endsWith("/prompt-queue/presets") &&
+      r.url().endsWith("/prompt-queue/v2/commands") &&
       r.request().method() === "POST" &&
       r.request().postDataJSON().operation === "native",
   );
@@ -138,9 +138,9 @@ try {
   assert.match(batch.batchId, /^[0-9a-f-]{36}$/);
   const replay = await page.evaluate(async (data) => {
     const post = async (body) =>
-      fetch("./prompt-queue/presets", {
+      fetch("./prompt-queue/v2/commands", {
         method: "POST",
-        headers: { "X-Prompt-Queue": "1", "Content-Type": "application/json" },
+        headers: { "X-Prompt-Queue": "2", "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
     return [
@@ -153,12 +153,13 @@ try {
   assert.equal((await response.json()).added, batch.texts.length);
   await page.locator(".pq-mode [role=status]").waitFor();
   const overflow = await page.evaluate(async (session) => {
-    const r = await fetch("./prompt-queue/presets", {
+    const r = await fetch("./prompt-queue/v2/commands", {
       method: "POST",
-      headers: { "X-Prompt-Queue": "1", "Content-Type": "application/json" },
+      headers: { "X-Prompt-Queue": "2", "Content-Type": "application/json" },
       body: JSON.stringify({
         operation: "native",
         session,
+        batchId: crypto.randomUUID(),
         texts: Array(100).fill("Must not run"),
       }),
     });
@@ -769,21 +770,21 @@ try {
     await page.locator(".pq-restore .pq-remaining li").innerText(),
     /Reply OK this time/,
   );
-  await page.route(
-    "**/prompt-queue/presets",
-    async (route) => {
-      const request = route.request();
-      if (
-        request.method() === "POST" &&
-        request.postDataJSON().action === "recover"
-      ) {
-        await route.fulfill({ status: 409, body: "" });
-      } else await route.continue();
-    },
-    { times: 1 },
-  );
+  let rejectRecovery = true;
+  await page.route("**/prompt-queue/v2/commands", async (route) => {
+    const request = route.request();
+    if (
+      rejectRecovery &&
+      request.method() === "POST" &&
+      request.postDataJSON().action === "recover"
+    ) {
+      rejectRecovery = false;
+      await route.fulfill({ status: 409, body: "" });
+    } else await route.continue();
+  });
   await click("실행 복구");
   await page.locator(".pq-restore [role=alert]").waitFor();
+  assert.equal(rejectRecovery, false);
   await page.getByText("선택한 작업 · 실행 복구").waitFor();
   await click("실행 복구");
   await page.locator(".pq-window[open] .pq-run").waitFor();
@@ -1044,12 +1045,12 @@ try {
     lastStart;
   settings.on("request", (request) => {
     if (
-      request.url().endsWith("/prompt-queue/presets") &&
+      request.url().endsWith("/prompt-queue/v2/commands") &&
       request.method() === "POST" &&
       request.postDataJSON().action === "start"
     ) {
       starts++;
-      lastStart = request.postDataJSON().state;
+      lastStart = request.postDataJSON().payload.plan;
     }
   });
   await field.dispatchEvent("keydown", { key: "Enter", repeat: true });
@@ -1096,7 +1097,10 @@ try {
     .getByText(/1\/1 · 완료/)
     .waitFor({ timeout: 20000 });
   assert.equal(starts, 2);
-  assert.deepEqual(lastStart.bodies, [expected]);
+  assert.deepEqual(
+    lastStart.items.map((x) => x.text),
+    [expected],
+  );
   mark("inputs");
   // The first turn remains owned by DSH while the client is reloaded.
   await field.fill("Test");
@@ -1148,7 +1152,12 @@ try {
   // The row merge test expanded major-full. The other sequence is still 21.
   await append.locator("select").selectOption("minor-full");
   const add = append.getByRole("button", { name: "21턴 추가", exact: true });
-  for (let i = 0; i < 4; i++) await add.click();
+  for (let i = 0; i < 4; i++) {
+    await add.click();
+    await append
+      .getByText(i + 1 + "회 추가했습니다.", { exact: true })
+      .waitFor();
+  }
   assert.ok(await add.isDisabled());
   await append.getByText("대기 86턴 · 추가 가능 14턴").waitFor();
   await append.getByRole("button", { name: "닫기", exact: true }).click();
@@ -1163,68 +1172,43 @@ try {
   await settings.locator(".pq-history input:checked:enabled").waitFor();
   await settings.getByText("요약 닫기", { exact: true }).click();
   const seeded = await page.evaluate(async (session) => {
-    const read = await fetch("./prompt-queue/presets", {
-      method: "POST",
-      headers: { "X-Prompt-Queue": "1", "Content-Type": "application/json" },
-      body: JSON.stringify({ operation: "run", action: "read", session }),
-    });
-    const { revision, generation, state } = await read.json();
-    if (state) throw Error("Overlapping run");
-    const r = await fetch("./prompt-queue/presets", {
-      method: "POST",
-      headers: { "X-Prompt-Queue": "1", "Content-Type": "application/json" },
-      body: JSON.stringify({
-        operation: "run",
-        action: "start",
-        session,
-        owner: "fixture",
-        generation,
-        revision,
-        state: {
-          version: 1,
-          runId: "handoff",
+    const clientId = crypto.randomUUID();
+    const post = (action, fields = {}) =>
+      fetch("./prompt-queue/v2/commands", {
+        method: "POST",
+        headers: { "X-Prompt-Queue": "2", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          operation: "command",
+          session,
+          action,
+          clientId,
+          ...fields,
+        }),
+      });
+    const { revision, runId } = await (await post("status")).json();
+    if (runId) throw Error("Overlapping run");
+    const response = await post("start", {
+      commandId: crypto.randomUUID(),
+      created: Date.now(),
+      expectedRevision: revision,
+      runId,
+      payload: {
+        plan: {
           name: "Handoff",
-          total: 3,
-          completed: 0,
-          current: { key: 1, text: "First", review: false },
-          requestId: "fixture-rpc",
-          after: 0,
-          skipped: 0,
-          reason: "",
-          pending: [
-            { key: 2, text: "Native remaining A", review: false },
-            { key: 3, text: "Native remaining B", review: false },
-          ],
+          items: ["First", "Native remaining A", "Native remaining B"].map(
+            (text) => ({ text }),
+          ),
         },
-      }),
+      },
     });
-    if (!r.ok) return r.status;
-    const claim = await r.json();
-    const saved = await fetch("./prompt-queue/presets", {
-      method: "POST",
-      headers: { "X-Prompt-Queue": "1", "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...claim,
-        operation: "run",
-        action: "save",
-        session,
-        owner: "fixture",
-        state: {
-          version: 1,
-          runId: "handoff",
-          name: "Handoff",
-          total: 3,
-          completed: 1,
-          skipped: 0,
-          reason: "",
-          pending: [
-            { key: 2, text: "Native remaining A", review: false },
-            { key: 3, text: "Native remaining B", review: false },
-          ],
-        },
-      }),
-    });
-    return saved.status;
+    if (!response.ok) return response.status;
+    for (let i = 0; i < 100; i++) {
+      const { run } = await (await post("status")).json();
+      if (run?.completed === 1 && run.pending.length === 2)
+        return (await post("detach")).status;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    throw Error("No confirmed first turn");
   }, batch.session);
   assert.equal(seeded, 200);
   await page.reload();
@@ -1234,10 +1218,10 @@ try {
     .click({ timeout: 20000 });
   let handoffs = 0,
     receiptChecks = 0;
-  await page.route("**/prompt-queue/presets", async (route) => {
+  await page.route("**/prompt-queue/v2/commands", async (route) => {
     const req = route.request();
     const data = req.method() === "POST" ? req.postDataJSON() : {};
-    if (data.operation === "native" && data.action === "transfer") {
+    if (data.operation === "command" && data.action === "transfer") {
       handoffs++;
       const actual = await route.fetch();
       assert.equal(actual.status(), 200);
@@ -1450,7 +1434,7 @@ async function checkNavigation(context, url) {
   }
   let failLookup = false;
   const actions = [];
-  await page.route("**/prompt-queue/presets", (route) => {
+  await page.route("**/prompt-queue/v2/commands", (route) => {
     const req = route.request();
     if (req.method() !== "POST") return route.fallback();
     const body = req.postDataJSON();
