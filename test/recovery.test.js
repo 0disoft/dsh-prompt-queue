@@ -2443,6 +2443,8 @@ async function interruptedAuto(t, options = {}) {
 }
 for (const mode of [
   "verified",
+  "withdrawn",
+  "injected",
   "gap",
   "busy",
   "off",
@@ -2462,6 +2464,19 @@ for (const mode of [
       pause: mode === "manual",
       review: mode === "review",
     });
+    if (mode === "withdrawn" || mode === "injected") {
+      const external = mode === "withdrawn";
+      const target = external ? "next-turn" : "next-step";
+      const source = external
+        ? { kind: "user", rpcId: "other" }
+        : { kind: "chatgpt-connect-advisor", form: "instructions" };
+      h.push("agent/inbox/spliced", {
+        target,
+        inserted: [{ source }],
+        removedCount: 0,
+      });
+      h.push("agent/inbox/spliced", { target, inserted: [], removedCount: 1 });
+    }
     if (mode === "cancel") {
       h.push("turn/end", { turn: 1, reason: { kind: "aborted" } });
       h.session.value.running = false;
@@ -2498,7 +2513,7 @@ for (const mode of [
       await tick();
       await tick();
     }
-    if (["verified", "busy"].includes(mode)) {
+    if (["verified", "busy", "injected"].includes(mode)) {
       assert.deepEqual(
         h.requests.map((r) => r.text),
         ["first", "next"],

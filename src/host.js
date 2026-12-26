@@ -155,6 +155,7 @@ function scan(entries, after, id, previous) {
   let { turn, final, matched = false, seq: lastSeq } = previous ?? {};
   let turnStart = previous?.start,
     owner = previous?.owner;
+  let foreign = previous?.foreign ?? false;
   let endSeq,
     followed = false,
     completed = false;
@@ -190,6 +191,15 @@ function scan(entries, after, id, previous) {
         throw new OutcomeError("conflict", t("DSH 턴 번호가 없습니다."));
       turn = data.turn;
       turnStart = { index: i, entry };
+    } else if (type === "agent/inbox/spliced") {
+      // An entry can be withdrawn before the next inbox snapshot. Keep
+      // completion evidence, but require confirmation before advancing.
+      if (
+        inboxQueues.includes(data?.target) &&
+        Array.isArray(data.inserted) &&
+        data.inserted.some((m) => foreignMessage(data.target, m, id))
+      )
+        foreign = true;
     } else if (type === "assistant/message") {
       final = matched && !completed ? data : undefined;
     } else if (
@@ -236,6 +246,7 @@ function scan(entries, after, id, previous) {
   return {
     entries,
     length: entries.length,
+    foreign,
     start: turnStart,
     owner,
     last: last?.type === "event" ? last.event : null,
@@ -331,8 +342,13 @@ export function verifiedTurn(binding, proof) {
   )
     return null;
   try {
-    const result = outcome(binding.eventSource, proof.after, proof.requestId);
+    const { result, foreign } = scan(
+      binding.eventSource.getSnapshot().entries,
+      proof.after,
+      proof.requestId,
+    );
     if (
+      foreign ||
       !result.matched ||
       !result.completed ||
       result.followed ||
@@ -346,6 +362,14 @@ export function verifiedTurn(binding, proof) {
   }
 }
 
+function foreignMessage(target, message, id) {
+  const source = message?.source;
+  return (
+    !(target === "next-step" && isTurnContext(source)) &&
+    (!id || source?.rpcId !== id)
+  );
+}
+
 export function foreignPending(snapshot, q, id) {
   return (
     !Array.isArray(snapshot.pendingSubmissions) ||
@@ -354,12 +378,7 @@ export function foreignPending(snapshot, q, id) {
     inboxQueues.some(
       (k) =>
         q[k] != null &&
-        (!Array.isArray(q[k]) ||
-          q[k].some(
-            (m) =>
-              !(k === "next-step" && isTurnContext(m?.source)) &&
-              (!id || m?.source?.rpcId !== id),
-          )),
+        (!Array.isArray(q[k]) || q[k].some((m) => foreignMessage(k, m, id))),
     )
   );
 }
