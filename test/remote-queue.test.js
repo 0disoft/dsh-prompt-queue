@@ -104,3 +104,25 @@ test("releasing the second watcher leaves one polling loop until the last releas
   await tick();
   assert.equal(calls, 2);
 });
+
+test("a late poll failure cannot overwrite a newer inspection or invalidate its snapshot", async (t) => {
+  const late = Promise.withResolvers();
+  const requests = [];
+  const queue = watch(t, (doc) => {
+    requests.push(doc);
+    if (requests.length === 1) return late.promise;
+    return {
+      runId: "r",
+      revision: 3,
+      snapshot: "fresh",
+      run: { active: true, notice: "Review required" },
+    };
+  });
+  await queue.inspect("s");
+  late.reject(Error("old timeout"));
+  await tick();
+  assert.equal(queue.get("s").notice, "Review required");
+  t.mock.timers.tick(400);
+  await tick();
+  assert.equal(requests[2].snapshot, "fresh");
+});

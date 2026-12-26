@@ -225,20 +225,22 @@ export function remoteQueue(request, submissions) {
       // A skipped or failed poll has not completed the reopen handshake.
       let first = true;
       async function poll() {
-        try {
-          if (!local.busy && !local.reading) {
-            local.reading = true;
-            try {
-              await refresh(id, "status", first);
-              first = false;
-            } finally {
-              local.reading = false;
+        if (!local.busy && !local.reading) {
+          local.reading = true;
+          const response = refresh(id, "status", first);
+          const ticket = local.sequence;
+          try {
+            await response;
+            first = false;
+          } catch (e) {
+            if (!stopped && local.sequence === ticket) {
+              // A local error replaces the host notice. Request a full view on reconnect.
+              local.snapshot = undefined;
+              warn(local, e);
             }
+          } finally {
+            local.reading = false;
           }
-        } catch (e) {
-          // A local error replaces the host notice. Request a full view on reconnect.
-          local.snapshot = undefined;
-          warn(local, e);
         }
         schedule();
       }
