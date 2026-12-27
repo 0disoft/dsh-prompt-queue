@@ -455,6 +455,27 @@ test("expired receipts cannot attach a reused batch ID to an earlier summary", (
     0,
   );
 });
+test("missing sequence numbers keep native summaries open for corrected evidence", (t) => {
+  const f = fixture(t);
+  historyOf(f, "enable");
+  f.post(request);
+  for (let turn = 1; turn <= 3; turn++) finishNative(f, turn);
+  const [start, message, end, nextStart, nextMessage, nextEnd] = f.events.slice(-9);
+  start.seq = 1;
+  end.seq = 50;
+  nextStart.seq = 51;
+  nextMessage.seq = 52;
+  nextEnd.seq = 53;
+  const [summary] = historyOf(f);
+  assert.deepEqual(summary.steps.map((s) => s.kind), ["taken", "done", "done"]);
+  assert.equal(summary.completed, 2);
+  assert.equal(summary.unfinished, 1);
+
+  start.seq = 48;
+  message.seq = 49;
+  assert.equal(historyOf(f)[0].completed, 3);
+});
+
 test("unrelated, partial and ambiguous event histories cannot prove native completion", (t) => {
   const f = fixture(t);
   historyOf(f, "enable");

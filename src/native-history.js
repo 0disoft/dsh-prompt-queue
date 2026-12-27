@@ -26,7 +26,13 @@ export function nativeResults(scope, session, ids) {
     const seen = new Set();
     let turn, request, ambiguous, previous;
     for (const { type, data, seq } of agent.session.snapshotEvents?.(0) ?? []) {
-      if (seq != null && previous != null && seq !== previous + 1)
+      // Legacy turns may be entirely unnumbered. Never mix modes within a turn.
+      if (
+        (seq != null || previous != null) &&
+        (!Number.isSafeInteger(previous) ||
+          !Number.isSafeInteger(seq) ||
+          seq !== previous + 1)
+      )
         ambiguous = true;
       previous = seq;
       if (type === "turn/start") {
