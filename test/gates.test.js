@@ -1,3 +1,4 @@
+import { admission } from "../src/execution.js";
 import { createCatalog } from "../src/catalog.js";
 import { compare, merge } from "../src/merge.js";
 import { showIterations } from "../src/review-targets.js";
@@ -224,6 +225,9 @@ test("a final review has no approval until another turn follows it", () => {
   assert.equal(state.reason, "");
   assert.equal(items[1].review, true);
   assert.equal(reviewAfter(items, 1), false);
+  assert.equal(admission({ items }, false, 0).blocked, false);
+  assert.equal(admission({ items }, false, 99).blocked, true);
+  assert.equal(admission({ items }, true, 0).detail, "");
   assert.equal(summary(items), "최대 2턴 · 검토 없음");
   assert.equal(entries.get(preset.id).hasReview, false);
   assert.equal(nextReview(null, items), "다음 검토 없음");
@@ -231,6 +235,8 @@ test("a final review has no approval until another turn follows it", () => {
   const combined = plan(doc).items;
   assert.equal(entries.get(doc.combos[0].id).hasReview, true);
   assert.equal(reviewAfter(combined, 1), true);
+  assert.equal(admission({ items: combined }, false, 0).blocked, true);
+  assert.equal(admission({ items: combined }, true, 0).blocked, false);
   assert.match(summary(combined), /2턴 후 Route/);
   assert.match(nextReview(null, combined.slice(0, 3)), /Route/);
   assert.match(nextReview(items[1], [combined[2]]), /Route/);

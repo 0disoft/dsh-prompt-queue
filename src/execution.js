@@ -1,5 +1,6 @@
 import { HOLD, MAX_TURNS } from "./wire.js";
 import { t } from "./i18n.js";
+import { reviewAfter } from "./progress.js";
 
 // A read-only projection. Only the server can reserve capacity.
 export function watchCapacity(sessions, id, update) {
@@ -46,7 +47,7 @@ export function admission(plan, advanced, waiting, free) {
   const available =
     free ??
     (Number.isSafeInteger(waiting) ? Math.max(0, MAX_TURNS - waiting) : null);
-  const guided = items.some((item) => item.review || item.group);
+  const guided = items.some((item, i) => item.group || reviewAfter(items, i));
   const shortage = available !== null && count > available;
   const blocked = (!advanced && guided) || shortage;
   return {
