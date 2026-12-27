@@ -1489,6 +1489,24 @@ async function checkLegacy(page, profile) {
 async function checkNavigation(context, url) {
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
+  // A session with no saved presets starts in the manager. Creating its first
+  // draft must leave the editable fields open, even though it now has an ID.
+  const empty = { schema: 2, revision: "empty", list: [], combos: [], library: [] };
+  const emptyProfile = (route) => route.fulfill({ json: empty });
+  await page.route("**/prompt-queue/presets", emptyProfile);
+  for (const [label, field] of [
+    ["＋ 새 목록", ".pq-inspect textarea"],
+    ["＋ 새 조합", ".pq-attach"],
+  ]) {
+    await page.goto(url);
+    await page.locator('[title="Prompt Queue"]').first().click({ timeout: 20000 });
+    const editor = page.locator(".pq-window[open]");
+    await editor.locator(".pq-language").selectOption("ko");
+    await editor.getByText(label, { exact: true }).click();
+    await editor.locator(field).waitFor();
+    assert.equal(await editor.locator(".pq-quick").count(), 0);
+  }
+  await page.unroute("**/prompt-queue/presets", emptyProfile);
   const titles = ["Park", "Library", "Museum"].map(
     (place) => "Weekend walk · ".repeat(6) + place,
   );

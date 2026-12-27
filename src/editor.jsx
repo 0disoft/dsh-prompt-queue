@@ -353,7 +353,7 @@ export function Editor({
   const previewFields = useRef([]);
   const typing = useRef(null);
   const [diff, setDiff] = useState(null);
-  const [managing, manage] = useState(!start);
+  const [managing, manage] = useState(!start || !id);
   const [reviews, setReviews] = useState(
     /** @type {number[] | undefined} */ (undefined),
   );
