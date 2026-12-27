@@ -67,6 +67,7 @@ export function remoteQueue(request, submissions) {
       expectedRevision: local.revision,
       runId: local.runId,
     });
+    if (sessions.get(id) !== local) return null;
     if (local.sequence !== ticket) return result.record;
     if (result.delta) {
       const { from, base, patch } = result.delta;
@@ -272,8 +273,9 @@ export function remoteQueue(request, submissions) {
       return release;
     },
     async inspect(id) {
+      const local = state(id);
       const record = await refresh(id, "inspect");
-      return state(id).run?.active ? null : record;
+      return sessions.get(id) !== local || local.run?.active ? null : record;
     },
     start: (id, plan, autoResume, background = false, sharedReview = false) =>
       command(id, "start", { plan, autoResume, background, sharedReview }),

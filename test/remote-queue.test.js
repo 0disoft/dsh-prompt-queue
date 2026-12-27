@@ -122,6 +122,32 @@ test("a queued stop still follows a pause on the same live run", async (t) => {
   );
 });
 
+test("disposing during inspection drops the recovery record and subscriber notification", async (t) => {
+  const late = Promise.withResolvers();
+  const queue = watch(t, (doc) =>
+    doc.action === "inspect" ? late.promise : { run: null, revision: 1 },
+  );
+  await tick();
+  let updates = 0;
+  queue.subscribe("s", () => updates++);
+  const inspection = queue.inspect("s");
+  queue.dispose();
+  late.resolve({ run: null, revision: 2, record: { revision: 2 } });
+  assert.equal(await inspection, null);
+  assert.equal(updates, 0);
+});
+
+test("a pending status response cannot notify listeners after disposal", async (t) => {
+  const late = Promise.withResolvers();
+  const queue = watch(t, () => late.promise);
+  let updates = 0;
+  queue.subscribe("s", () => updates++);
+  queue.dispose();
+  late.resolve({ runId: "a", revision: 1, run: { active: true } });
+  await tick();
+  assert.equal(updates, 0);
+});
+
 test("disposing with overlapping session watchers stops every status poll", async (t) => {
   const calls = [];
   const queue = watch(t, (doc) => {
