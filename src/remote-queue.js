@@ -19,6 +19,22 @@ export async function checkCapabilities(doc, read) {
     );
 }
 
+// A manual pause has no gate ID. Polling may already have advanced the
+// transport revision past another client's edit or resume.
+export function matchesDraft(run, draft) {
+  return !!(
+    run?.active &&
+    run.runId === draft.runId &&
+    run.reason &&
+    !run.cancelling &&
+    run.gate?.gateId === draft.gate?.gateId &&
+    (draft.key === undefined ||
+      run.pending.some(
+        (row) => row.key === draft.key && row.text === draft.original,
+      ))
+  );
+}
+
 export function remoteQueue(request, submissions) {
   const sessions = new Map();
   const clientId = crypto.randomUUID();
@@ -201,7 +217,7 @@ export function remoteQueue(request, submissions) {
       local.busy = false;
     }
   }
-  function control(id, action, payload = null) {
+  function control(id, action, payload = null, baseline = undefined) {
     const local = state(id);
     const runId = local.runId;
     if (
@@ -216,7 +232,10 @@ export function remoteQueue(request, submissions) {
       (payload?.action === "edit" || payload?.action === "insert");
     const gateId = local.run?.gate?.gateId;
     const send = () => {
-      if (draft && gateId !== local.run?.gate?.gateId)
+      if (
+        (draft && gateId !== local.run?.gate?.gateId) ||
+        (baseline && !matchesDraft(local.run, baseline))
+      )
         return Promise.resolve(false);
       return command(id, action, payload).catch(() => false);
     };
@@ -336,8 +355,8 @@ export function remoteQueue(request, submissions) {
     resume: (id) => control(id, "resume"),
     stop: (id, gate) => control(id, "stop", gate),
     cancel: (id) => control(id, "cancel"),
-    change: (id, key, action, value) =>
-      control(id, "change", { key, action, value }),
+    change: (id, key, action, value, baseline = undefined) =>
+      control(id, "change", { key, action, value }, baseline),
     dispose() {
       window.removeEventListener("pagehide", leave);
       for (const local of sessions.values()) {

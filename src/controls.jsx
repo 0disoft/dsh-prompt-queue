@@ -1,3 +1,4 @@
+import { matchesDraft } from "./remote-queue.js";
 import { Diagnostic } from "./diagnostic.jsx";
 import { causeLabel, reasonCode } from "./execution.js";
 import { AppendDialog } from "./append.jsx";
@@ -43,7 +44,13 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
           (item && !target)
         )
           return say(t("세션 또는 실행 상태를 다시 확인하세요."));
-        setDraft({ key: target?.key, text: target?.text ?? "", gate: latest.gate });
+        setDraft({
+          runId: latest.runId,
+          key: target?.key,
+          original: target?.text,
+          text: target?.text ?? "",
+          gate: latest.gate,
+        });
         say("");
       } finally {
         opening.current = false;
@@ -52,9 +59,13 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
     [queue, id, run.gate, run.runId],
   );
   async function apply() {
-    const changed = () => draft.gate?.gateId !== queue.get(id)?.gate?.gateId;
+    const changed = () => !matchesDraft(queue.get(id), draft);
     const stale = () =>
-      say(t("검토 대상이 달라졌거나 이미 처리됐습니다. 최신 상태를 확인하세요."));
+      say(
+        draft.gate
+          ? t("검토 대상이 달라졌거나 이미 처리됐습니다. 최신 상태를 확인하세요.")
+          : t("세션 또는 실행 상태를 다시 확인하세요."),
+      );
     if (changed()) return stale();
     setApplying(true);
     try {
@@ -63,6 +74,7 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
         draft.key,
         draft.key ? "edit" : "insert",
         draft.text,
+        draft,
       );
       if (!accepted && changed()) return stale();
       if (!accepted)

@@ -212,6 +212,49 @@ for (const action of ["edit", "insert"]) {
   }
 }
 
+for (const update of ["edited", "resumed", "unchanged"]) {
+  test(`manual draft rechecks the paused target after a queued change: ${update}`, async (t) => {
+    const delayed = Promise.withResolvers();
+    const writes = [];
+    let refreshed = false;
+    const queue = watch(t, (doc) => {
+      if (doc.action === "change") {
+        if (doc.payload.action === "down") return delayed.promise;
+        writes.push(doc.payload);
+        return {};
+      }
+      const text = refreshed && update === "edited" ? "remote" : "old";
+      return {
+        runId: "a",
+        revision: refreshed ? 2 : 1,
+        run: {
+          active: true,
+          sharedReview: true,
+          reason: refreshed && update === "resumed" ? "" : "일시정지",
+          pending: [{ key: 1, text }],
+        },
+      };
+    });
+    await tick();
+    const move = queue.change("s", 1, "down");
+    const insert = update === "resumed";
+    const key = insert ? undefined : 1;
+    const apply = queue.change("s", key, insert ? "insert" : "edit", "local", {
+      runId: "a",
+      key,
+      original: insert ? undefined : "old",
+    });
+    refreshed = true;
+    delayed.resolve({});
+    await move;
+    assert.equal(await apply, update === "unchanged");
+    assert.deepEqual(
+      writes,
+      update === "unchanged" ? [{ key: 1, action: "edit", value: "local" }] : [],
+    );
+  });
+}
+
 test("a queued stop still follows a pause on the same live run", async (t) => {
   const calls = [];
   const queue = watch(t, (doc) => {
