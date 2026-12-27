@@ -15,7 +15,7 @@ import { useState, useRef, useMemo, useEffect, useCallback } from "react";
 import { RunInputs } from "./run-inputs.jsx";
 import { compilePlan } from "./presets.js";
 import { move, removeSource, resolvePreset, validate } from "./library.js";
-import { beginEdits, editDocument, navigate, travel } from "./edits.js";
+import { beginEdits, editDocument, navigate, saveEdits, travel } from "./edits.js";
 import { Impact } from "./impact-panel.jsx";
 import { sourceUsage, independentRow, detachDraft } from "./impact.js";
 
@@ -595,8 +595,9 @@ export function Editor({
   async function persist(next = doc, original = base) {
     try {
       validate(next);
-      const saved = await save(next);
-      applyEdits(beginEdits(saved, saved, diff ? { id } : edits.current));
+      const saved = await saveEdits(save, next, draft, diff ? { id } : edits.current);
+      if (!saved) return;
+      applyEdits(saved);
       setDiff(null);
       say(t("DSH 프로필에 저장했습니다."));
     } catch (e) {

@@ -45,6 +45,14 @@ export function beginEdits(base, doc = base, target = {}) {
   };
 }
 
+// Settings can remount and edit the shared draft while the previous save is in flight.
+export async function saveEdits(save, doc, draft, target) {
+  const submitted = draft?.current;
+  const saved = await save(doc);
+  if (draft?.current !== submitted) return null;
+  return beginEdits(saved, saved, target);
+}
+
 export function navigate(state, target) {
   return {
     ...state,

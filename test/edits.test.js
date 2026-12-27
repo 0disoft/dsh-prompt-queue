@@ -4,6 +4,7 @@ import {
   beginEdits,
   editDocument,
   navigate,
+  saveEdits,
   travel,
   editLimit,
   editBytes,
@@ -11,6 +12,27 @@ import {
 import { initial, removeSource, resolvePreset } from "../src/library.js";
 import { compilePlan } from "../src/presets.js";
 import { encode, prepareImport } from "../src/transfer.js";
+
+test("a delayed settings save cannot reset a newer draft after remount", async () => {
+  const base = initial();
+  const renamed = (name) => ({
+    ...base,
+    list: base.list.with(0, { ...base.list[0], name }),
+  });
+  const first = renamed("A");
+  const draft = { current: { base, doc: first } };
+  const reply = Promise.withResolvers();
+  const pending = saveEdits(() => reply.promise, first, draft, {});
+  const second = renamed("B");
+  draft.current = { base, doc: second };
+  reply.resolve({ ...first, revision: "saved-a" });
+  assert.equal(await pending, null);
+  assert.equal(draft.current.doc, second);
+  const saved = { ...second, revision: "saved-b" };
+  const next = await saveEdits(async () => saved, second, draft, {});
+  assert.equal(next.base, saved);
+  assert.equal(next.current.doc, saved);
+});
 
 test("typing is grouped per field, navigation is free, new edits branch after undo", () => {
   const base = initial(),
