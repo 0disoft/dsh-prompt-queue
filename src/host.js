@@ -418,7 +418,7 @@ const inboxQueues = ["next-turn", "next-step"];
 /** @typedef {Record<string, readonly unknown[] | undefined>} Inbox */
 
 /** @param {Activity} snapshot */
-function turnActive(snapshot) {
+export function turnActive(snapshot) {
   return snapshot.running || snapshot.awaitingFirstTurn;
 }
 

@@ -17,6 +17,7 @@ import {
   verifiedTurn,
   quietSince,
   isSessionBusy,
+  turnActive,
   lastSeq,
   outcome,
   trackOutcome,
@@ -67,7 +68,7 @@ async function send(
       });
       const blocked = foreign
         ? "pending"
-        : session.getSnapshot().running
+        : turnActive(session.getSnapshot())
           ? "busy"
           : lastSeq(eventSource) !== after &&
               (!cleanHistory(session.getSnapshot()) ||

@@ -1040,7 +1040,7 @@ for (const action of ["edit", "insert"])
     },
   );
 
-for (const kind of ["pending", "inbox", "running", "finished"]) {
+for (const kind of ["pending", "inbox", "running", "awaitingFirstTurn", "finished"]) {
   test(
     "manual " +
       kind +
@@ -1066,6 +1066,7 @@ for (const kind of ["pending", "inbox", "running", "finished"]) {
         if (kind === "inbox")
           inbox.value["next-turn"] = [{ source: { rpcId: "manual" } }];
         if (kind === "running") h.session.value.running = true;
+        if (kind === "awaitingFirstTurn") h.session.value.awaitingFirstTurn = true;
         if (kind === "finished") {
           h.push("turn/start", { turn: 99 });
           h.push("user/message", { source: { kind: "user", rpcId: "manual" } });
@@ -1091,7 +1092,7 @@ for (const kind of ["pending", "inbox", "running", "finished"]) {
       const cause =
         kind === "finished"
           ? "cursor"
-          : kind === "running"
+          : kind === "running" || kind === "awaitingFirstTurn"
             ? "busy"
             : "pending";
       assert.equal(q.get("s").cause, cause);
@@ -1114,6 +1115,7 @@ for (const kind of ["pending", "inbox", "running", "finished"]) {
       h.session.value.pendingSubmissions = [];
       inbox.value["next-turn"] = [];
       h.session.value.running = false;
+      h.session.value.awaitingFirstTurn = false;
       h.session.notify();
       await tick();
       assert.equal(h.requests.length, 0);
