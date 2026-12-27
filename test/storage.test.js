@@ -68,7 +68,7 @@ async function profileServer(t, services = {}, prepare) {
       {
         headers,
         method: body ? "POST" : "GET",
-        body: JSON.stringify(body),
+        body: Buffer.isBuffer(body) ? body : JSON.stringify(body),
       },
     );
   };
@@ -217,6 +217,32 @@ test("profile storage: owner only, validated, revision checked, survives a new c
   assert.equal((await call()).status, 500);
   assert.equal(await readFile(file, "utf8"), "invalid");
 });
+test("invalid UTF-8 cannot silently replace prompt text in profile reads or writes", async (t) => {
+  const { call, dir } = await profileServer(t);
+  const doc = await (await call()).json();
+  doc.library[0].text = "Park � walk";
+  const saved = await (await call(doc)).json();
+  assert.equal(saved.library[0].text, doc.library[0].text);
+  const file = join(dir, "prompt-queue", "presets.json");
+  const original = await readFile(file);
+  const [head, tail] = JSON.stringify(saved).split("�");
+  const broken = Buffer.concat([
+    Buffer.from(head),
+    Buffer.from([0xff]),
+    Buffer.from(tail),
+  ]);
+  assert.equal((await call(broken)).status, 400);
+  assert.deepEqual(await readFile(file), original);
+
+  await writeFile(file, broken);
+  assert.equal((await call()).status, 500);
+  assert.equal((await call(saved)).status, 500);
+  assert.deepEqual(await readFile(file), broken);
+
+  await writeFile(file, original);
+  assert.deepEqual(await (await call()).json(), saved);
+});
+
 test("independent host instances serialize a shared profile and return the winner on conflict", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "pq-hosts-"));
   const children = [];

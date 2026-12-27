@@ -19,6 +19,9 @@ import { identify, initial, validate, withCombinations } from "./library.js";
 
 class ProfileTooLarge extends Error {}
 
+// Keep JSON.parse's BOM handling and reject malformed bytes before any write.
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
 /** @param {string} file */
 async function readProfileFile(file) {
   // end is inclusive. Read one extra byte to distinguish overflow from an exact fit.
@@ -138,7 +141,7 @@ export function apply(ctx) {
     async function read() {
       try {
         const raw = await readProfileFile(file);
-        const doc = JSON.parse(raw.toString());
+        const doc = JSON.parse(utf8.decode(raw));
         if (doc.schema === undefined) return { doc: initial(doc), legacy: raw };
         return { doc: withCombinations(doc) };
       } catch (e) {
@@ -192,7 +195,7 @@ export function apply(ctx) {
               }
               let data;
               try {
-                data = JSON.parse(Buffer.concat(chunks).toString());
+                data = JSON.parse(utf8.decode(Buffer.concat(chunks)));
                 if (
                   !commands &&
                   !["history", "run", "native", "command"].includes(
