@@ -694,6 +694,36 @@ test("an unresolved previous request cannot be confirmed with approve or resume"
   assert.equal(f.sent.length, 1);
 });
 
+test("a blocked shared approval preserves the host's reason while the gate is unchanged", async (t) => {
+  const f = await sharedFixture(t);
+  const { remoteQueue } = await import("../src/remote-queue.js");
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
+  globalThis.window = new EventTarget();
+  const q = remoteQueue(async (doc) => {
+    const result = await f.host.execute(doc);
+    if (result.error)
+      throw Object.assign(Error("gate changed"), { rejected: true });
+    return result;
+  }, { pending: () => false });
+  t.after(() => {
+    q.dispose();
+    if (previous) Object.defineProperty(globalThis, "window", previous);
+    else delete globalThis.window;
+  });
+  await q.inspect("s");
+  const gate = q.get("s").gate;
+  f.agent.inbox.nextTurn.push({ source: { kind: "user" } });
+  assert.equal(await q.approve("s", gate), false);
+  const blocked = await f.read();
+  assert.deepEqual(blocked.gate, gate);
+  assert.equal(blocked.run.notice, "다른 대기 메시지가 있습니다.");
+  assert.equal(q.get("s").notice, blocked.run.notice);
+  assert.equal(f.sent.length, 1);
+  f.agent.inbox.nextTurn.length = 0;
+  assert.equal(await q.approve("s", gate), true);
+  assert.equal(q.get("s").notice, "");
+});
+
 test("a shared edit delta clears a prior client rejection without losing the host notice", async (t) => {
   const f = await sharedFixture(t);
   const { remoteQueue } = await import("../src/remote-queue.js");

@@ -177,11 +177,19 @@ export function remoteQueue(request, submissions) {
       return true;
     } catch (error) {
       if (sessions.get(id) !== local) throw error;
+      const previous = local.snapshot;
       try {
         await refresh(id);
       } catch {}
+      // A failed resume can publish a specific hold reason without changing the gate.
+      const explained =
+        error.rejected &&
+        local.snapshot !== previous &&
+        local.run?.notice &&
+        (action === "resume" ||
+          (action === "approve" && payload?.gateId === local.run.gate?.gateId));
       // Refresh may have switched the panel to a different run.
-      if (local.runId === targetRunId) warn(local, error);
+      if (local.runId === targetRunId && !explained) warn(local, error);
       throw error;
     } finally {
       local.busy = false;
