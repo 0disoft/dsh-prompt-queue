@@ -35,7 +35,11 @@ export function initial(
   )
     throw Error("Invalid legacy file");
   const sources = new Map();
-  const list = [...examplePresets(examples), ...legacy.list].map((p, i) => {
+  const legacyNames = new Set(legacy.list.map((p) => p.name));
+  const builtins = examplePresets(examples);
+  const list = [...builtins, ...legacy.list].flatMap((p, i) => {
+    // Skip before creating sources, but keep the original ID slots.
+    if (i < builtins.length && legacyNames.has(p.name)) return [];
     turnCount(p);
     const id = i < 4 ? ["minor", "major", "audit", "deep"][i] : "legacy-" + i;
     return {

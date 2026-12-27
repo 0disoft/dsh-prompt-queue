@@ -120,6 +120,29 @@ for (const action of ["clear", "discard"]) {
   );
 }
 
+test("legacy names take precedence over starter lists on read and first save", async (t) => {
+  const { dir, request } = await profile(t);
+  await mkdir(dir, { recursive: true });
+  const file = join(dir, "presets.json");
+  const raw = JSON.stringify({
+    revision: "old",
+    list: [{ name: "공원 산책 안내", rows: [{ text: "custom", repeat: 3 }] }],
+  });
+  await writeFile(file, raw);
+  const draft = await request(false);
+  assert.deepEqual(await request(false), draft);
+  assert.equal(await readFile(file, "utf8"), raw);
+  assert.deepEqual(draft.list.map(({ id }) => id), ["major", "audit", "deep", "legacy-4"]);
+  assert.deepEqual(draft.combos.map(({ id }) => id), ["major-full"]);
+  const saved = await request(draft);
+  assert.equal(saved.list.at(-1).name, "공원 산책 안내");
+  const [row] = saved.list.at(-1).rows;
+  assert.equal(row.repeat, 3);
+  assert.equal(saved.library.find((source) => source.id === row.ref).text, "custom");
+  assert.deepEqual(await request(false), saved);
+  assert.equal(await readFile(join(dir, "presets.v1.backup.json"), "utf8"), raw);
+});
+
 for (const conflict of [false, true]) {
   test(
     "migration backup " +
