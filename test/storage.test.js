@@ -317,6 +317,16 @@ test("recent IDs are profile-specific, deduplicated and limited to eight", async
   const read = { operation: "preferences", action: "read" };
   for (const id of ids) await a({ ...read, action: "recent", id });
   assert.deepEqual((await a(read)).recent, ids.slice(2).reverse());
+  await a({ ...read, action: "pin", id: "minor" });
+  await a({ ...read, action: "recent", id: "minor" });
+  assert.deepEqual(await a(read), {
+    pinned: ["minor"],
+    recent: ids.slice(2).reverse(),
+  });
+  // Pinning an already recent item must also free its slot on the next run.
+  await a({ ...read, action: "pin", id: ids[9] });
+  await a({ ...read, action: "recent", id: ids[0] });
+  assert.deepEqual((await a(read)).recent, [ids[0], ...ids.slice(2, 9).reverse()]);
   assert.deepEqual(await b(read), { pinned: [], recent: [] });
 });
 

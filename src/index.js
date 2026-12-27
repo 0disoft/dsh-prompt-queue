@@ -74,8 +74,14 @@ async function preferences(dir, { action, id }, read) {
       db.prepare("INSERT OR IGNORE INTO entries VALUES('pin',?)").run(id);
     if (action === "recent") {
       db.prepare("INSERT OR REPLACE INTO entries VALUES('recent',?)").run(id);
+      // Pins appear separately. Keep their recency for unpinning only in spare slots.
       db.exec(
-        "DELETE FROM entries WHERE kind='recent' AND rowid NOT IN (SELECT rowid FROM entries WHERE kind='recent' ORDER BY rowid DESC LIMIT 8)",
+        `DELETE FROM entries WHERE kind='recent' AND rowid NOT IN (
+          SELECT r.rowid FROM entries r WHERE r.kind='recent'
+          ORDER BY EXISTS (
+            SELECT 1 FROM entries p WHERE p.kind='pin' AND p.id=r.id
+          ), r.rowid DESC LIMIT 8
+        )`,
       );
     }
     const ids = (kind) =>
