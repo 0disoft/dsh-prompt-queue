@@ -5,7 +5,7 @@ import { t } from "./i18n.js";
 import { canResume } from "./state.js";
 import { canTransfer, HOLD, MAX_TURNS } from "./wire.js";
 import { taskLabel, nextReview, batchRemovalLabels } from "./progress.js";
-import { memo, useCallback, useState } from "react";
+import { memo, useCallback, useRef, useState } from "react";
 
 export function Controls({ run, queue, sessionId: id, loadLists }) {
   const [adding, setAdding] = useState(false);
@@ -25,13 +25,31 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
     cancelling,
   } = run;
   const removalLabels = batchRemovalLabels(pending);
+  const opening = useRef(false);
   const edit = useCallback(
-    (item) => {
-      if (!run.gate) queue.pause(id);
-      setDraft({ key: item?.key, text: item?.text ?? "", gate: run.gate });
-      say("");
+    async (item) => {
+      if (opening.current) return;
+      opening.current = true;
+      try {
+        const paused = run.gate || (await queue.pause(id));
+        const latest = queue.get(id);
+        const target = item && latest?.pending.find((row) => row.key === item.key);
+        if (
+          !paused ||
+          !latest?.active ||
+          latest.runId !== run.runId ||
+          !latest.reason ||
+          latest.cancelling ||
+          (item && !target)
+        )
+          return say(t("세션 또는 실행 상태를 다시 확인하세요."));
+        setDraft({ key: target?.key, text: target?.text ?? "", gate: latest.gate });
+        say("");
+      } finally {
+        opening.current = false;
+      }
     },
-    [queue, id, run.gate],
+    [queue, id, run.gate, run.runId],
   );
   async function apply() {
     if (draft.gate && draft.gate.gateId !== queue.get(id)?.gate?.gateId)

@@ -152,6 +152,32 @@ test("a rejected edit cannot overwrite the replacement run's notice", async (t) 
   assert.equal(queue.get("s").notice, "b on hold");
 });
 
+for (const replaced of [false, true]) {
+  test(`pause during an edit follows only the original run (replaced: ${replaced})`, async (t) => {
+    const delayed = Promise.withResolvers();
+    const calls = [];
+    let runId = "a", revision = 1;
+    const queue = watch(t, (doc) => {
+      if (doc.action === "status")
+        return { runId, revision, run: { active: true } };
+      calls.push([doc.action, doc.runId, doc.expectedRevision]);
+      return doc.action === "change" ? delayed.promise : {};
+    });
+    await tick();
+    const change = queue.change("s", 2, "down");
+    const pause = queue.pause("s");
+    assert.deepEqual(calls, [["change", "a", 1]]);
+    if (replaced) runId = "b";
+    revision++;
+    delayed.resolve({});
+    assert.equal(await change, true);
+    assert.equal(await pause, !replaced);
+    assert.deepEqual(calls, replaced
+      ? [["change", "a", 1]]
+      : [["change", "a", 1], ["pause", "a", 2]]);
+  });
+}
+
 test("a queued stop still follows a pause on the same live run", async (t) => {
   const calls = [];
   const queue = watch(t, (doc) => {

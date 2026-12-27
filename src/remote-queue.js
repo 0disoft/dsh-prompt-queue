@@ -211,9 +211,9 @@ export function remoteQueue(request, submissions) {
     )
       return Promise.resolve(false);
     const send = () => command(id, action, payload).catch(() => false);
-    // A quick Stop after Resume must not disappear while its reply is in flight.
+    // Keep run-level stops and pauses ordered with earlier queue edits.
     // Never defer a turn cancellation or an approval to another step.
-    if (local.control && action !== "stop" && action !== "change")
+    if (local.control && !["stop", "pause", "change"].includes(action))
       return Promise.resolve(false);
     const result = local.control
       ? local.control.then(() =>
