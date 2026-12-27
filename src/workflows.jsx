@@ -1,3 +1,5 @@
+import { turnRanges, TurnTrack } from "./navigation.jsx";
+import { FillProgress } from "./run-inputs.jsx";
 import { Changes } from "./changes.jsx";
 import { SourceButton } from "./finder.jsx";
 import { Notes } from "./notes.jsx";
@@ -16,13 +18,21 @@ import {
 } from "./transfer.js";
 import { starterLists } from "./starter.js";
 
-export function Parts({ parts, partIds, list, sources, change, count }) {
-  function append(part) {
-    change({
-      partIds: [...partIds, crypto.randomUUID()],
-      parts: [...parts, part],
-    });
-  }
+export function Parts({
+  gates,
+  append,
+  items,
+  parts,
+  partIds,
+  list,
+  sources,
+  change,
+  count,
+}) {
+  const refs = useRef([]);
+  const ranges = turnRanges(items);
+  const byPart = new Map(ranges.map((r) => [r.part, r]));
+  const ends = new Set(gates.filter((g) => g.partEnd).map((g) => g.partId));
   // Option values must not collide with arbitrary IDs from older profiles.
   const listIds = new Set(list.map((p) => p.id));
   function option(ref) {
@@ -37,9 +47,22 @@ export function Parts({ parts, partIds, list, sources, change, count }) {
           "프롬프트와 목록을 원하는 순서로 연결하세요. 원문을 수정하면 연결된 모든 조합에 반영됩니다.",
         )}
       </p>
+      <TurnTrack
+        ranges={ranges}
+        jump={(i) => refs.current[ranges[i].part - 1]?.focus()}
+      />
       {parts.map((id, i) => (
-        <div className="pq-parts-row" key={i}>
+        <div className="pq-parts-row" key={partIds[i]}>
+          <small>
+            {id.ref ? t("프롬프트") : t("목록")}{" "}
+            {byPart.get(i + 1)?.reviews.map((n) => (
+              <b key={n}> · {t("{}턴 후 검토", n)}</b>
+            ))}
+          </small>
           <select
+            ref={(el) => {
+              refs.current[i] = el;
+            }}
             aria-label={i + 1 + t("번째 목록")}
             value={id.ref ? option(id.ref) : id}
             onChange={(e) => {
@@ -101,6 +124,28 @@ export function Parts({ parts, partIds, list, sources, change, count }) {
           >
             {t("제거")}
           </button>
+          {byPart.has(i + 1) &&
+            byPart.get(i + 1).end < items.length &&
+            !ends.has(partIds[i]) && (
+              <button
+                className="pq-link pq-at-end"
+                disabled={gates.length >= 100}
+                onClick={() =>
+                  change({
+                    gates: [
+                      ...gates,
+                      {
+                        name: t("검토 ") + (gates.length + 1),
+                        partId: partIds[i],
+                        partEnd: true,
+                      },
+                    ],
+                  })
+                }
+              >
+                ＋ {t("{}턴 후 검토", byPart.get(i + 1).end)}
+              </button>
+            )}
         </div>
       ))}
       <SourceButton
@@ -111,12 +156,23 @@ export function Parts({ parts, partIds, list, sources, change, count }) {
       >
         {t("＋ 프롬프트 연결")}
       </SourceButton>
-      <button
+      <select
+        className="pq-attach"
+        value=""
+        aria-label={t("＋ 목록 연결")}
         disabled={!list.length || parts.length >= 100}
-        onClick={() => append(list[0].id)}
+        onChange={(e) => append(list[Number(e.target.value)].id)}
       >
-        {t("＋ 목록 연결")}
-      </button>
+        <option disabled value="">
+          {t("＋ 목록 연결")}
+        </option>
+        {list.map((p, i) => (
+          <option key={p.id} value={i}>
+            {p.name} · {count(p)}
+            {t("턴")}
+          </option>
+        ))}
+      </select>
     </>
   );
 }
@@ -175,6 +231,7 @@ export function Transfer({ sessionId, doc, id, stage, say }) {
           <button onClick={() => dialog.current.close()}>{t("닫기")}</button>
         </div>
         <section>
+          <strong>{t("구조만")}</strong>
           <Notes>
             {t(
               "이름과 본문은 제외됩니다. 순서, 반복 횟수, 사용 여부, 연결과 검토 위치는 공개됩니다.",
@@ -194,6 +251,7 @@ export function Transfer({ sessionId, doc, id, stage, say }) {
           </div>
         </section>
         <section>
+          <strong>{t("본문 포함")}</strong>
           <Notes warn>
             {t(
               "선택한 목록의 연결 원문도 포함합니다. 본문 속 개인정보·경로는 자동으로 제거되지 않습니다.",
@@ -381,10 +439,11 @@ export function StructureForm({ doc, structure, sessionId, accept, cancel }) {
     <>
       <main className="pq-fill" key={page}>
         <strong>{t("구조 가져오기")}</strong>
-        <p>
-          {t("모든 본문을 입력하세요.")} {values.filter((v) => v.trim()).length}{" "}
-          / {labels.length}
-        </p>
+        <FillProgress
+          completed={values.filter((v) => v.trim()).length}
+          total={labels.length}
+        />
+        <p>{t("모든 본문을 입력하세요.")}</p>
         {labels.slice(first, first + size).map((label, i) => {
           const index = first + i;
           return (

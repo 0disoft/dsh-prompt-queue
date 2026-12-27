@@ -54,6 +54,47 @@ function QuickOptionRow({ entry, selected, uid, pick, input, unit }) {
 }
 const QuickOption = memo(QuickOptionRow);
 
+export function TurnTrack({ ranges, jump }) {
+  if (!ranges.length) return null;
+  return (
+    <nav className="pq-track" aria-label={t("단계")}>
+      {ranges.map(({ start, end }, i) => (
+        <button
+          key={start}
+          style={{ flexGrow: end - start + 1 }}
+          onClick={() => jump(i, start)}
+        >
+          {start === end ? start : start + "–" + end}
+          {t("턴")}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+export function turnRanges(items, span = Infinity) {
+  const ranges = [];
+  for (const [index, item] of items.entries()) {
+    let range = ranges.at(-1);
+    if (
+      !range ||
+      range.part !== item.origin.part ||
+      index + 1 - range.start >= span
+    ) {
+      range = {
+        part: item.origin.part,
+        start: index + 1,
+        end: index + 1,
+        reviews: [],
+      };
+      ranges.push(range);
+    }
+    range.end = index + 1;
+    if (item.review) range.reviews.push(index + 1);
+  }
+  return ranges;
+}
+
 function Sequence({ items, combo }) {
   const rows = [];
   for (const [index, item] of items.entries()) {
@@ -77,7 +118,7 @@ function Sequence({ items, combo }) {
         const title = item.task?.title;
         const body = item.text.trim();
         return (
-          <li key={start}>
+          <li key={start} data-review={!!item.review}>
             {part && (
               <div className="pq-part">{item.task?.list || t("이름 없음")}</div>
             )}
@@ -146,8 +187,8 @@ export function Quick({
     [t("내 목록"), split < 0 ? rest : rest.slice(0, split)],
     [t("조합"), split < 0 ? [] : rest.slice(split)],
   ];
-  const selected = ids.includes(picked) ? picked : ids[0];
-  const index = ids.indexOf(selected);
+  const index = ids.length ? Math.max(0, ids.indexOf(picked)) : -1;
+  const selected = ids[index];
   const visibleLimit = Math.max(limit, index + 1);
   const entry = entries.get(selected);
   let plan, problem;

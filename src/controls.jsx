@@ -75,7 +75,11 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
       {!run.transferred && (
         <>
           {" "}
-          <progress value={completed + skipped} max={total} />
+          <progress
+            aria-label={t("실행")}
+            value={completed + skipped}
+            max={total}
+          />
           <div className="pq-run-meta">
             <span>
               {t("완료")} {completed} {t("· 건너뜀")} {skipped} {t("· 대기")}{" "}
@@ -149,27 +153,6 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
             />
           )}
           <div className="pq-run-actions">
-            <button
-              className="pq-link"
-              disabled={!run.canAppend || !!draft}
-              onClick={() => setAdding(true)}
-            >
-              {t("대기열에 추가")}
-            </button>
-            {canTransfer(run) && (
-              <button
-                disabled={!!draft || adding}
-                onClick={async () => {
-                  try {
-                    await queue.transfer(id);
-                  } catch (error) {
-                    say(error.message);
-                  }
-                }}
-              >
-                {t("남은 {}턴을 기본 큐로 전환", pending.length)}
-              </button>
-            )}
             {reason ? (
               <button
                 className="start"
@@ -196,6 +179,28 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
               </button>
             )}
             <button
+              className="pq-link"
+              disabled={!run.canAppend || !!draft}
+              onClick={() => setAdding(true)}
+            >
+              {t("대기열에 추가")}
+            </button>
+            {canTransfer(run) && (
+              <button
+                disabled={!!draft || adding}
+                onClick={async () => {
+                  try {
+                    await queue.transfer(id);
+                  } catch (error) {
+                    say(error.message);
+                  }
+                }}
+              >
+                {t("남은 {}턴을 기본 큐로 전환", pending.length)}
+              </button>
+            )}
+
+            <button
               disabled={cancelling || !!draft || run.free <= 0}
               onClick={() => edit()}
             >
@@ -217,6 +222,14 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
               {t("남은 전송 중단")}
             </button>
           </div>
+          {current && (
+            <article className="pq-current">
+              <strong>
+                {t("현재 턴 ·")} {taskLabel(current, true) || t("추가 지시")}
+              </strong>
+              <p>{current.text}</p>
+            </article>
+          )}
           {!!pending.some((item) => item.batch) && (
             <div className="pq-batches">
               {pending.map((item, i) => {
@@ -263,14 +276,7 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
               })}
             </div>
           )}
-          {current && (
-            <article className="pq-current">
-              <strong>
-                {t("현재 턴 ·")} {taskLabel(current, true) || t("추가 지시")}
-              </strong>
-              <p>{current.text}</p>
-            </article>
-          )}
+
           {draft ? (
             <section>
               <b>{draft.key ? t("대기 메시지 편집") : t("다음 순서에 삽입")}</b>
@@ -296,7 +302,10 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
             </section>
           ) : (
             !!pending.length && (
-              <section className="pq-pending">
+              <section
+                className="pq-pending"
+                aria-label={t("남은 메시지 관리 ·") + pending.length}
+              >
                 <strong>
                   {t("남은 메시지 관리 ·")} {pending.length}
                 </strong>

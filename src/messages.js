@@ -1,4 +1,18 @@
 export const messages = {
+  구조만: {
+    en: "Structure only",
+    "zh-Hans": "仅结构",
+    es: "Solo estructura",
+    fr: "Structure seule",
+    hi: "केवल संरचना",
+  },
+  "본문 포함": {
+    en: "Includes prompt text",
+    "zh-Hans": "包含提示词正文",
+    es: "Incluye el texto",
+    fr: "Texte inclus",
+    hi: "प्रॉम्प्ट पाठ सहित",
+  },
   "이번 실행만": {
     en: "This run only",
     "zh-Hans": "仅本次运行",

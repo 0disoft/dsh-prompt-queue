@@ -139,6 +139,11 @@ export function AppendDialog({ run, loadLists, id, queue, close }) {
               ))}
             </select>
           </label>
+          <progress
+            aria-label={t("대기 ")}
+            max={Math.max(1, run.pending.length + run.free)}
+            value={run.pending.length}
+          />
           <p aria-live="polite">
             {t("대기 {}턴 · 추가 가능 {}턴", run.pending.length, run.free)}
           </p>

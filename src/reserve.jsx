@@ -40,9 +40,11 @@ export function Reserve({ id, queue, plan, back }) {
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
   const key = "pq-reservation:" + id;
+  const selected = new Set(picked);
   const targets = (list?.sessions ?? [])
-    .filter((row) => picked.includes(row.session))
+    .filter((row) => selected.has(row.session))
     .map(({ session, runId, revision }) => ({ session, runId, revision }));
+  const targetIndexes = new Map(targets.map((row, i) => [row.session, i]));
   const send = (payload) => queue.bundle(id, payload);
   async function perform(task) {
     if (busy) return;
@@ -59,15 +61,11 @@ export function Reserve({ id, queue, plan, back }) {
   async function load(payload = { mode: "list" }) {
     const data = await send(payload);
     setList(data);
+    const runs = (rows) => new Map(rows.map((row) => [row.session, row.runId]));
+    const previous = runs(list?.sessions ?? []);
+    const next = runs(data.sessions);
     pick((old) =>
-      old.filter((s) =>
-        data.sessions.some(
-          (x) =>
-            x.session === s &&
-            x.runId ===
-              list?.sessions.find((entry) => entry.session === s)?.runId,
-        ),
-      ),
+      old.filter((s) => next.has(s) && previous.get(s) === next.get(s)),
     );
     setDetails(null);
   }
@@ -172,10 +170,18 @@ export function Reserve({ id, queue, plan, back }) {
                   "조작 가능한 고급 실행을 2개 이상 선택하세요. 다른 창에서는 공유 검토를 켜세요.",
                 )}
               </p>
+              <p>
+                {t(
+                  "한 곳이라도 불가능하면 전체 예약을 취소합니다. 예약 후 실제 전송은 대화별로 진행됩니다.",
+                )}
+              </p>
+              <strong role="status">
+                {targets.length} / {list.sessions.length} · {plan.name} ·{" "}
+                {plan.items.length}
+                {t("턴")}
+              </strong>
               {list.sessions.map((row) => {
-                const index = targets.findIndex(
-                  (x) => x.session === row.session,
-                );
+                const index = targetIndexes.get(row.session) ?? -1;
                 const detail = details?.[index];
                 return (
                   <label className="pq-target" key={row.session}>
@@ -193,9 +199,11 @@ export function Reserve({ id, queue, plan, back }) {
                       }}
                     />
                     <span>
-                      {row.name} ·{" "}
-                      {t("남은 자리 {}턴", detail?.free ?? row.free)}
+                      <strong>{row.name}</strong>
                       <small>{row.session}</small>
+                    </span>
+                    <span className="pq-space">
+                      {t("남은 자리 {}턴", detail?.free ?? row.free)}
                       {detail && (
                         <b>
                           {label(detail.reason)}{" "}
@@ -226,11 +234,6 @@ export function Reserve({ id, queue, plan, back }) {
                   </li>
                 ))}
               </ol>
-              <p>
-                {t(
-                  "한 곳이라도 불가능하면 전체 예약을 취소합니다. 예약 후 실제 전송은 대화별로 진행됩니다.",
-                )}
-              </p>
             </>
           )}
           <div className="pq-actions">

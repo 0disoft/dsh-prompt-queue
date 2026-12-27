@@ -2,7 +2,7 @@ import { admission } from "./execution.js";
 import { DeleteButton } from "./delete-button.jsx";
 import { currentLanguage, t } from "./i18n.js";
 import { MAX_TURNS } from "./wire.js";
-import { Quick, Icon, StepList } from "./navigation.jsx";
+import { Quick, Icon, StepList, TurnTrack, turnRanges } from "./navigation.jsx";
 import { Finder, SourceButton } from "./finder.jsx";
 import { createCatalog, createPlanSelector } from "./catalog.js";
 import { Gates } from "./gates.jsx";
@@ -168,6 +168,70 @@ function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
   const hasNotes = !!(source || row.inputs || row.variables || showEarlyStop);
   return (
     <section className="pq-inspect">
+      <div className="pq-inspect-source">
+        <SourceButton
+          label={i + 1 + t("번 원문")}
+          sources={sources}
+          empty={source ? t("사본으로 분리") : undefined}
+          choose={(ref) => {
+            if (
+              !source &&
+              row.text.trim() &&
+              !confirm(t("입력한 본문을 선택한 원문으로 교체할까요?"))
+            )
+              return;
+            link(ref);
+          }}
+        >
+          {source?.title ?? t("원문 연결")}
+        </SourceButton>
+        {source ? (
+          <button onClick={() => editSource(source.id)}>
+            {t("공유 원문 편집")}
+          </button>
+        ) : (
+          <button disabled={!row.text.trim()} onClick={promote}>
+            {t("원문 등록")}
+          </button>
+        )}
+      </div>
+      {hasNotes && (
+        <div className="pq-row-notes">
+          {source && (
+            <small>
+              {t("공유 원문을 편집하면 연결된 모든 목록에 반영됩니다.")}
+            </small>
+          )}
+          {row.inputs && (
+            <small>
+              {t(
+                "본문에 {{input.place}}처럼 입력하세요. 같은 이름은 목록과 조합 전체에서 값을 공유합니다.",
+              )}
+            </small>
+          )}
+          {row.variables && (
+            <small>
+              {t(
+                "변수 사용 시 {{step}}은 원래 목록의 행 번호, {{repeat_index}}는 행 안의 반복 번호입니다. 둘 다 1부터 시작합니다.",
+              )}
+            </small>
+          )}
+          {showEarlyStop && (
+            <small>
+              {t(
+                "최종 응답에서 연속 두 번 미발견이면 이 행의 남은 반복을 건너뜁니다.",
+              )}
+            </small>
+          )}
+        </div>
+      )}
+      <textarea
+        aria-label={i + 1 + t("번 프롬프트")}
+        readOnly={!!source}
+        value={source?.text ?? row.text}
+        rows={7}
+        onChange={(e) => patch({ text: e.target.value })}
+      />
       <div className="pq-inspect-controls">
         <div className="pq-inspect-flags">
           <label>
@@ -257,70 +321,6 @@ function Row({ row, i, rows, setRows, library, sources, editSource, promote }) {
           </button>
         </div>
       </div>
-      <div className="pq-inspect-source">
-        <SourceButton
-          label={i + 1 + t("번 원문")}
-          sources={sources}
-          empty={source ? t("사본으로 분리") : undefined}
-          choose={(ref) => {
-            if (
-              !source &&
-              row.text.trim() &&
-              !confirm(t("입력한 본문을 선택한 원문으로 교체할까요?"))
-            )
-              return;
-            link(ref);
-          }}
-        >
-          {source?.title ?? t("원문 연결")}
-        </SourceButton>
-        {source ? (
-          <button onClick={() => editSource(source.id)}>
-            {t("공유 원문 편집")}
-          </button>
-        ) : (
-          <button disabled={!row.text.trim()} onClick={promote}>
-            {t("원문 등록")}
-          </button>
-        )}
-      </div>
-      {hasNotes && (
-        <div className="pq-row-notes">
-          {source && (
-            <small>
-              {t("공유 원문을 편집하면 연결된 모든 목록에 반영됩니다.")}
-            </small>
-          )}
-          {row.inputs && (
-            <small>
-              {t(
-                "본문에 {{input.place}}처럼 입력하세요. 같은 이름은 목록과 조합 전체에서 값을 공유합니다.",
-              )}
-            </small>
-          )}
-          {row.variables && (
-            <small>
-              {t(
-                "변수 사용 시 {{step}}은 원래 목록의 행 번호, {{repeat_index}}는 행 안의 반복 번호입니다. 둘 다 1부터 시작합니다.",
-              )}
-            </small>
-          )}
-          {showEarlyStop && (
-            <small>
-              {t(
-                "최종 응답에서 연속 두 번 미발견이면 이 행의 남은 반복을 건너뜁니다.",
-              )}
-            </small>
-          )}
-        </div>
-      )}
-      <textarea
-        aria-label={i + 1 + t("번 프롬프트")}
-        readOnly={!!source}
-        value={source?.text ?? row.text}
-        rows={7}
-        onChange={(e) => patch({ text: e.target.value })}
-      />
     </section>
   );
 }
@@ -350,6 +350,7 @@ export function Editor({
     base,
     current: { doc, id, sourceId },
   } = edits;
+  const previewFields = useRef([]);
   const typing = useRef(null);
   const [diff, setDiff] = useState(null);
   const [managing, manage] = useState(!start);
@@ -710,6 +711,12 @@ export function Editor({
       {t("＋ 프롬프트")}
     </button>
   );
+  function appendPart(part) {
+    change({
+      parts: [...preset.parts, part],
+      partIds: [...preset.partIds, crypto.randomUUID()],
+    });
+  }
   const count = (p) => entries.get(p.id)?.count ?? "—";
   return (
     <>
@@ -763,6 +770,12 @@ export function Editor({
                   "저장된 원문은 유지됩니다. 편집 화면으로 돌아가면 임시 변경이 사라집니다.",
                 )}
             </p>
+            {preview.length > 6 && (
+              <TurnTrack
+                ranges={turnRanges(preview, 6)}
+                jump={(_, start) => previewFields.current[start - 1]?.focus()}
+              />
+            )}
             {preview.map(({ text, group, origin, detached }, i) => (
               <section key={i}>
                 {i + 1}
@@ -775,6 +788,10 @@ export function Editor({
                     ? t("· 수정으로 조건부 반복 제외")
                     : ""}
                 <textarea
+                  aria-label={i + 1 + t("번 프롬프트")}
+                  ref={(el) => {
+                    previewFields.current[i] = el;
+                  }}
                   rows={3}
                   readOnly={!start}
                   value={text}
@@ -825,28 +842,38 @@ export function Editor({
                 </>
               ) : (
                 <>
+                  <div className="pq-create-actions">
+                    <button className="pq-create" onClick={addPrompt}>
+                      {t("＋ 새 프롬프트")}
+                    </button>
+                    <button className="pq-link" onClick={() => add(false)}>
+                      {t("＋ 새 목록")}
+                    </button>
+                    <button
+                      className="pq-link"
+                      onClick={() => add(false, true)}
+                    >
+                      {t("＋ 새 조합")}
+                    </button>
+                    <SourceButton
+                      label={t("프롬프트 보관함")}
+                      sources={doc.library}
+                      choose={editSource}
+                    >
+                      {t("프롬프트 보관함")} · {library.size}
+                    </SourceButton>
+                  </div>
                   <Finder
+                    link={
+                      preset?.parts && preset.parts.length < MAX_TURNS
+                        ? appendPart
+                        : null
+                    }
                     entries={entries}
                     preset={preset}
                     select={select}
                     prefs={prefs}
                   />
-                  <button className="pq-create" onClick={addPrompt}>
-                    {t("＋ 새 프롬프트")}
-                  </button>
-                  <button className="pq-link" onClick={() => add(false)}>
-                    {t("＋ 새 목록")}
-                  </button>
-                  <button className="pq-link" onClick={() => add(false, true)}>
-                    {t("＋ 새 조합")}
-                  </button>
-                  <SourceButton
-                    label={t("프롬프트 보관함")}
-                    sources={doc.library}
-                    choose={editSource}
-                  >
-                    {t("프롬프트 보관함")} · {library.size}
-                  </SourceButton>
                   <DeleteButton doc={doc} update={update} />
                   <Transfer
                     sessionId={sessionId}
@@ -877,26 +904,18 @@ export function Editor({
               ) : (
                 <>
                   <div className="pq-title">
+                    <input
+                      aria-label={t("목록 이름")}
+                      placeholder={t("목록 이름")}
+                      value={preset.name}
+                      onChange={(e) => change({ name: e.target.value })}
+                    />
                     {selected ? (
-                      <>
-                        <input
-                          aria-label={t("목록 이름")}
-                          placeholder={t("목록 이름")}
-                          value={preset.name}
-                          onChange={(e) => change({ name: e.target.value })}
-                        />
-                        <strong>
-                          {t("단계 편집")} · {index + 1} / {preset.rows.length}
-                        </strong>
-                      </>
+                      <strong>
+                        {t("단계 편집")} · {index + 1} / {preset.rows.length}
+                      </strong>
                     ) : (
                       <>
-                        <input
-                          aria-label={t("목록 이름")}
-                          placeholder={t("목록 이름")}
-                          value={preset.name}
-                          onChange={(e) => change({ name: e.target.value })}
-                        />
                         <button
                           className="pq-pin"
                           disabled={!writable || pinning}
@@ -928,6 +947,9 @@ export function Editor({
                     />
                   ) : preset.parts ? (
                     <Parts
+                      gates={preset.gates ?? []}
+                      append={appendPart}
+                      items={items}
                       partIds={preset.partIds}
                       parts={preset.parts}
                       list={doc.list}

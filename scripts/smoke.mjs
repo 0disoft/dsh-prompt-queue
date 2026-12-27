@@ -404,6 +404,22 @@ try {
   await measurePreview(15);
   await click("공원 산책 안내와 대안 21");
   await measurePreview(21);
+  const track = page.locator(".pq-track button");
+  assert.deepEqual(await track.allTextContents(), ["1–6턴", "7–21턴"]);
+  await track.last().click();
+  assert.ok(
+    await page
+      .getByLabel("2번째 목록", { exact: true })
+      .evaluate((el) => el === document.activeElement),
+  );
+  await page.locator(".pq-at-end").first().click();
+  assert.match(
+    await page
+      .getByLabel("1번 검토 대상")
+      .evaluate((el) => el.selectedOptions[0].textContent),
+    /6턴 .*목록 끝/,
+  );
+  await page.getByLabel("1번 검토 삭제").click();
   await click("목록 고정");
   await page.getByText("고정 해제", { exact: true }).waitFor();
   await gates();
@@ -442,6 +458,10 @@ try {
   await click("미리보기");
   const steps = page.locator(".pq-window textarea");
   assert.equal(await steps.count(), 21);
+  await page.locator(".pq-preview .pq-track button").last().click();
+  assert.ok(
+    await steps.nth(18).evaluate((el) => el === document.activeElement),
+  );
   assert.equal(
     await steps.nth(5).inputValue(),
     "제목과 본문을 합친 최종 안내문만 보여 줘.",
@@ -538,7 +558,7 @@ try {
     .getByRole("option", { name: /Closing note/ })
     .click();
   await page.getByText("기본 큐에 1턴 추가", { exact: true }).waitFor();
-  await click("＋ 목록 연결");
+  await page.locator(".pq-material .pq-link").first().click();
   await page.getByLabel("2번째 목록", { exact: true }).selectOption("major");
   await page.getByText("기본 큐에 7턴 추가", { exact: true }).waitFor();
   await click("저장");
@@ -577,7 +597,7 @@ try {
     .getByText("제거", { exact: true })
     .click();
 
-  await click("＋ 목록 연결");
+  await page.locator(".pq-attach").selectOption("0");
   await checkDropdown(page.getByLabel("1번째 목록", { exact: true }));
   await page.getByLabel("1번째 목록", { exact: true }).selectOption("major");
   await page.getByLabel("2번째 목록", { exact: true }).selectOption("deep");

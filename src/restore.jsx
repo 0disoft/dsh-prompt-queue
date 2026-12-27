@@ -122,19 +122,27 @@ export function Restore({ record, queue, id, refresh, setSaving }) {
       <strong>
         {t("저장된 실행 ·")} {name}
       </strong>
+      <progress
+        aria-label={t("실행")}
+        value={completed + skipped}
+        max={total}
+      />
       <p>
         {t("완료")} {completed}/{total} {t("· 건너뜀")} {skipped} {t("· 대기")}{" "}
         {pending.length}
       </p>
       {current && (
-        <article>
+        <article className="pq-last-request">
           <strong>
             {t("직전 요청 ·")} {taskLabel(current)}
           </strong>
           <p className="pq-recovery-text">{current.text}</p>
         </article>
       )}
-      <p className={result === "unknown" ? "pq-restore-status" : undefined}>
+      <p
+        role="status"
+        className={result === "unknown" ? "pq-restore-status" : undefined}
+      >
         {
           {
             owned: t(

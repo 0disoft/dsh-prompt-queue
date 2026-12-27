@@ -1,5 +1,5 @@
 import { t } from "./i18n.js";
-import { useState, useRef, useEffect, useId } from "react";
+import { useState, useRef, useEffect, useId, useMemo } from "react";
 import { normalize, groupMatches } from "./catalog.js";
 
 function useQuery() {
@@ -25,7 +25,7 @@ function useQuery() {
   return { props, query, composing };
 }
 
-export function Finder({ entries, preset, select, prefs }) {
+export function Finder({ entries, preset, select, prefs, link }) {
   const { props, query } = useQuery();
   const [limit, setLimit] = useState(32);
   const {
@@ -36,10 +36,24 @@ export function Finder({ entries, preset, select, prefs }) {
   } = groupMatches(entries, query, prefs);
   function button(id) {
     const { preset: p, count } = entries.get(id);
-    return (
+    const row = (
       <button key={id} aria-pressed={p === preset} onClick={() => select(id)}>
         <span>{p.name || t("이름 없음")}</span> <small>{count}</small>
       </button>
+    );
+    return link && !p.parts ? (
+      <div className="pq-material" key={id}>
+        {row}
+        <button
+          className="pq-link"
+          aria-label={t("＋ 목록 연결") + " · " + p.name}
+          onClick={() => link(id)}
+        >
+          ＋
+        </button>
+      </div>
+    ) : (
+      row
     );
   }
   return (
@@ -127,8 +141,12 @@ function Picker({ sources, exclude, empty, choose, close: dismiss }) {
   const { query, props, composing } = useQuery();
   const [cursor, setCursor] = useState(0);
   const key = normalize(query);
-  const matches = sources.filter(
-    (x) => x.id !== exclude && (!key || normalize(x.title).includes(key)),
+  const matches = useMemo(
+    () =>
+      sources.filter(
+        (x) => x.id !== exclude && (!key || normalize(x.title).includes(key)),
+      ),
+    [sources, exclude, key],
   );
   const offset = Math.floor(cursor / 20) * 20;
   const page = matches.slice(offset, offset + 20);
@@ -215,7 +233,11 @@ function Picker({ sources, exclude, empty, choose, close: dismiss }) {
             tabIndex={-1}
             onClick={() => pick(x.id)}
           >
-            {x.title} · {x.text.slice(0, 28)}
+            <strong>{x.title}</strong>{" "}
+            <small>
+              {x.text.slice(0, 68).toWellFormed()}
+              {x.text.length > 68 ? "…" : ""}
+            </small>
           </button>
         ))}
       </div>

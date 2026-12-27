@@ -103,7 +103,9 @@ function Comparison({ items, pair, setPair }) {
                   <th scope="row">{label}</th>
                   <td>{fmt(result.a[field] ?? 0)}</td>
                   <td>{fmt(result.b[field] ?? 0)}</td>
-                  <td>{delta(result.diff[field])}</td>
+                  <td data-changed={!!result.diff[field]}>
+                    {delta(result.diff[field])}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -261,6 +263,11 @@ export function History({ storage }) {
                             · {t("전환")} {item.transferred}
                           </>
                         )}{" "}
+                        <progress
+                          aria-label={t("완료")}
+                          max={Math.max(item.total, 1)}
+                          value={item.completed}
+                        />
                         <span className="pq-log-counts">
                           <span>
                             {t("· 사용자 생략")} {item.manual}
@@ -287,7 +294,7 @@ export function History({ storage }) {
                   </strong>
                   <ol>
                     {data.items[selected].steps.map(({ kind, ms }, j) => (
-                      <li key={j} className="pq-history-step">
+                      <li key={j} className="pq-history-step" data-kind={kind}>
                         <span className="pq-index">{j + 1}</span>
                         <span>{t(labels[kind])}</span>
                         <span className="pq-history-step-ms">

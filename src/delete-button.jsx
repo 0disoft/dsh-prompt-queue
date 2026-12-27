@@ -94,7 +94,7 @@ export function DeleteButton({ doc, preset = null, update }) {
                     <ul>
                       {plan.affected.map(
                         ({ combo, removed, remaining, reviews }) => (
-                          <li key={combo.id}>
+                          <li key={combo.id} data-deleted={!remaining}>
                             <b>{combo.name}</b> ·{" "}
                             {remaining
                               ? t(
