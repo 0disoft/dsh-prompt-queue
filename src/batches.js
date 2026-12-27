@@ -136,10 +136,11 @@ export function batchStore(db, mutate, summaries) {
       }
       if (query) {
         if (action === "acknowledge") {
-          // Fence an in-flight submission that has not reached the server yet.
-          if (pending.get(session)) return { error: 423 };
-          insert.run(id, session, "", "[]", Date.now(), null, null, null);
-          change.run("dismissed", id);
+          // Fence only this missing ID without taking another batch's open slot.
+          db.prepare(
+            `INSERT INTO native_batches(id,session,fingerprint,ids,phase,created)
+             VALUES(?,?,'','[]','dismissed',?)`,
+          ).run(id, session, Date.now());
           return { status: "dismissed" };
         }
         return { status: "missing" };

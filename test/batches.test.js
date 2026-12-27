@@ -285,6 +285,34 @@ test("a missing response and missing history never release a retry automatically
   assert.equal(f.inserts, 0);
 });
 
+test("dismissing a missing submission leaves another window's open batch intact", async (t) => {
+  const f = fixture(t);
+  let delayed;
+  const api = createSubmissions(async (msg) => {
+    if (msg.texts) {
+      delayed = msg;
+      throw Error("not delivered");
+    }
+    return f.post(msg);
+  });
+  await assert.rejects(api.send(request));
+  assert.equal(api.pending("s").batchId, delayed.batchId);
+  f.agent.wake = () => {
+    throw Error("wake failed");
+  };
+  const other = f.post(request);
+  assert.equal(other.status, "wake");
+  assert.deepEqual(await api.check("s", "acknowledge"), { status: "dismissed" });
+  assert.equal(api.pending("s"), null);
+  f.reopen();
+  assert.equal(f.post(delayed).error, 422);
+  assert.deepEqual(await api.check("s"), other);
+  assert.equal(api.pending("s").batchId, request.batchId);
+  assert.equal(f.post({ ...request, batchId: "next" }).status, "blocked");
+  assert.equal(f.inserts, 1);
+  assert.equal(f.queue.length, request.texts.length);
+});
+
 test("capacity is checked again immediately before the single insertion", (t) => {
   const f = fixture(t);
   let reads = 0;
