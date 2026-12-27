@@ -52,10 +52,10 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
     [queue, id, run.gate, run.runId],
   );
   async function apply() {
-    if (draft.gate && draft.gate.gateId !== queue.get(id)?.gate?.gateId)
-      return say(
-        t("검토 대상이 달라졌거나 이미 처리됐습니다. 최신 상태를 확인하세요."),
-      );
+    const changed = () => draft.gate?.gateId !== queue.get(id)?.gate?.gateId;
+    const stale = () =>
+      say(t("검토 대상이 달라졌거나 이미 처리됐습니다. 최신 상태를 확인하세요."));
+    if (changed()) return stale();
     setApplying(true);
     try {
       const accepted = await queue.change(
@@ -64,6 +64,7 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
         draft.key ? "edit" : "insert",
         draft.text,
       );
+      if (!accepted && changed()) return stale();
       if (!accepted)
         return say(
           queue.get(id)?.notice ||

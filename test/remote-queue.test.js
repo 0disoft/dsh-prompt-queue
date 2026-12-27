@@ -178,6 +178,40 @@ for (const replaced of [false, true]) {
   });
 }
 
+for (const action of ["edit", "insert"]) {
+  for (const next of ["original", "replacement", undefined]) {
+    test(`queued ${action} checks the review again before dispatch (${next ?? "approved"})`, async (t) => {
+      const delayed = Promise.withResolvers();
+      const calls = [];
+      let gateId = "original";
+      const queue = watch(t, async (doc) => {
+        if (doc.action === "change") {
+          calls.push(doc.payload.action);
+          if (doc.payload.action === "batchUp") {
+            await delayed.promise;
+            throw Object.assign(Error("conflict"), { rejected: true });
+          }
+          return {};
+        }
+        return {
+          runId: "a",
+          revision: gateId === "original" ? 1 : 2,
+          run: { active: true, sharedReview: true },
+          gate: gateId ? { gateId } : null,
+        };
+      });
+      await tick();
+      const move = queue.change("s", 4, "batchUp");
+      const apply = queue.change("s", action === "edit" ? 4 : undefined, action, "draft");
+      gateId = next;
+      delayed.resolve();
+      assert.equal(await move, false);
+      assert.equal(await apply, next === "original");
+      assert.deepEqual(calls, next === "original" ? ["batchUp", action] : ["batchUp"]);
+    });
+  }
+}
+
 test("a queued stop still follows a pause on the same live run", async (t) => {
   const calls = [];
   const queue = watch(t, (doc) => {

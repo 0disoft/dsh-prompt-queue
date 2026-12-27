@@ -210,7 +210,16 @@ export function remoteQueue(request, submissions) {
       (local.control || payload.gateId !== local.run?.gate?.gateId)
     )
       return Promise.resolve(false);
-    const send = () => command(id, action, payload).catch(() => false);
+    // A queued draft must still belong to the review shown at Apply time.
+    const draft =
+      action === "change" &&
+      (payload?.action === "edit" || payload?.action === "insert");
+    const gateId = local.run?.gate?.gateId;
+    const send = () => {
+      if (draft && gateId !== local.run?.gate?.gateId)
+        return Promise.resolve(false);
+      return command(id, action, payload).catch(() => false);
+    };
     // Keep run-level stops and pauses ordered with earlier queue edits.
     // Never defer a turn cancellation or an approval to another step.
     if (local.control && !["stop", "pause", "change"].includes(action))
