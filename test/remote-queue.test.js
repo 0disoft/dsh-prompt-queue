@@ -122,6 +122,29 @@ test("a queued stop still follows a pause on the same live run", async (t) => {
   );
 });
 
+for (const change of ["cleared", "replaced", "unchanged"]) {
+  test(`a status poll during recovery inspection sees a ${change} checkpoint`, async (t) => {
+    const late = Promise.withResolvers();
+    const saved = { runId: "a", revision: 7, run: null };
+    const record = { revision: 7, state: { runId: "a" }, result: "ready" };
+    let polls = 0;
+    const queue = watch(t, (doc) => {
+      if (doc.action === "inspect") return late.promise;
+      if (++polls === 1 || change === "unchanged") return saved;
+      return { runId: change === "cleared" ? null : "b", revision: 8, run: null };
+    });
+    await tick();
+    const inspection = queue.inspect("s");
+    t.mock.timers.tick(400);
+    await tick();
+    assert.equal(polls, 2);
+    late.resolve({ ...saved, record });
+    if (change === "replaced")
+      await assert.rejects(inspection, /실행 기록을 변경했습니다/);
+    else assert.equal(await inspection, change === "cleared" ? null : record);
+  });
+}
+
 test("disposing during inspection drops the recovery record and subscriber notification", async (t) => {
   const late = Promise.withResolvers();
   const queue = watch(t, (doc) =>

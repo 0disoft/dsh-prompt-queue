@@ -277,7 +277,15 @@ export function remoteQueue(request, submissions) {
     async inspect(id) {
       const local = state(id);
       const record = await refresh(id, "inspect");
-      return sessions.get(id) !== local || local.run?.active ? null : record;
+      if (sessions.get(id) !== local || local.run?.active) return null;
+      // A status poll can observe a newer checkpoint while inspection waits for DSH.
+      if (record && record.revision < local.revision) {
+        if (!local.runId) return null;
+        throw Error(
+          t("다른 창에서 실행 기록을 변경했습니다. PQ를 다시 열어 주세요."),
+        );
+      }
+      return record;
     },
     start: (id, plan, autoResume, background = false, sharedReview = false) =>
       command(id, "start", { plan, autoResume, background, sharedReview }),
