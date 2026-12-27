@@ -74,6 +74,54 @@ test("reconnecting to an unchanged run restores the host notice after a poll err
   assert.equal(queue.get("s").notice, "Review required");
 });
 
+for (const action of ["stop", "change"]) {
+  test(`disposing during pause never retargets a queued ${action} to a new run`, async (t) => {
+    const paused = Promise.withResolvers();
+    const calls = [];
+    let runId = "a";
+    const queue = watch(t, (doc) => {
+      calls.push([doc.action, doc.runId]);
+      if (doc.action === "pause") return paused.promise;
+      return { runId, revision: runId === "a" ? 1 : 3, run: { active: true } };
+    });
+    await tick();
+    const pause = queue.pause("s");
+    const pending =
+      action === "stop"
+        ? queue.stop("s")
+        : queue.change("s", 1, "edit", "edited");
+    queue.dispose();
+    runId = "b";
+    paused.resolve({});
+    assert.equal(await pause, true);
+    assert.equal(await pending, false);
+    assert.deepEqual(calls, [
+      ["status", undefined],
+      ["pause", "a"],
+    ]);
+  });
+}
+
+test("a queued stop still follows a pause on the same live run", async (t) => {
+  const calls = [];
+  const queue = watch(t, (doc) => {
+    calls.push([doc.action, doc.runId]);
+    return { runId: "a", revision: 1, run: { active: true } };
+  });
+  await tick();
+  const pause = queue.pause("s");
+  const stop = queue.stop("s");
+  assert.equal(await pause, true);
+  assert.equal(await stop, true);
+  assert.deepEqual(
+    calls.filter(([action]) => action !== "status"),
+    [
+      ["pause", "a"],
+      ["stop", "a"],
+    ],
+  );
+});
+
 test("disposing with overlapping session watchers stops every status poll", async (t) => {
   const calls = [];
   const queue = watch(t, (doc) => {

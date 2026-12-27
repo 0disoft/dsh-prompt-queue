@@ -104,6 +104,7 @@ export function remoteQueue(request, submissions) {
     local.sequence++;
     try {
       if (local.revision === undefined) await refresh(id);
+      if (sessions.get(id) !== local) return false;
       const doc = {
         operation: "command",
         action,
@@ -142,9 +143,11 @@ export function remoteQueue(request, submissions) {
         }
       }
       // The host already acknowledged this write. Only retry the read.
+      if (sessions.get(id) !== local) return true;
       try {
         await refresh(id);
       } catch {
+        if (sessions.get(id) !== local) return true;
         local.snapshot = undefined;
         try {
           await refresh(id);
@@ -164,6 +167,7 @@ export function remoteQueue(request, submissions) {
       local.schedule?.();
       return true;
     } catch (error) {
+      if (sessions.get(id) !== local) throw error;
       try {
         await refresh(id);
       } catch {}
@@ -189,7 +193,11 @@ export function remoteQueue(request, submissions) {
       return Promise.resolve(false);
     const result = local.control
       ? local.control.then(() =>
-          local.runId === runId && local.run?.active ? send() : false,
+          sessions.get(id) === local &&
+          local.runId === runId &&
+          local.run?.active
+            ? send()
+            : false,
         )
       : send();
     local.control = result;
