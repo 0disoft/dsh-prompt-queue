@@ -63,9 +63,15 @@ async function send(
       }
       const currentInbox = requireHost(binding);
       let foreign = false;
-      check(session, currentInbox, id, () => {
-        foreign = true;
-      });
+      check(
+        session,
+        currentInbox,
+        id,
+        () => {
+          foreign = true;
+        },
+        { preparing: true },
+      );
       const blocked = foreign
         ? "pending"
         : turnActive(session.getSnapshot())

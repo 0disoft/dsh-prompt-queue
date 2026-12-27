@@ -436,7 +436,7 @@ export function isSessionBusy(session, snapshot, inboxSnapshot) {
   return inboxQueues.some((key) => !!queue?.[key]?.length);
 }
 
-export function check(session, inbox, id, hold) {
+export function check(session, inbox, id, hold, { preparing = false } = {}) {
   const s = session.getSnapshot();
   if (s.openState !== "open" || s.removed || s.subagent)
     throw Error(t("열려 있는 기본 세션에서 실행하세요."));
@@ -453,7 +453,9 @@ export function check(session, inbox, id, hold) {
     // Before submission even injected context must drain. During a turn
     // use the same ownership rules as recovery and event replay.
     inboxQueues.some((k) =>
-      q[k]?.some(({ source }) => !id || foreignSource(k, source, id)),
+      q[k]?.some(({ source }) =>
+        preparing ? source?.rpcId !== id : !id || foreignSource(k, source, id),
+      ),
     )
   ) {
     if (!hold)

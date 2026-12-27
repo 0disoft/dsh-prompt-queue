@@ -1040,7 +1040,14 @@ for (const action of ["edit", "insert"])
     },
   );
 
-for (const kind of ["pending", "inbox", "running", "awaitingFirstTurn", "finished"]) {
+for (const kind of [
+  "pending",
+  "inbox",
+  "context",
+  "running",
+  "awaitingFirstTurn",
+  "finished",
+]) {
   test(
     "manual " +
       kind +
@@ -1065,6 +1072,8 @@ for (const kind of ["pending", "inbox", "running", "awaitingFirstTurn", "finishe
           h.session.value.pendingSubmissions = [{ requestId: "manual" }];
         if (kind === "inbox")
           inbox.value["next-turn"] = [{ source: { rpcId: "manual" } }];
+        if (kind === "context")
+          inbox.value["next-step"] = [{ source: { kind: "time-context" } }];
         if (kind === "running") h.session.value.running = true;
         if (kind === "awaitingFirstTurn") h.session.value.awaitingFirstTurn = true;
         if (kind === "finished") {
@@ -1114,6 +1123,7 @@ for (const kind of ["pending", "inbox", "running", "awaitingFirstTurn", "finishe
       }
       h.session.value.pendingSubmissions = [];
       inbox.value["next-turn"] = [];
+      inbox.value["next-step"] = [];
       h.session.value.running = false;
       h.session.value.awaitingFirstTurn = false;
       h.session.notify();
