@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { t } from "./i18n.js";
-import { summary } from "./progress.js";
+import { reviewAfter, summary } from "./progress.js";
 
 function label(code) {
   switch (code) {
@@ -225,7 +225,7 @@ export function Reserve({ id, queue, plan, back }) {
                 {plan.items.map((x, i) => (
                   <li key={i}>
                     {x.text}
-                    {x.review && (
+                    {reviewAfter(plan.items, i) && (
                       <b>
                         {" "}
                         · {t("완료 후 검토")} {x.reviewName}
