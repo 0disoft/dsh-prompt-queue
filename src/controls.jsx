@@ -4,7 +4,7 @@ import { AppendDialog } from "./append.jsx";
 import { t } from "./i18n.js";
 import { canResume } from "./state.js";
 import { canTransfer, HOLD, MAX_TURNS } from "./wire.js";
-import { taskLabel, nextReview } from "./progress.js";
+import { taskLabel, nextReview, batchRemovalLabels } from "./progress.js";
 import { memo, useCallback, useState } from "react";
 
 export function Controls({ run, queue, sessionId: id, loadLists }) {
@@ -23,6 +23,7 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
     active,
     cancelling,
   } = run;
+  const removalLabels = batchRemovalLabels(pending);
   const edit = useCallback(
     (item) => {
       if (!run.gate) queue.pause(id);
@@ -265,11 +266,16 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
                     <button
                       disabled={cancelling}
                       onClick={() => {
-                        if (confirm(t("이 예약의 남은 턴을 모두 제거할까요?")))
+                        if (
+                          confirm(
+                            item.batchName + " · " + removalLabels.get(item.batch) +
+                              "\n" + t("이 예약의 남은 턴을 모두 제거할까요?"),
+                          )
+                        )
                           act("removeBatch");
                       }}
                     >
-                      {t("예약 제거")}
+                      {removalLabels.get(item.batch)}
                     </button>
                   </div>
                 );

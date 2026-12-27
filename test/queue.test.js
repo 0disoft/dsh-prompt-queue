@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as tick } from "node:timers/promises";
 import { defaults, expand, compilePlan, describePlan } from "../src/presets.js";
+import { batchRemovalLabels } from "../src/progress.js";
 import { createQueue } from "../src/runner.js";
 
 function observable(value) {
@@ -766,6 +767,27 @@ test("moves and removes only the chosen occurrence, without changing active turn
   );
   f.verify();
 });
+test("removal counts all split blocks of one reservation, even with identical names", async () => {
+  const f = fixture();
+  const q = f.queue;
+  const done = q.start("s", batchPlan("first", 1));
+  await tick();
+  assert.ok(q.append("s", batchPlan("A", 2)));
+  assert.ok(q.append("s", batchPlan("A", 2)));
+  const [a, second, b, last] = q.get("s").pending;
+  assert.ok(q.change("s", b.key, "up"));
+  const { pending } = q.get("s");
+  assert.deepEqual(pending.map((x) => x.key), [a.key, b.key, second.key, last.key]);
+  const labels = batchRemovalLabels(pending);
+  assert.equal(labels.size, 2);
+  assert.equal(labels.get(second.batch), "예약 제거 · 2턴");
+  assert.ok(q.change("s", second.key, "removeBatch"));
+  assert.deepEqual(q.get("s").pending.map((x) => x.key), [b.key, last.key]);
+  for (let i = 0; i < 3; i++) await completeTurn(f);
+  assert.equal((await done).skipped, 2);
+  f.verify();
+});
+
 test("conditional early termination cannot cross appended plan boundaries", async () => {
   const f = fixture(),
     plan = {

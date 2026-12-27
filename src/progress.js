@@ -18,6 +18,20 @@ export function taskLabel(item, inline = false) {
   }
   return [list, row, (task?.title ?? "") + " " + iteration].join(" / ");
 }
+// Moves operate on contiguous blocks, but removal covers the entire reservation.
+export function batchRemovalLabels(pending) {
+  const counts = new Map();
+  for (const { batch } of pending) {
+    if (batch) counts.set(batch, (counts.get(batch) ?? 0) + 1);
+  }
+  return new Map(
+    [...counts].map(([batch, count]) => [
+      batch,
+      t("예약 제거") + " · " + count + t("턴"),
+    ]),
+  );
+}
+
 export function nextReview(current, pending) {
   if (!pending.length) return t("다음 검토 없음");
   const item = current?.review
