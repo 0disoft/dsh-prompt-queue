@@ -71,7 +71,7 @@ export function remoteQueue(request, submissions) {
     if (result.delta) {
       const { from, base, patch } = result.delta;
       if (
-        !local.run ||
+        !local.projection ||
         from !== local.revision ||
         base !== local.snapshot ||
         result.runId !== local.runId ||
@@ -80,12 +80,14 @@ export function remoteQueue(request, submissions) {
         local.snapshot = undefined;
         return refresh(id, "inspect");
       }
-      result.run = { ...local.run, ...patch };
+      // Local warnings are not part of the host snapshot used to compute a delta.
+      result.run = { ...local.projection, ...patch };
     }
     local.snapshot = result.snapshot;
     local.revision = result.revision;
     local.runId = result.runId;
     if (result.run !== undefined) {
+      local.projection = result.run;
       notify(local, result.run ? { ...result.run, gate: result.gate } : null);
     } else if (local.run && local.run.gate?.gateId !== result.gate?.gateId) {
       notify(local, { ...local.run, gate: result.gate });

@@ -694,6 +694,41 @@ test("an unresolved previous request cannot be confirmed with approve or resume"
   assert.equal(f.sent.length, 1);
 });
 
+test("a shared edit delta clears a prior client rejection without losing the host notice", async (t) => {
+  const f = await sharedFixture(t);
+  const { remoteQueue } = await import("../src/remote-queue.js");
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
+  globalThis.window = new EventTarget();
+  let delta;
+  const q = remoteQueue(
+    async (doc) => {
+      const result = await f.host.execute(JSON.parse(JSON.stringify(doc)));
+      if (result.error)
+        throw Object.assign(Error("edit rejected"), { rejected: true });
+      if (doc.action === "status") delta = result.delta;
+      return JSON.parse(JSON.stringify(result));
+    },
+    { pending: () => false },
+  );
+  t.after(() => {
+    q.dispose();
+    if (previous) Object.defineProperty(globalThis, "window", previous);
+    else delete globalThis.window;
+  });
+  await q.inspect("s");
+  // Keep the weakly cached baseline alive through the successful edit.
+  const original = await f.read();
+  const key = original.run.pending[0].key;
+  assert.equal(await q.change("s", key, "edit", " "), false);
+  assert.equal(q.get("s").notice, "edit rejected");
+  assert.equal(await q.change("s", key, "edit", "Updated"), true);
+  assert.equal(delta.base, original.snapshot);
+  assert.equal(original.run.pending[0].text, "B");
+  assert.equal(q.get("s").pending[0].text, "Updated");
+  assert.equal(q.get("s").notice, (await f.read()).run.notice);
+  assert.equal(f.sent.length, 1);
+});
+
 test("a second client reconciles lost approval by receipt and never resubmits", async (t) => {
   const f = await sharedFixture(t);
   const { remoteQueue } = await import("../src/remote-queue.js");
