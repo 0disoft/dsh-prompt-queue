@@ -178,15 +178,21 @@ export function remoteQueue(request, submissions) {
     } catch (error) {
       if (sessions.get(id) !== local) throw error;
       const previous = local.snapshot;
+      const revision = local.revision;
       try {
         await refresh(id);
       } catch {}
-      // A failed resume can publish a specific hold reason without changing the gate.
+      // A rejected queue edit can publish a size limit without changing the checkpoint.
+      const queueEdit =
+        action === "append" ||
+        (action === "change" &&
+          (payload?.action === "edit" || payload?.action === "insert"));
       const explained =
         error.rejected &&
         local.snapshot !== previous &&
         local.run?.notice &&
-        (action === "resume" ||
+        ((queueEdit && local.revision === revision) ||
+          action === "resume" ||
           (action === "approve" && payload?.gateId === local.run.gate?.gateId));
       // Refresh may have switched the panel to a different run.
       if (local.runId === targetRunId && !explained) warn(local, error);

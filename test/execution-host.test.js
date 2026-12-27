@@ -724,6 +724,49 @@ test("a blocked shared approval preserves the host's reason while the gate is un
   assert.equal(q.get("s").notice, "");
 });
 
+test("combined size rejection preserves the host notice for append and pending edits", async (t) => {
+  const f = await sharedFixture(t);
+  const { remoteQueue } = await import("../src/remote-queue.js");
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
+  globalThis.window = new EventTarget();
+  const queue = remoteQueue(
+    async (doc) => {
+      const result = await f.host.execute(doc);
+      if (result.error)
+        throw Object.assign(Error("session changed"), { rejected: true });
+      return result;
+    },
+    { pending: () => false },
+  );
+  t.after(() => {
+    queue.dispose();
+    if (previous) Object.defineProperty(globalThis, "window", previous);
+    else delete globalThis.window;
+  });
+  await queue.inspect("s");
+  const text = "x".repeat(110000);
+  const plan = {
+    name: "Batch",
+    items: Array.from({ length: 40 }, () => ({ text })),
+  };
+  assert.equal(await queue.append("s", plan), true);
+  const before = await f.read();
+  assert.ok(before.run.free >= plan.items.length);
+  for (const action of ["append", "edit", "insert"]) {
+    const key = before.run.pending[0].key;
+    const accepted =
+      action === "append"
+        ? await queue.append("s", plan)
+        : await queue.change("s", key, action, text.repeat(40));
+    assert.equal(accepted, false);
+    const after = await f.read();
+    assert.equal(after.revision, before.revision);
+    assert.equal(after.run.pending.length, before.run.pending.length);
+    assert.match(after.run.notice, /8 MiB/);
+    assert.equal(queue.get("s").notice, after.run.notice);
+  }
+});
+
 test("a shared edit delta clears a prior client rejection without losing the host notice", async (t) => {
   const f = await sharedFixture(t);
   const { remoteQueue } = await import("../src/remote-queue.js");
