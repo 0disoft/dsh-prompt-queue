@@ -811,7 +811,7 @@ export function Editor({
                   <label>
                     <input
                       type="checkbox"
-                      checked={!!(items[i] ?? preview[i]).review}
+                      checked={reviews?.includes(i) ?? !!preview[i].review}
                       disabled={!!error}
                       onChange={() => toggleReview(i)}
                     />{" "}

@@ -453,6 +453,19 @@ try {
   await page
     .getByText("최대 21턴 · 검토 1턴 후 초안 뒤", { exact: true })
     .waitFor();
+  const savedReview = page.getByLabel("6턴 후 검토 안내문 목록 끝", { exact: true });
+  const temporaryReview = page.locator(".pq-preview input[type=checkbox]").nth(1);
+  await temporaryReview.check();
+  const lastField = page.locator(".pq-preview textarea").last();
+  const lastText = await lastField.inputValue();
+  await lastField.fill("");
+  assert.ok(await savedReview.isDisabled());
+  assert.equal(await savedReview.isChecked(), false);
+  assert.equal(await temporaryReview.isChecked(), true);
+  await lastField.fill(lastText);
+  assert.ok(await savedReview.isEnabled());
+  assert.equal(await savedReview.isChecked(), false);
+  assert.equal(await temporaryReview.isChecked(), true);
   await click("편집");
   await page.getByText(gateSummary, { exact: true }).waitFor();
   await click("미리보기");
