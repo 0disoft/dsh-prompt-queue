@@ -207,6 +207,36 @@ for (const lost of [false, true]) {
   });
 }
 
+for (const action of ["wake", "acknowledge"]) {
+  test(`reopening during ${action} waits for the same batch outcome`, async (t) => {
+    const f = fixture(t);
+    const wake = f.agent.wake;
+    f.agent.wake = () => {
+      throw Error("wake failed");
+    };
+    const delay = Promise.withResolvers();
+    const actions = [];
+    const api = createSubmissions(async (msg) => {
+      actions.push(msg.action ?? "submit");
+      if (msg.action === action) await delay.promise;
+      return f.post(msg);
+    });
+    await assert.rejects(api.send(request));
+    assert.equal(api.pending("s").status, "wake");
+    f.agent.wake = wake;
+    const first = api.check("s", action);
+    const reopened = api.check("s");
+    const repeated = api.check("s", action);
+    delay.resolve();
+    for (const result of await Promise.all([first, reopened, repeated]))
+      assert.deepEqual(result, { added: 3 });
+    assert.deepEqual(actions, ["submit", action]);
+    assert.equal(api.pending("s"), null);
+    assert.equal(f.inserts, 1);
+    assert.equal(f.starts, action === "wake" ? 1 : 0);
+  });
+}
+
 function startHandoff(f) {
   const claim = f.handle({
     action: "start",

@@ -28,17 +28,30 @@ export function createSubmissions(post, storage) {
   async function check(session, action = "status") {
     const saved = pending(session);
     if (!saved && action !== "status") return null;
+    // Reopening must not supersede a wake or acknowledgement still in flight.
+    const current = lookups.get(session);
+    if (
+      current &&
+      current.action !== "status" &&
+      current.batchId === saved?.batchId &&
+      (action === "status" || action === current.action)
+    )
+      return current.promise;
     // A session can be reopened while an earlier lookup is in flight.
     // Even a lookup without a batch ID must not resurrect a retired receipt.
-    const ticket = Symbol();
+    const ticket = { action, batchId: saved?.batchId };
     lookups.set(session, ticket);
+    ticket.promise = lookup(session, saved, ticket);
+    return ticket.promise;
+  }
+  async function lookup(session, saved, ticket) {
     let result;
     try {
       result = await post({
         operation: "native",
         session,
-        action,
-        batchId: saved?.batchId,
+        action: ticket.action,
+        batchId: ticket.batchId,
       });
       if (lookups.get(session) !== ticket) return null;
     } finally {
