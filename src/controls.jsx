@@ -10,6 +10,7 @@ import { memo, useCallback, useState } from "react";
 export function Controls({ run, queue, sessionId: id, loadLists }) {
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState(null);
+  const [applying, setApplying] = useState(false);
   const [error, say] = useState("");
   const {
     completed,
@@ -37,23 +38,27 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
       return say(
         t("검토 대상이 달라졌거나 이미 처리됐습니다. 최신 상태를 확인하세요."),
       );
-    if (
-      !(await queue.change(
+    setApplying(true);
+    try {
+      const accepted = await queue.change(
         id,
         draft.key,
         draft.key ? "edit" : "insert",
         draft.text,
-      ))
-    )
-      return say(
-        queue.get(id)?.notice ||
-          t(
-            "빈 메시지, 이미 제출한 항목 또는 {}턴 초과 여부를 확인하세요.",
-            MAX_TURNS,
-          ),
       );
-    setDraft(null);
-    say("");
+      if (!accepted)
+        return say(
+          queue.get(id)?.notice ||
+            t(
+              "빈 메시지, 이미 제출한 항목 또는 {}턴 초과 여부를 확인하세요.",
+              MAX_TURNS,
+            ),
+        );
+      setDraft(null);
+      say("");
+    } finally {
+      setApplying(false);
+    }
   }
   const review = reason === HOLD.review;
   const code = reasonCode(run);
@@ -290,13 +295,16 @@ export function Controls({ run, queue, sessionId: id, loadLists }) {
                 autoFocus
                 rows={4}
                 aria-label={t("실행 메시지")}
+                readOnly={applying}
                 value={draft.text}
                 onChange={(e) => setDraft({ ...draft, text: e.target.value })}
               />
               {error && <p role="alert">{error}</p>}
               <div className="pq-run-draft-actions">
-                <button onClick={() => setDraft(null)}>{t("편집 취소")}</button>
-                <button disabled={!draft.text.trim()} onClick={apply}>
+                <button disabled={applying} onClick={() => setDraft(null)}>
+                  {t("편집 취소")}
+                </button>
+                <button disabled={applying || !draft.text.trim()} onClick={apply}>
                   {t("적용")}
                 </button>
               </div>
