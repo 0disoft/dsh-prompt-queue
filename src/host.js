@@ -260,6 +260,7 @@ function scan(entries, after, id, previous) {
     matched,
     completed,
     followed,
+    foreign,
     endSeq,
     final,
     turn,
@@ -283,6 +284,7 @@ function describeOutcome({
   matched,
   completed,
   followed,
+  foreign,
   endSeq,
   final,
   turn,
@@ -293,8 +295,9 @@ function describeOutcome({
     endSeq,
     completed,
     followed,
+    foreign,
     // Keep the matched result for history, but never skip across manual input.
-    none: !followed && verdict === "none",
+    none: !foreign && !followed && verdict === "none",
     verdict,
     sameTurn: final?.turn === turn && !final?.interrupted,
     hasFinal:

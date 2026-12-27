@@ -25,6 +25,25 @@ const turn = [
   { type: "completed", none: true },
 ];
 
+test("recovery preserves repeats after an external hold even with a verified none", () => {
+  const first = turn.reduce(transition, start);
+  const running = turn.slice(0, -1).reduce(transition, first);
+  const state = checkpoint(
+    transition(running, { type: "hold", reason: "외부 입력 확인", cause: "pending" }),
+  );
+  const recovered = initialState({
+    name: state.name,
+    runId: state.runId,
+    pending: state.pending,
+    record: { state, result: "completed", none: true },
+    decision: "done",
+  });
+  assert.equal(recovered.completed, 2);
+  assert.equal(recovered.prior, null);
+  assert.equal(recovered.autoSkipped, 0);
+  assert.deepEqual(recovered.pending, pending.slice(2));
+});
+
 test("replaying events preserves prior snapshots, repeated skips and review points", () => {
   const events = [
     ...turn,

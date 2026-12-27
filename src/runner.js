@@ -121,6 +121,7 @@ async function send(
             : null,
         );
         if (foreign) external(followed ? "followed" : "pending");
+        else if (completed && result.foreign) external("cursor");
         own(
           !foreign && matched && !completed && session.getSnapshot().running
             ? () => {

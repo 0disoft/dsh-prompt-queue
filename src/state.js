@@ -38,7 +38,10 @@ export function initialState({
   return finishTurn(
     { ...state, current: saved.current },
     decision === "skip",
-    decision === "done" && record.result === "completed" && record.none,
+    decision === "done" &&
+      record.result === "completed" &&
+      saved.reason !== HOLD.external &&
+      record.none,
   );
 }
 
@@ -72,7 +75,8 @@ function release(state) {
 
 function finishTurn(state, skip, none) {
   const { current, pending, prior } = state;
-  const group = none ? current.group : null;
+  // The inbox can empty before completion without leaving a splice event.
+  const group = none && state.reason !== HOLD.external ? current.group : null;
   const stop = group && prior === group;
   let omitted = 0;
   if (stop) {

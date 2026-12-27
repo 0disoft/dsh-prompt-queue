@@ -428,6 +428,43 @@ const audit = {
   ],
 };
 
+for (const evidence of ["splice", "inbox"])
+  test("withdrawn user input prevents conditional skips via " + evidence, async () => {
+    const f = fixture();
+    const run = f.queue.start("s", { ...audit, rows: [audit.rows[0]] });
+    await reportTurn(f, empty);
+    f.begin();
+    const manual = { source: { kind: "user", rpcId: "other" } };
+    const target = "next-turn";
+    if (evidence === "splice") {
+      f.push("agent/inbox/spliced", { target, inserted: [manual], removedCount: 0 });
+      f.push("agent/inbox/spliced", { target, inserted: [], removedCount: 1 });
+    } else {
+      f.inbox.value[target].push(manual);
+      f.inbox.notify();
+      f.inbox.value[target].pop();
+      f.inbox.notify();
+    }
+    f.push("assistant/message", {
+      turn: 2,
+      message: { role: "assistant", content: [{ type: "text", text: empty }] },
+    });
+    f.requests[1].resolve({ ok: true });
+    f.end();
+    await tick();
+    const held = f.queue.get("s");
+    assert.equal(held.reason, "외부 입력 확인");
+    assert.equal(held.completed, 2);
+    assert.equal(held.autoSkipped, 0);
+    assert.equal(held.pending.length, 3);
+    f.queue.resume("s");
+    await reportTurn(f, empty);
+    assert.equal(f.requests.length, 4);
+    f.queue.stop("s");
+    await run;
+    f.verify();
+  });
+
 test("only two consecutive structured final results can skip a group", async () => {
   const f = fixture(),
     run = f.queue.start("s", audit);
