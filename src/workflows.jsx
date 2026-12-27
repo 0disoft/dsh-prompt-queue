@@ -12,9 +12,8 @@ import {
   encodeStructure,
   exportCounts,
   completeStructure,
-  prepareImport,
+  prepareFileImport,
   stageExamples,
-  limit,
 } from "./transfer.js";
 import { starterLists } from "./starter.js";
 
@@ -295,10 +294,8 @@ export function Transfer({ sessionId, doc, id, stage, say }) {
               e.target.value = "";
               if (!file) return;
               dialog.current.close();
-              if (file.size > limit)
-                return say(t("2 MiB 이하의 JSON 파일을 선택하세요."));
               try {
-                stage(prepareImport(doc, await file.text(), sessionId), doc);
+                stage(await prepareFileImport(doc, file, sessionId), doc);
               } catch (e) {
                 say(e.message);
               }

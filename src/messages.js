@@ -3446,6 +3446,13 @@ export const messages = {
     fr: "Liste introuvable.",
     hi: "सूची नहीं मिली।",
   },
+  "UTF-8로 저장한 JSON 파일을 선택하세요.": {
+    en: "Select a JSON file saved as UTF-8.",
+    "zh-Hans": "请选择以 UTF-8 编码保存的 JSON 文件。",
+    es: "Selecciona un archivo JSON guardado en UTF-8.",
+    fr: "Sélectionnez un fichier JSON enregistré en UTF-8.",
+    hi: "UTF-8 में सहेजी गई JSON फ़ाइल चुनें।",
+  },
   "JSON 문법을 확인하세요.": {
     en: "Check JSON syntax.",
     "zh-Hans": "请检查 JSON 语法。",

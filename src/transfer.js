@@ -196,6 +196,19 @@ export function encode(doc, selected, session) {
   return text;
 }
 
+export async function prepareFileImport(doc, file, session) {
+  if (file.size > limit)
+    throw Error(t("2 MiB 이하의 JSON 파일을 선택하세요."));
+  const bytes = await file.arrayBuffer();
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw Error(t("UTF-8로 저장한 JSON 파일을 선택하세요."));
+  }
+  return prepareImport(doc, text, session);
+}
+
 export function prepareImport(doc, text, session) {
   checkSize(text);
   let input;

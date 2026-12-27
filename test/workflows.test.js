@@ -12,11 +12,28 @@ import { compilePlan, expand } from "../src/presets.js";
 import {
   encode,
   prepareImport,
+  prepareFileImport,
   limit,
   encodeStructure,
   completeStructure,
   exportCounts,
 } from "../src/transfer.js";
+
+test("file import rejects corrupt bytes but preserves literal replacement characters and UTF-8 BOM files", async () => {
+  const doc = initial();
+  doc.library[0].text = "공원 � 안내";
+  const json = encode(doc);
+  const valid = new Blob(["\uFEFF", json]);
+  const result = await prepareFileImport(doc, valid, "session");
+  assert.equal(result.library[0].text, doc.library[0].text);
+
+  const [head, tail] = json.split("�");
+  const broken = new Blob([head, Uint8Array.of(0xff), tail]);
+  assert.equal(await broken.text(), json);
+  await assert.rejects(prepareFileImport(doc, broken, "session"), /UTF-8/);
+  const oversized = new Blob([new Uint8Array(limit + 1)]);
+  await assert.rejects(prepareFileImport(doc, oversized, "session"), /2 MiB/);
+});
 
 function plan(doc, p) {
   const library = new Map(doc.library.map((x) => [x.id, x]));
