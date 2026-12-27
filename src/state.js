@@ -176,7 +176,11 @@ function edit(state, { action, key, value, nextKey }) {
       pending.splice(index, 1);
       return { ...state, pending, skipped: state.skipped + 1 };
     case "review":
-      pending[index] = { ...row, review: !row.review };
+      // Older clients send a toggle without an explicit checkbox value.
+      pending[index] = {
+        ...row,
+        review: typeof value === "boolean" ? value : !row.review,
+      };
       break;
     case "up":
     case "down": {

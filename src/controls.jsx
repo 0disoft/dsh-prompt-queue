@@ -393,7 +393,9 @@ function PendingRow({ item, first, i, lastIndex, id, queue, edit }) {
           <input
             type="checkbox"
             checked={item.review}
-            onChange={() => act("review")}
+            onChange={(event) =>
+              queue.change(id, item.key, "review", event.target.checked)
+            }
           />{" "}
           {t("완료 후 검토")}
         </label>

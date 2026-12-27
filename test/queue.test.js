@@ -221,6 +221,28 @@ async function completeTurn(f) {
   await tick();
 }
 
+for (const checked of [true, false]) {
+  test(`repeated review requests preserve the selected state (${checked})`, async () => {
+    const f = fixture();
+    const q = f.queue;
+    const run = q.start("s", defaults[0], checked ? [0] : [0, 1]);
+    await completeTurn(f);
+    const [second] = q.get("s").pending;
+    assert.equal(second.review, !checked);
+    for (let i = 0; i < 2; i++) {
+      assert.ok(q.change("s", second.key, "review", checked));
+      assert.equal(q.get("s").pending[0].review, checked);
+    }
+    q.resume("s");
+    await completeTurn(f);
+    assert.equal(f.requests.length, checked ? 2 : 3);
+    assert.equal(q.get("s").reason, checked ? "검토 대기" : "");
+    q.stop("s");
+    await run;
+    f.verify();
+  });
+}
+
 test("review gates survive editing, skipping and inserting duplicate text", async () => {
   const f = fixture();
   const q = f.queue;
