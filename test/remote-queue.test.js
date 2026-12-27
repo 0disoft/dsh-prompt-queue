@@ -160,6 +160,33 @@ test("disposing during inspection drops the recovery record and subscriber notif
   assert.equal(updates, 0);
 });
 
+for (const accepted of [true, false]) {
+  test(`late refresh failure after disposal cannot notify pause listeners (accepted: ${accepted})`, async (t) => {
+    const late = Promise.withResolvers();
+    let reads = 0;
+    const queue = watch(t, (doc) => {
+      if (doc.action === "pause") {
+        if (accepted) return {};
+        throw Object.assign(Error("stale"), { rejected: true });
+      }
+      if (++reads === 1)
+        return { runId: "a", revision: 1, run: { active: true } };
+      if (accepted && reads === 2) throw Error("offline");
+      return late.promise;
+    });
+    await tick();
+    let updates = 0;
+    queue.subscribe("s", () => updates++);
+    const pause = queue.pause("s");
+    await tick();
+    assert.equal(reads, accepted ? 3 : 2);
+    queue.dispose();
+    late.reject(Error("offline"));
+    assert.equal(await pause, accepted);
+    assert.equal(updates, 0);
+  });
+}
+
 test("a pending status response cannot notify listeners after disposal", async (t) => {
   const late = Promise.withResolvers();
   const queue = watch(t, () => late.promise);

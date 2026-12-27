@@ -308,7 +308,11 @@ export function remoteQueue(request, submissions) {
       control(id, "change", { key, action, value }),
     dispose() {
       window.removeEventListener("pagehide", leave);
-      for (const local of sessions.values()) local.stop?.();
+      for (const local of sessions.values()) {
+        // In-flight commands can still hold this session after the map is cleared.
+        local.listeners.clear();
+        local.stop?.();
+      }
       sessions.clear();
     },
   };
