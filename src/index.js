@@ -55,11 +55,13 @@ async function lockProfile(dir) {
 // Each operation changes one ID so concurrent tabs do not overwrite a list.
 async function preferences(dir, { action, id }, read) {
   if (!["read", "pin", "unpin", "recent"].includes(action)) return null;
+  let saved;
   if (action !== "read") {
     if (typeof id !== "string" || !id.trim()) return null;
     if (action !== "unpin") {
       const { doc } = await read();
-      if (![...doc.list, ...doc.combos].some((p) => p.id === id)) return null;
+      saved = new Set([...doc.list, ...doc.combos].map((p) => p.id));
+      if (!saved.has(id)) return null;
     }
   }
   await mkdir(dir, { recursive: true, mode: 0o700 });
@@ -73,6 +75,9 @@ async function preferences(dir, { action, id }, read) {
     if (action === "pin")
       db.prepare("INSERT OR IGNORE INTO entries VALUES('pin',?)").run(id);
     if (action === "recent") {
+      const remove = db.prepare("DELETE FROM entries WHERE kind='recent' AND id=?");
+      for (const row of db.prepare("SELECT id FROM entries WHERE kind='recent'").all())
+        if (!saved.has(row.id)) remove.run(row.id);
       db.prepare("INSERT OR REPLACE INTO entries VALUES('recent',?)").run(id);
       // Pins appear separately. Keep their recency for unpinning only in spare slots.
       db.exec(
@@ -213,8 +218,14 @@ export function apply(ctx) {
               )
                 return fail(426);
               if (data.operation === "preferences") {
-                const prefs = await preferences(dir, data, read);
-                return prefs ? res.end(JSON.stringify(prefs)) : fail(400);
+                // Never prune another tab's new IDs against a pre-save profile.
+                const release = data.action === "recent" ? await lockProfile(dir) : null;
+                try {
+                  const prefs = await preferences(dir, data, read);
+                  return prefs ? res.end(JSON.stringify(prefs)) : fail(400);
+                } finally {
+                  release?.();
+                }
               }
               if (["history", "run"].includes(data.operation)) {
                 const result =

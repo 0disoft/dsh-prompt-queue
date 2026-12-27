@@ -330,6 +330,24 @@ test("recent IDs are profile-specific, deduplicated and limited to eight", async
   assert.deepEqual(await b(read), { pinned: [], recent: [] });
 });
 
+test("deleted lists and combinations cannot evict live recent IDs", async (t) => {
+  const { call } = await profileServer(t);
+  const doc = await (await call()).json();
+  const ids = Array.from({ length: 8 }, (_, i) => "saved-" + i);
+  doc.list.push(...ids.map((id) => ({
+    id, name: id, rows: [{ rowId: "row", text: "example", repeat: 1 }],
+  })));
+  const saved = await (await call(doc)).json();
+  const recent = async (id) =>
+    (await call({ operation: "preferences", action: "recent", id })).json();
+  for (const id of [...ids.slice(0, 6), "audit", "minor-full"]) await recent(id);
+  saved.list = saved.list.filter((p) => p.id !== "audit");
+  saved.combos = saved.combos.filter((p) => p.id !== "minor-full");
+  assert.equal((await call(saved)).status, 200);
+  await recent(ids[6]);
+  assert.deepEqual((await recent(ids[7])).recent, ids.slice().reverse());
+});
+
 test("an intentionally empty profile remains empty after save and reload", async (t) => {
   const { call } = await profileServer(t);
   const doc = await (await call()).json();
