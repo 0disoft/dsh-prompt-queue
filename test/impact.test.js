@@ -91,6 +91,22 @@ test("compares rendered text only and excludes unchanged iterations and title ch
   assert.equal(compare(p).conditional, true);
 });
 
+test("enabling run inputs compares a plain saved source in lists and repeated parts", () => {
+  const { doc, p, combo, source, saved, compare } = fixture();
+  validate({ ...doc, library: [saved] });
+  source.text = "Visit {{input.place}}";
+  p.rows[2].inputs = true;
+  validate(doc);
+  assert.equal(compare(p).count, 3);
+  assert.deepEqual(
+    compare(combo).positions.map(({ start, end }) => [start, end]),
+    [[2, 4], [6, 8]],
+  );
+  source.text = "Missing input";
+  assert.throws(() => compare(p));
+  assert.throws(() => compare(combo));
+});
+
 test("invalid drafts raise errors without poisoning later comparisons", () => {
   const { p, source, compare } = fixture();
   source.text = " ";

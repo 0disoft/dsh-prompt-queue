@@ -46,12 +46,14 @@ export function compareTurns(preset, library, list, source, saved, session) {
   if (saved) {
     if (saved.text === source.text) before = items;
     else {
-      const previous = new Map(library);
-      previous.set(source.id, { ...source, text: saved.text });
-      before = describePlan(
-        resolvePreset(preset, previous, list),
-        options,
-      ).items;
+      // The saved text may predate input mode. Compare its literal template
+      // in the validated draft positions, preserving step and repeat expansion.
+      const rows = plan.rows.map((row) =>
+        target({ part: row.part ?? 1, row: row.rowNumber })
+          ? { ...row, text: saved.text, inputs: false }
+          : row,
+      );
+      before = describePlan({ ...plan, rows }, options).items;
     }
   }
   const positions = [];
