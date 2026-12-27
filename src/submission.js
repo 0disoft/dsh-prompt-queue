@@ -14,7 +14,10 @@ export function createSubmissions(post, storage) {
     return null;
   }
   function remember(session, receipt) {
-    lookups.delete(session);
+    // A delayed submission reply must not invalidate a retry for the same ID.
+    const current = unresolved.get(session);
+    if (!receipt || current?.batchId !== receipt.batchId) lookups.delete(session);
+    else if (current.status === "wake" && receipt.status === "unknown") return;
     if (receipt) unresolved.set(session, receipt);
     else unresolved.delete(session);
     try {
@@ -71,6 +74,7 @@ export function createSubmissions(post, storage) {
         throw error;
       }
       // Response loss: ask about this ID, never repeat the write.
+      if (lookups.has(session)) throw uncertain();
       try {
         result = await check(session);
       } catch {

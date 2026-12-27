@@ -172,6 +172,41 @@ test("wake failure may only wake the same queued batch, never insert it again", 
   assert.equal(f.starts, 1);
   assert.equal(f.inserts, 1);
 });
+for (const lost of [false, true]) {
+  test(`a delayed submission ${lost ? "failure" : "reply"} cannot cancel a successful wake lookup`, async (t) => {
+    const f = fixture(t);
+    const wake = f.agent.wake;
+    f.agent.wake = () => {
+      throw Error("wake failed");
+    };
+    const original = Promise.withResolvers();
+    const retry = Promise.withResolvers();
+    const actions = [];
+    const api = createSubmissions(async (msg) => {
+      actions.push(msg.action ?? "submit");
+      const response = f.post(msg);
+      if (!msg.action) {
+        await original.promise;
+        if (lost) throw Error("response lost");
+      }
+      if (msg.action === "wake") await retry.promise;
+      return response;
+    });
+    const sending = api.send(request);
+    assert.equal((await api.check("s")).status, "wake");
+    f.agent.wake = wake;
+    const waking = api.check("s", "wake");
+    original.resolve();
+    await assert.rejects(sending);
+    retry.resolve();
+    assert.deepEqual(await waking, { added: 3 });
+    assert.equal(api.pending("s"), null);
+    assert.deepEqual(actions, ["submit", "status", "wake"]);
+    assert.equal(f.inserts, 1);
+    assert.equal(f.starts, 1);
+  });
+}
+
 function startHandoff(f) {
   const claim = f.handle({
     action: "start",
