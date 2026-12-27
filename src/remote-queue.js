@@ -235,22 +235,22 @@ export function remoteQueue(request, submissions) {
         timer;
       // A skipped or failed poll has not completed the reopen handshake.
       let first = true;
+      let pollTicket;
       async function poll() {
-        if (!local.busy && !local.reading) {
-          local.reading = true;
+        if (!local.busy && pollTicket === undefined) {
           const response = refresh(id, "status", first);
-          const ticket = local.sequence;
+          pollTicket = local.sequence;
           try {
             await response;
             first = false;
           } catch (e) {
-            if (!stopped && local.sequence === ticket) {
+            if (!stopped && local.sequence === pollTicket) {
               // A local error replaces the host notice. Request a full view on reconnect.
               local.snapshot = undefined;
               warn(local, e);
             }
           } finally {
-            local.reading = false;
+            pollTicket = undefined;
           }
         }
         schedule();
@@ -263,6 +263,8 @@ export function remoteQueue(request, submissions) {
       local.stop = () => {
         if (!stopped) {
           stopped = true;
+          // Retire only this poll, never a newer command or inspection.
+          if (pollTicket === local.sequence) local.sequence++;
           clearTimeout(timer);
           local.watchers = 0;
           local.schedule = undefined;

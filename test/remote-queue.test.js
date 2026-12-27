@@ -200,3 +200,39 @@ test("a late poll failure cannot overwrite a newer inspection or invalidate its 
   await tick();
   assert.equal(requests[2].snapshot, "fresh");
 });
+
+test("reopening a session polls immediately and ignores the previous watcher's late reply", async (t) => {
+  const slow = Promise.withResolvers();
+  const calls = [];
+  const queue = watch(t, (doc) => {
+    if (doc.session !== "other") return { run: null, revision: 0 };
+    calls.push(doc.auto);
+    if (calls.length === 1) return slow.promise;
+    return { runId: "new", revision: 2, run: { name: "new", active: true } };
+  });
+  const close = queue.watchResume("other");
+  close();
+  const reopen = queue.watchResume("other");
+  await tick();
+  assert.deepEqual(calls, [true, true]);
+  assert.equal(queue.get("other").name, "new");
+  slow.resolve({ runId: "old", revision: 1, run: { name: "old", active: true } });
+  await tick();
+  assert.equal(queue.get("other").name, "new");
+  t.mock.timers.tick(400);
+  await tick();
+  assert.deepEqual(calls, [true, true, false]);
+  reopen();
+});
+
+test("a released watcher cannot publish a late status even before reopening", async (t) => {
+  const slow = Promise.withResolvers();
+  const queue = watch(t, (doc) =>
+    doc.session === "other" ? slow.promise : { run: null, revision: 0 },
+  );
+  const close = queue.watchResume("other");
+  close();
+  slow.resolve({ runId: "old", revision: 1, run: { active: true } });
+  await tick();
+  assert.equal(queue.get("other"), undefined);
+});
