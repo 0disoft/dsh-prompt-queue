@@ -1,3 +1,4 @@
+import { reviewAfter } from "./progress.js";
 import { admission } from "./execution.js";
 import { useMemo, memo, useRef, useEffect, useId, useState } from "react";
 import { t } from "./i18n.js";
@@ -90,7 +91,7 @@ export function turnRanges(items, span = Infinity) {
       ranges.push(range);
     }
     range.end = index + 1;
-    if (item.review) range.reviews.push(index + 1);
+    if (reviewAfter(items, index)) range.reviews.push(index + 1);
   }
   return ranges;
 }
@@ -117,8 +118,9 @@ function Sequence({ items, combo }) {
           combo && rows[i - 1]?.item.origin.part !== item.origin.part;
         const title = item.task?.title;
         const body = item.text.trim();
+        const review = reviewAfter(items, end - 1);
         return (
-          <li key={start} data-review={!!item.review}>
+          <li key={start} data-review={review}>
             {part && (
               <div className="pq-part">{item.task?.list || t("이름 없음")}</div>
             )}
@@ -141,7 +143,7 @@ function Sequence({ items, combo }) {
                 {body.length > 160 ? "…" : ""}
               </span>
               {item.group && <strong>{t("조건부 종료")}</strong>}
-              {item.review && (
+              {review && (
                 <strong>
                   {t("{}턴 후 검토", end)} · {item.reviewName}
                 </strong>

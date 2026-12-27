@@ -12,7 +12,7 @@ import {
 } from "../src/library.js";
 import { compilePlan } from "../src/presets.js";
 import { prepareImport, encode } from "../src/transfer.js";
-import { summary, taskLabel, nextReview } from "../src/progress.js";
+import { summary, taskLabel, nextReview, reviewAfter } from "../src/progress.js";
 import { initialState, transition } from "../src/state.js";
 function plan(doc, preset = doc.combos[0]) {
   return compilePlan(
@@ -223,12 +223,14 @@ test("a final review has no approval until another turn follows it", () => {
   }
   assert.equal(state.reason, "");
   assert.equal(items[1].review, true);
+  assert.equal(reviewAfter(items, 1), false);
   assert.equal(summary(items), "최대 2턴 · 검토 없음");
   assert.equal(entries.get(preset.id).hasReview, false);
   assert.equal(nextReview(null, items), "다음 검토 없음");
   assert.equal(nextReview(items[1], []), "다음 검토 없음");
   const combined = plan(doc).items;
   assert.equal(entries.get(doc.combos[0].id).hasReview, true);
+  assert.equal(reviewAfter(combined, 1), true);
   assert.match(summary(combined), /2턴 후 Route/);
   assert.match(nextReview(null, combined.slice(0, 3)), /Route/);
   assert.match(nextReview(items[1], [combined[2]]), /Route/);

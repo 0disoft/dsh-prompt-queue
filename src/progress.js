@@ -29,9 +29,12 @@ export function nextReview(current, pending) {
     (taskLabel(item) || t("추가 지시"));
   return t("다음 검토 · {} 후", target);
 }
+export function reviewAfter(items, index) {
+  return index < items.length - 1 && !!items[index].review;
+}
 export function summary(items) {
   const labels = items.flatMap((item, i) =>
-    item.review && i < items.length - 1
+    reviewAfter(items, i)
       ? [i + 1 + t("턴 후") + (item.reviewName ? " " + item.reviewName : "")]
       : [],
   );

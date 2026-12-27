@@ -1510,7 +1510,10 @@ async function checkNavigation(context, url) {
           ref: "s" + i,
           repeat: 1,
         })),
-        gates: [{ rowId: "r1", name: "Check" }],
+        gates: [
+          { rowId: "r1", name: "Check" },
+          { rowId: "r2", name: "Only if followed" },
+        ],
       },
     ],
   };
@@ -1562,6 +1565,8 @@ async function checkNavigation(context, url) {
       await checkFit();
       const sequence = summary.locator(".pq-order");
       assert.equal(await sequence.locator("li:visible").count(), 3);
+      assert.equal(await sequence.locator("li").last().locator("strong").count(), 0);
+      assert.equal(await sequence.locator('li[data-review="true"]').count(), 1);
       assert.ok(
         await sequence.locator("li").nth(1).locator("strong").isVisible(),
       );
