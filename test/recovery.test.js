@@ -2362,7 +2362,7 @@ test("metadata between preparation and dispatch does not require resume", async 
   }
   assert.equal((await done).completed, 2);
 });
-for (const intervention of ["none", "manual", "other", "partial"])
+for (const intervention of ["none", "manual", "other", "partial", "edit"])
   test("busy after verified completion: " + intervention, async (t) => {
     const db = setup(t),
       h = host();
@@ -2382,6 +2382,13 @@ for (const intervention of ["none", "manual", "other", "partial"])
     h.end();
     await tick();
     assert.equal(q.get("s").cause, "busy");
+    if (intervention === "edit") {
+      q.pause("s");
+      await q.flush("s");
+      const saved = await db.store().read("s");
+      assert.equal(saved.state.reason, "일시정지");
+      assert.equal(saved.state.cause, undefined);
+    }
     if (intervention === "manual") {
       h.push("turn/start", { turn: 77 });
       h.push("user/message", { source: { kind: "user", rpcId: "foreign" } });
@@ -2398,6 +2405,18 @@ for (const intervention of ["none", "manual", "other", "partial"])
     await tick();
     if (intervention === "none") {
       assert.equal(h.requests.length, 2);
+      h.begin();
+      h.end();
+      assert.equal((await done).completed, 2);
+    } else if (intervention === "edit") {
+      assert.equal(h.requests.length, 1);
+      const [pending] = q.get("s").pending;
+      assert.ok(q.change("s", pending.key, "edit", "revised"));
+      await tick();
+      assert.equal(h.requests.length, 1);
+      assert.ok(q.resume("s"));
+      await tick();
+      assert.deepEqual(h.requests.map((r) => r.text), ["same", "revised"]);
       h.begin();
       h.end();
       assert.equal((await done).completed, 2);

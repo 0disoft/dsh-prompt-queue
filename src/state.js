@@ -218,7 +218,11 @@ export function transition(state, event) {
     case "hold":
       if (
         state.cancelling ||
-        (state.reason && event.reason !== HOLD.external) ||
+        (state.reason &&
+          event.reason !== HOLD.external &&
+          !(event.reason === HOLD.manual &&
+            state.reason === HOLD.external &&
+            state.cause === "busy")) ||
         state.reason === event.reason
       )
         return state;
