@@ -445,6 +445,8 @@ for (const [reason, text, extra] of [
   ["missing", ""],
   ["contradiction", found + "\n" + empty],
   ["code block", "```json\n" + empty + "\n```"],
+  ["indented code", 'Example:\n\n    {"pq_result":"none"}'],
+  ["tab-indented code", 'Example:\n\n\t{"pq_result":"none"}'],
   ["wrong turn", empty, { turn: 99 }],
   ["interrupted", empty, { interrupted: true }],
   [

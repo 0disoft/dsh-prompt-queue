@@ -30,7 +30,10 @@ function finding(data, turn) {
     text += block.text;
   }
   const lines = text.trimEnd().split(/\r?\n/);
-  const last = lines.pop()?.trim();
+  const marker = lines.pop();
+  // Preserve indentation until Markdown code examples have been ruled out.
+  if (!marker || /^(?: {4}| {0,3}\t)/.test(marker)) return "invalid";
+  const last = marker.trim();
   if (
     lines.some(
       (line) =>
