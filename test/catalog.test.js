@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { initial } from "../src/library.js";
-import { createCatalog, search, groupMatches } from "../src/catalog.js";
+import { createCatalog, search, groupMatches, stepExcerpt } from "../src/catalog.js";
 import { encode } from "../src/transfer.js";
 
 test("search includes child titles, normalizes Korean input and excludes bodies and preferences", () => {
@@ -132,4 +132,16 @@ test("grouping keeps order and one match per visible ID after preference or quer
     "minor-full",
   ]);
   assert.deepEqual(groupMatches(entries, "", null).ids, [...entries.keys()]);
+});
+
+test("focused step excerpts never duplicate the middle or split surrogate pairs", () => {
+  for (let length = 64; length <= 77; length++) {
+    const text = "가".repeat(37) + "한 번" + "나".repeat(length - 40);
+    assert.deepEqual(stepExcerpt(text), [text]);
+  }
+  const head = "가".repeat(48);
+  const tail = "나".repeat(28);
+  assert.deepEqual(stepExcerpt(head + "중간" + tail), [head, "…" + tail]);
+  const left = head.slice(1), right = tail.slice(1);
+  assert.deepEqual(stepExcerpt(left + "🌲중간🌲" + right), [left, "…" + right]);
 });

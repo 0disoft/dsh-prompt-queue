@@ -2,7 +2,7 @@ import { reviewAfter } from "./progress.js";
 import { admission } from "./execution.js";
 import { useMemo, memo, useRef, useEffect, useId, useState } from "react";
 import { t } from "./i18n.js";
-import { groupMatches } from "./catalog.js";
+import { groupMatches, stepExcerpt } from "./catalog.js";
 
 const icons = {
   undo: "M9 4 3 10l6 6M3 10h12a6 6 0 0 1 0 12h-3",
@@ -358,6 +358,7 @@ export function StepList({ preset, library, choose, selected = null }) {
         const source = library.get(row.ref);
         const body = (source?.text ?? row.text ?? "").trim();
         const open = expanded === row.rowId;
+        const [head, tail] = open ? stepExcerpt(body) : [];
         const title =
           source?.title ||
           (body
@@ -396,14 +397,8 @@ export function StepList({ preset, library, choose, selected = null }) {
                 )}
               {open && body && body !== title.trim() && (
                 <em>
-                  {body.length > 64 ? (
-                    <>
-                      {body.slice(0, 48).toWellFormed()}
-                      <bdi>…{body.slice(-28).toWellFormed()}</bdi>
-                    </>
-                  ) : (
-                    body
-                  )}
+                  {head}
+                  {tail && <bdi>{tail}</bdi>}
                 </em>
               )}
             </span>

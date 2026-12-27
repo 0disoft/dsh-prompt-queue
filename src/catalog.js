@@ -4,6 +4,15 @@ import { describePlan, turnCount } from "./presets.js";
 
 export const normalize = (value) => value.normalize("NFC").toLowerCase().trim();
 
+// Only shorten the focused step when the ellipsis saves space.
+export function stepExcerpt(body) {
+  const start = 48, end = 28;
+  if (body.length <= start + end + 1) return [body];
+  const head = body.slice(0, start).replace(/\p{Cs}$/u, "");
+  const tail = body.slice(-end).replace(/^\p{Cs}/u, "");
+  return [head, "…" + tail];
+}
+
 // Immutable edits replace only changed rows, sources and parent lists.
 // A combo inherits the cache identity of each connected list.
 export function createCatalog() {
