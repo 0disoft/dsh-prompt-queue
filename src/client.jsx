@@ -663,7 +663,7 @@ function Composer({ sessionId, queue, hostLanguage, sessions }) {
           !record &&
           !problem && (
             <Controls
-              key={run.active ? "live" : "end"}
+              key={run.active ? "live:" + run.runId : "end"}
               loadLists={loadLists}
               run={run}
               queue={queue}

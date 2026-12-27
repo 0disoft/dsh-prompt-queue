@@ -89,7 +89,12 @@ export function remoteQueue(request, submissions) {
     local.runId = result.runId;
     if (result.run !== undefined) {
       local.projection = result.run;
-      notify(local, result.run ? { ...result.run, gate: result.gate } : null);
+      notify(
+        local,
+        result.run
+          ? { ...result.run, runId: result.runId, gate: result.gate }
+          : null,
+      );
     } else if (local.run && local.run.gate?.gateId !== result.gate?.gateId) {
       notify(local, { ...local.run, gate: result.gate });
     }

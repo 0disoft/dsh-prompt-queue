@@ -102,6 +102,30 @@ for (const action of ["stop", "change"]) {
   });
 }
 
+test("controls retain their run identity across deltas but change it on live replacement", async (t) => {
+  const run = { active: true, sharedReview: true, name: "same list" };
+  const responses = [
+    { run, runId: "a", revision: 1, snapshot: "first" },
+    {
+      runId: "a",
+      revision: 2,
+      snapshot: "second",
+      delta: { from: 1, base: "first", patch: { completed: 1 } },
+    },
+    { run, runId: "b", revision: 4, snapshot: "third" },
+  ];
+  const queue = watch(t, () => responses.shift());
+  await tick();
+  assert.equal(queue.get("s").runId, "a");
+  t.mock.timers.tick(400);
+  await tick();
+  assert.equal(queue.get("s").completed, 1);
+  assert.equal(queue.get("s").runId, "a");
+  t.mock.timers.tick(400);
+  await tick();
+  assert.equal(queue.get("s").runId, "b");
+});
+
 test("a queued stop still follows a pause on the same live run", async (t) => {
   const calls = [];
   const queue = watch(t, (doc) => {
