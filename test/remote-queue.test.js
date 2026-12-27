@@ -126,6 +126,32 @@ test("controls retain their run identity across deltas but change it on live rep
   assert.equal(queue.get("s").runId, "b");
 });
 
+test("a rejected edit cannot overwrite the replacement run's notice", async (t) => {
+  let runId = "a";
+  const edits = [];
+  const queue = watch(t, (doc) => {
+    if (doc.action === "change") {
+      edits.push(doc.runId);
+      runId = "b";
+      throw Object.assign(Error("edit rejected"), { rejected: true });
+    }
+    const state = { runId, revision: runId === "a" ? 1 : 4, snapshot: runId };
+    if (doc.snapshot === runId) return state;
+    return {
+      ...state,
+      run: { active: true, sharedReview: true, notice: runId + " on hold" },
+    };
+  });
+  await tick();
+  assert.equal(await queue.change("s", 1, "edit", "updated"), false);
+  assert.deepEqual(edits, ["a"]);
+  assert.equal(queue.get("s").runId, "b");
+  assert.equal(queue.get("s").notice, "b on hold");
+  t.mock.timers.tick(400);
+  await tick();
+  assert.equal(queue.get("s").notice, "b on hold");
+});
+
 test("a queued stop still follows a pause on the same live run", async (t) => {
   const calls = [];
   const queue = watch(t, (doc) => {

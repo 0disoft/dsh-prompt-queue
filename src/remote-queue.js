@@ -108,9 +108,11 @@ export function remoteQueue(request, submissions) {
       );
     local.busy = true;
     local.sequence++;
+    let targetRunId;
     try {
       if (local.revision === undefined) await refresh(id);
       if (sessions.get(id) !== local) return false;
+      targetRunId = record?.state?.runId ?? local.runId;
       const doc = {
         operation: "command",
         action,
@@ -120,7 +122,7 @@ export function remoteQueue(request, submissions) {
         commandId: crypto.randomUUID(),
         created: Date.now(),
         expectedRevision: record?.revision ?? local.revision,
-        runId: record?.state?.runId ?? local.runId,
+        runId: targetRunId,
         payload,
       };
       if (action === "transfer")
@@ -158,6 +160,7 @@ export function remoteQueue(request, submissions) {
         try {
           await refresh(id);
         } catch {
+          if (local.runId !== targetRunId) return true;
           warn(
             local,
             Error(
@@ -177,7 +180,8 @@ export function remoteQueue(request, submissions) {
       try {
         await refresh(id);
       } catch {}
-      warn(local, error);
+      // Refresh may have switched the panel to a different run.
+      if (local.runId === targetRunId) warn(local, error);
       throw error;
     } finally {
       local.busy = false;
