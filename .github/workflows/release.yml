@@ -114,12 +114,36 @@ jobs:
             assert.ok(delta > 0, 'Refusing to move latest backward');
           }
           NODE
+      - name: Verify npm OIDC on an already published version
+        if: steps.check.outputs.published == 'true'
+        run: |
+          node --input-type=module <<'NODE'
+          const { ACTIONS_ID_TOKEN_REQUEST_URL, ACTIONS_ID_TOKEN_REQUEST_TOKEN, PACKAGE } = process.env;
+          const url = new URL(ACTIONS_ID_TOKEN_REQUEST_URL);
+          url.searchParams.set('audience', 'npm:registry.npmjs.org');
+          const identity = await fetch(url, {
+            headers: { Authorization: 'Bearer ' + ACTIONS_ID_TOKEN_REQUEST_TOKEN },
+            redirect: 'error',
+          });
+          if (!identity.ok) throw Error('GitHub OIDC request failed: ' + identity.status);
+          const { value } = await identity.json();
+          if (!value) throw Error('Missing GitHub OIDC identity');
+          const name = PACKAGE.replace('/', '%2f');
+          const result = await fetch('https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/' + name, {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + value },
+            redirect: 'error',
+          });
+          if (!result.ok) throw Error('npm OIDC exchange failed: ' + result.status);
+          if (!(await result.json()).token) throw Error('Missing npm publication token');
+          console.log('Verified npm OIDC exchange for ' + PACKAGE + ' without republishing');
+          NODE
       - name: Publish using npm Trusted Publishing
         if: steps.check.outputs.published != 'true'
         run: npm publish ./release.tgz --access public --tag latest --provenance --ignore-scripts --registry=https://registry.npmjs.org/
       - name: Verify registry integrity and latest
         run: |
-          for attempt in {1..8}; do
+          for attempt in {1..36}; do
             if [[ "$(npm view "$PACKAGE@$VERSION" dist.integrity --prefer-online)" == "$INTEGRITY" &&
                   "$(npm view "$PACKAGE" dist-tags.latest --prefer-online)" == "$VERSION" ]]; then
               echo "Verified $PACKAGE@$VERSION"
