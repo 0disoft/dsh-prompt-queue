@@ -1,6 +1,6 @@
 # DSH Prompt Queue
 
-> **1.4.0** · 1.0 전환 전 모든 0.x 창과 호스트를 닫고 프로필을 백업하세요. 미확인 전송이나 실행 중인 요청은 먼저 0.x에서 대조하세요. 미전송 목록은 검토 대기 또는 복구 대기로 옮깁니다. 이전 runs.sqlite에는 평문 백업이 남습니다. 전환 후 구버전 대기열을 그대로 다시 실행하지 마세요.
+> **1.4.1** · 1.0 전환 전 모든 0.x 창과 호스트를 닫고 프로필을 백업하세요. 미확인 전송이나 실행 중인 요청은 먼저 0.x에서 대조하세요. 미전송 목록은 검토 대기 또는 복구 대기로 옮깁니다. 이전 runs.sqlite에는 평문 백업이 남습니다. 전환 후 구버전 대기열을 그대로 다시 실행하지 마세요.
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
@@ -42,7 +42,7 @@ DeepSeek Harness `>=0.3.0-rc.4` 웹 클라이언트용 플러그인입니다.
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.4.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.4.1.tgz
 ```
 
 설치 후 웹 프로필을 다시 시작합니다. 제거할 때는 아래 명령을 실행합니다(저장된 목록은 유지됩니다).

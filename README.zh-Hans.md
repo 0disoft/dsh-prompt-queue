@@ -1,6 +1,6 @@
 # DSH Prompt Queue
 
-> **1.4.0** · 升级前请先在 0.x 核对未确认的请求，关闭所有旧版窗口和主机并备份配置。未发送的任务暂停迁移。旧 runs.sqlite 保留明文，请勿重复执行旧队列。
+> **1.4.1** · 升级前请先在 0.x 核对未确认的请求，关闭所有旧版窗口和主机并备份配置。未发送的任务暂停迁移。旧 runs.sqlite 保留明文，请勿重复执行旧队列。
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
@@ -40,7 +40,7 @@ DeepSeek Harness `>=0.3.0-rc.4` 的 Web 客户端插件。
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.4.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.4.1.tgz
 ```
 
 安装后请重启 Web 配置文件。卸载命令如下（已保存的列表会保留）：

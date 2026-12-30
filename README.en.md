@@ -1,6 +1,6 @@
 # DSH Prompt Queue
 
-> **1.4.0** · Before upgrading, reconcile pending requests in 0.x, close all 0.x clients and hosts and back up the profile. Unsent work migrates on hold. The old runs.sqlite retains plaintext. Never replay an old queue after cutover.
+> **1.4.1** · Before upgrading, reconcile pending requests in 0.x, close all 0.x clients and hosts and back up the profile. Unsent work migrates on hold. The old runs.sqlite retains plaintext. Never replay an old queue after cutover.
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
@@ -40,7 +40,7 @@ Requirements: Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.4.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.4.1.tgz
 ```
 
 Restart the web profile after installation. To remove the plugin (saved lists are kept):

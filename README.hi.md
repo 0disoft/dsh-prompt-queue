@@ -1,6 +1,6 @@
 # DSH Prompt Queue
 
-> **1.4.0** · अपग्रेड से पहले 0.x में लंबित अनुरोध जाँचें, सभी विंडो और होस्ट बंद करें और प्रोफ़ाइल का बैकअप लें। बाकी काम रुका रहेगा। पुरानी runs.sqlite में सादा पाठ रहता है। पुरानी कतार दोबारा न चलाएँ।
+> **1.4.1** · अपग्रेड से पहले 0.x में लंबित अनुरोध जाँचें, सभी विंडो और होस्ट बंद करें और प्रोफ़ाइल का बैकअप लें। बाकी काम रुका रहेगा। पुरानी runs.sqlite में सादा पाठ रहता है। पुरानी कतार दोबारा न चलाएँ।
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
@@ -40,7 +40,7 @@ DeepSeek Harness `>=0.3.0-rc.4` के लिए वेब क्लाइंट
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.4.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.4.1.tgz
 ```
 
 स्थापना के बाद वेब प्रोफ़ाइल दोबारा शुरू करें। हटाने के लिए (सहेजी गई सूचियाँ बनी रहेंगी):

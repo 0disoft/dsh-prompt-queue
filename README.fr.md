@@ -1,6 +1,6 @@
 # DSH Prompt Queue
 
-> **1.4.0** · Avant la mise à jour, vérifiez les envois en attente dans 0.x, fermez toutes les fenêtres et les hôtes et sauvegardez le profil. Les tâches à envoyer restent en pause. runs.sqlite conserve le texte en clair. Ne relancez pas l’ancienne file.
+> **1.4.1** · Avant la mise à jour, vérifiez les envois en attente dans 0.x, fermez toutes les fenêtres et les hôtes et sauvegardez le profil. Les tâches à envoyer restent en pause. runs.sqlite conserve le texte en clair. Ne relancez pas l’ancienne file.
 
 [English](README.en.md) · [한국어](README.md) · [简体中文](README.zh-Hans.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md)
 
@@ -40,7 +40,7 @@ Prérequis : Node.js `22.13+`, npm, DeepSeek Harness `>=0.3.0-rc.4`
 npm ci
 npm test
 npm pack
-dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.4.0.tgz
+dsh plugin --profile web add ./0disoft-dsh-prompt-queue-1.4.1.tgz
 ```
 
 Redémarrez le profil web après l’installation. Pour désinstaller (les listes enregistrées sont conservées) :
